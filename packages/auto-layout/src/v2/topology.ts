@@ -548,11 +548,14 @@ function searchLayouts(
   const intent = typeof phase !== "string";
   const scoreDrawing = intent ? functionalEnergy : drawingEnergy;
   const baseline = scoreDrawing(doc, resolver);
-  // Straight winners need no new moves, but the independent placement
-  // may still shorten the wire while keeping both counts at zero.
+  // Straight branches can still crowd each other. Only spacing and
+  // prepared alternatives can improve an already straight drawing.
+  const branches =
+    intent && "tracks" in phase && phase.paths.length ? phase.paths : undefined;
   const straight =
     !baseline.details.visibleCorners && !baseline.details.crossings;
-  if (stop() || (straight && !(joint && prepared.length))) return original;
+  if (stop() || (straight && !branches && !(joint && prepared.length)))
+    return original;
   const prior = feedback(ir, seed, doc, resolver, stop);
   if (!prior || stop()) return original;
   const guards = constraints(
@@ -574,10 +577,9 @@ function searchLayouts(
         intent ? "intent" : "checked",
       )
     : undefined;
-  const choices =
-    intent && "tracks" in phase && phase.paths.length
-      ? branchChoices(ir, phase.paths, original, prior, resolver)
-      : undefined;
+  const choices = branches
+    ? branchChoices(ir, branches, original, prior, resolver)
+    : undefined;
   let comparingSpacing = false;
   if (stop() || (joint && !related)) return original;
   const keepsFeedback = joint

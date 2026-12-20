@@ -1,6 +1,10 @@
 import { createEmptyProject } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { expect, it } from "vitest";
+import { finishIntentV2, prepareIntentV2 } from "../src/v2/topology.js";
+import { emitAndPolishLayoutV2 } from "../src/v2/label-and-emit.js";
+import { checkGate0Integrity } from "../src/index.js";
+import { replayEdits } from "../src/transaction.js";
 import { placement } from "../src/geometry.js";
 import { initialTracks } from "../src/v2/intent-tracks.js";
 import {
@@ -13,7 +17,12 @@ import { branchPlacements } from "../src/v2/intent-shifts.js";
 import { measure } from "../src/v2/topology-cost.js";
 import { branchClearance } from "../src/v2/intent-clearance.js";
 import { routeLayoutV2 } from "../src/v2/pathfinder-router.js";
-import { connect, graphParts, guideGraph } from "../src/v2/topology-graph.js";
+import {
+  connect,
+  graphParts,
+  guideGraph,
+  feedback,
+} from "../src/v2/topology-graph.js";
 import type { PlacementCandidateV2 } from "../src/v2/types.js";
 import { circuit } from "./document-fixture.js";
 
@@ -98,6 +107,96 @@ it("accepts an existing narrow gap and a long span and permits recovery", () => 
   expect(keeps(graph(260, 140))).toBe(false);
   expect(keeps(graph(280, 210))).toBe(false);
 });
+
+it("measures recovery against a row even if the original reference was already long", () => {
+  const { ir, graph, paths } = bank();
+  // The drain pins are four grids closer than the two device centres.
+  const spaced = (gap: number) => graph(140 + gap * ir.grid);
+  const span = branchSpacing(ir, paths, spaced(18));
+  expect(span.recoversRow(spaced(18), spaced(5))).toBe(true);
+  expect(span.recoversRow(spaced(18), spaced(12))).toBe(true);
+  expect(span.recoversRow(spaced(12), spaced(6))).toBe(true);
+  expect(span.recoversRow(spaced(11), spaced(2))).toBe(false);
+  expect(span.recoversRow(spaced(18), spaced(13))).toBe(false);
+  expect(span.keeps(spaced(19))).toBe(false);
+});
+
+// Two independent straight drain connections. Both gate pairs face
+// outwards so the two inside leads can run one or two grid steps apart.
+it.each([
+  ["adjacent", 130, 100],
+  ["close", 140, 100],
+  ["tips", 130, 260],
+] as const)(
+  "improves %s clearance without a bend or a crossing",
+  (metric, x, y) => {
+    const doc = circuit(
+      { a: "pmos", b: "nmos", c: "pmos", d: "nmos" },
+      { left: ["a.D", "b.D"], right: ["c.D", "d.D"] },
+    );
+    const ir = compileCircuitV2(doc, resolver, options);
+    if ("error" in ir) throw Error(ir.error.message);
+    const seed: PlacementCandidateV2 = {
+      tag: "straight",
+      addedMarkers: [],
+      reservedLabelBoxes: [],
+      proxyEnergy: 0,
+      placements: new Map([
+        ["a", placement(100, 100)],
+        ["b", placement(100, 300)],
+        ["c", placement(x, y, "horizontal")],
+        ["d", placement(x, y + 200, "horizontal")],
+      ]),
+    };
+    const guide = routeLayoutV2(ir, seed, resolver, options);
+    const stop = () => false;
+    const tracks = initialTracks(ir, [seed], options);
+    const paths = initialBranchPaths(ir, tracks, [seed]);
+    const emit = (layout: typeof guide) =>
+      emitAndPolishLayoutV2(ir, layout, resolver, options);
+    const emitted = emit(guide);
+    if (!emitted?.gate0.ok) throw Error("Missing straight input");
+    const original = { final: emitted.finalDocument, result: emitted.result };
+    const analyze = (doc: typeof original.final) => {
+      const graph = feedback(ir, seed, doc, resolver, stop);
+      if (!graph) throw Error("Missing straight branch");
+      const cost = measure(ir, graph);
+      expect([cost.crossings, cost.bends]).toEqual([0, 0]);
+      return branchClearance(ir, cost, stop);
+    };
+    const before = analyze(original.final);
+    expect(before[metric]).toBeGreaterThan(0);
+    const prepared = prepareIntentV2(
+      ir,
+      guide,
+      resolver,
+      options,
+      stop,
+      [],
+      tracks,
+      paths,
+    );
+    const best = finishIntentV2(
+      ir,
+      guide,
+      prepared,
+      original,
+      resolver,
+      options,
+      emit,
+      (o) => ({ final: o.finalDocument, result: o.result }),
+      stop,
+    );
+    const tx = replayEdits(doc, resolver, best.result.edits);
+    if (!tx.ok) throw Error("Cannot replay straight layout");
+    expect(
+      checkGate0Integrity(ir.presentedSource, tx.document, resolver).ok,
+    ).toBe(true);
+    const after = analyze(tx.document);
+    expect(after[metric]).toBeLessThan(before[metric]);
+    expect(after.adjacent).toBeLessThanOrEqual(before.adjacent);
+  },
+);
 
 it("does not infer a common control from a shared supply", () => {
   const { ir, graph, paths } = bank(false);
@@ -287,7 +386,7 @@ it("distinguishes consecutive forks from a harmless straight vertex", () => {
       },
     ]);
     if (!graph) throw Error("Missing passive connection");
-    return branchClearance(ir, graph, () => false);
+    return branchClearance(ir, measure(ir, graph), () => false);
   };
   expect(space(1).taps).toBe(1);
   expect(space(2).taps).toBe(0);

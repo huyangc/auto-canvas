@@ -2,7 +2,8 @@ import { keepLocalStubs } from "./intent-stubs.js";
 import type { SymbolResolver } from "@icm/symbols";
 import { functionalEnergy } from "../drawing-guards.js";
 import type { Drawing } from "./topology-captions.js";
-import { branchClearance } from "./intent-clearance.js";
+import { measure } from "./topology-cost.js";
+import { branchClearance, clearanceChange } from "./intent-clearance.js";
 import type { Graph, Pin } from "./topology-graph.js";
 import type { CompiledCircuitIR, EnergyBreakdownV2 } from "./types.js";
 import { compareEnergyV2 } from "./energy.js";
@@ -68,7 +69,7 @@ export function branchChoices(
       const stubs = keepLocalStubs(ir, start);
       const active = branchSpacing(ir, paths, start);
       const peers = [...companionRows(ir, paths, start.parts)];
-      const room = branchClearance(ir, start, stop);
+      const room = branchClearance(ir, measure(ir, start), stop);
       let best = incumbent;
       // An intact winner can only lose on score. If an earlier move
       // consumed the landing, rank the verified repairs against one
@@ -100,22 +101,14 @@ export function branchChoices(
         )
           continue;
         const simpler = pathTerms.some((k) => b[k] < a[k]);
-        const space = branchClearance(ir, graph, stop);
+        const space = branchClearance(ir, measure(ir, graph), stop);
         if (space.taps > room.taps) continue;
         if (!simpler) {
           if (peers.some(([a, b]) => y(a) !== y(b))) continue;
+          const clearance = clearanceChange(room, space);
           if (
-            space.near > room.near ||
-            space.tips > room.tips ||
-            space.adjacent > room.adjacent ||
-            (space.adjacent === room.adjacent && space.close > room.close)
-          )
-            continue;
-          if (
-            !active.improves(graph) &&
-            space.taps === room.taps &&
-            space.adjacent === room.adjacent &&
-            space.near === room.near
+            clearance === "worse" ||
+            (clearance === "same" && !active.improves(graph))
           )
             continue;
         }

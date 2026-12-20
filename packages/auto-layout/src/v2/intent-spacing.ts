@@ -385,15 +385,15 @@ export function branchSpacing(
       });
     },
     recoversRow(before: Graph, after: Graph) {
+      // A pre-existing long link may stay. Count only its length in
+      // excess of the target row pitch toward a turn allowance.
+      const row = rowPitch * ir.grid;
       return bounds.some((span) => {
         if (!Number.isFinite(span.max)) return false;
         const a = separation(before.parts, span),
           b = separation(after.parts, span);
         return (
-          a !== undefined &&
-          b !== undefined &&
-          a >= span.max + rowPitch * ir.grid &&
-          b <= span.max
+          a !== undefined && b !== undefined && a - Math.max(row, b) >= row
         );
       });
     },

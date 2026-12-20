@@ -1,4 +1,8 @@
-import { crossingsNearBranches } from "./intent-clearance.js";
+import {
+  branchClearance,
+  clearanceChange,
+  crossingsNearBranches,
+} from "./intent-clearance.js";
 import {
   type BranchPaths,
   branchPressure,
@@ -474,7 +478,11 @@ export function* initialLayouts(
   );
   if (stop()) return;
   let best = measure(ir, initial);
-  if (stop() || !Number.isFinite(best.cost) || (!best.crossings && !best.bends))
+  if (
+    stop() ||
+    !Number.isFinite(best.cost) ||
+    (!best.crossings && !best.bends && intent?.goal !== "spacing")
+  )
     return;
   const sym = symmetry(ir, resolver);
   if (stop()) return;
@@ -507,16 +515,26 @@ export function* initialLayouts(
     intent?.goal === "spacing"
       ? branchSpacing(ir, intent.paths, initial)
       : undefined;
+  let initialClearance: ReturnType<typeof branchClearance> | undefined;
   function promising(next: Estimate) {
     if (!spacing) return true;
     if (!spacing.keeps(next.graph)) return false;
-    return (
+    if (
       spacing.improves(next.graph) ||
       next.bends < basis.bends ||
       next.crossings < basis.crossings ||
       next.contact < basis.contact ||
       next.tight < basis.tight ||
       crossingsByTaps(search, next) < crossingsByTaps(search, basis)
+    )
+      return true;
+    // A pair of aligned tips or a two-grid overlap carries no
+    // contact cost. Check those too before skipping a full replay.
+    initialClearance ??= branchClearance(ir, basis, stop);
+    return (
+      !stop() &&
+      clearanceChange(initialClearance, branchClearance(ir, next, stop)) ===
+        "better"
     );
   }
 

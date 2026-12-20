@@ -2749,8 +2749,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   same displacements once regardless of which device initiated them.
   This start has at most three sweeps, 1,200 proposals per sweep and
   six emitted trials including span recovery. Check projected spacing
-  and potential gains before emitting. If the four starts lost an
-  interval and no alternative qualifies, retry only the affected
+  and potential gains before emitting. Even a drawing without bends
+  or crossings can have crowded parallel drops. Allow this spacing
+  start on such a drawing, including when the four earlier starts
+  removed the last bend. If the four starts lost an interval and
+  no alternative qualifies, retry only the affected
   suffix once from the last intact placement. Keep the original
   limits for each goal and stop at the first qualified repair.
 
@@ -2819,8 +2822,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   A replacement can use at most four extra grid steps of wire and
   cannot add a crossing. Only recovery of a full row of excess
   reference length can cost one visible corner relative to that
-  provisional winner. No extra corner is allowed relative to the
-  verified incumbent.
+  provisional winner. Measure this recovery as the reduction in
+  length beyond six grid steps on one reference. An existing long
+  link does not raise that threshold. No extra corner is allowed
+  relative to the verified incumbent.
 
   If the provisional winner preserved the initial relationships,
   keep it unless a qualified drawing scores better. Otherwise rank
@@ -2830,7 +2835,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   and require a measurable improvement in the reference or nearby
   conductors. Check crossings near a branch, aligned ends on
   different nets and parallel overlap, giving priority to runs one
-  grid step apart. These comparisons do not change the public score.
+  grid step apart. Separating aligned ends or reducing overlap two
+  steps apart can each qualify when the closer runs are preserved.
+  These comparisons do not change the public score.
 
 - **V2 functional energy.** Keep the ordinary wiring metric for
   intermediate candidates, whose branches can still change. Compare

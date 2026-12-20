@@ -1,5 +1,5 @@
 import type { CompiledCircuitIR } from "./types.js";
-import { measure, type Estimate } from "./topology-cost.js";
+import type { Estimate } from "./topology-cost.js";
 import { length, type End, type Graph } from "./topology-graph.js";
 
 // Use the same definition of a nearby crossing in the fast projection
@@ -47,10 +47,10 @@ export function* closeParallels(
 // the break between them, even without a positive parallel overlap.
 export function branchClearance(
   ir: CompiledCircuitIR,
-  g: Graph,
+  state: Estimate,
   stop: () => boolean,
 ) {
-  const state = measure(ir, g);
+  const { graph: g } = state;
   const reach = 2 * ir.grid;
   let adjacent = 0,
     close = 0,
@@ -72,4 +72,28 @@ export function branchClearance(
     near: crossingsNearBranches(state, reach),
     tips,
   };
+}
+
+type Clearance = ReturnType<typeof branchClearance>;
+
+// Compare a pure spacing change in both projection and replay. A
+// shorter run one step apart can become a longer run two steps apart.
+export function clearanceChange(before: Clearance, after: Clearance) {
+  if (
+    after.taps > before.taps ||
+    after.near > before.near ||
+    after.tips > before.tips ||
+    after.adjacent > before.adjacent ||
+    (after.adjacent === before.adjacent && after.close > before.close)
+  )
+    return "worse";
+  if (
+    after.taps < before.taps ||
+    after.near < before.near ||
+    after.tips < before.tips ||
+    after.adjacent < before.adjacent ||
+    after.close < before.close
+  )
+    return "better";
+  return "same";
 }
