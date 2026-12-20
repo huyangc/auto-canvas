@@ -27,7 +27,7 @@ import type { SymbolResolver } from "@icm/symbols";
 import { packBranchesV2 } from "./branch-packing.js";
 import { generateFunctionalCandidatesV2 } from "./placer-functional.js";
 import { bestRoutedDrawingV2, improveRouteSpanV2 } from "./route-span.js";
-import { drawingEnergy } from "../drawing-guards.js";
+import { drawingEnergy, functionalEnergy } from "../drawing-guards.js";
 import { draftingBounds } from "../geometry.js";
 import { netlistPresentation } from "../netlist-presentation.js";
 import { improveSignalTracks, refineDrawing } from "../signal-tracks.js";
@@ -732,6 +732,71 @@ export function planAutoLayoutV2(
                   retain,
                 );
           const winnerLayout = compare(alternatives, incumbent);
+          const polishFixed = (drawing: typeof original) => {
+            const stop = () =>
+              stopped() ||
+              (options.search?.deadline !== undefined &&
+                Date.now() + 80 >= options.search.deadline);
+            if (
+              stop() ||
+              retain(drawing) ||
+              ir.instances.size > 96 ||
+              drawing.final.drafting?.objects.length ||
+              drawing.final.noConnects.length ||
+              drawing.final.inductorCouplings?.length ||
+              drawing.final.routes.length > 128 ||
+              drawing.final.junctions.length > 128
+            )
+              return drawing;
+            let currentDoc = drawing.final;
+            let priorFunc = functionalEnergy(currentDoc, resolver);
+            const next = improveSignalTracks(
+              document,
+              resolver,
+              drawing.result,
+              drawing.final,
+              stop,
+              ir.presentedSource,
+              0,
+              "R182",
+              preservePortSeats(resolver, stop),
+              (doc) =>
+                moduleFlowCandidatesV2(
+                  ir,
+                  doc,
+                  resolver,
+                  stop,
+                  "fixed",
+                  options.search?.deadline,
+                ),
+              (candidate) => {
+                if (!comparable(candidate)) return false;
+                if (candidate === currentDoc) return true;
+                const candFunc = functionalEnergy(candidate, resolver);
+                const a = priorFunc.details,
+                  b = candFunc.details;
+                return (
+                  candFunc.total < priorFunc.total &&
+                  compareEnergyV2(candFunc, priorFunc) < 0 &&
+                  b.crowdedCrossings <= a.crowdedCrossings &&
+                  b.displacedBridges <= a.displacedBridges &&
+                  b.splitDividers <= a.splitDividers &&
+                  b.splitOutputColumns <= a.splitOutputColumns &&
+                  b.seriesSeparation <= a.seriesSeparation + 1e-9 &&
+                  b.parallelSeparation <= a.parallelSeparation + 1e-9 &&
+                  b.misalignedDrives <= a.misalignedDrives &&
+                  b.reverseControls <= a.reverseControls &&
+                  b.misalignedLoads <= a.misalignedLoads &&
+                  b.tailOffset <= a.tailOffset + 1e-9
+                );
+              },
+              (winner) => {
+                currentDoc = winner.final;
+                priorFunc = functionalEnergy(winner.final, resolver);
+              },
+            );
+            return { ...drawing, ...next };
+          };
           if (
             retain(winnerLayout) ||
             stopped() ||
@@ -741,7 +806,7 @@ export function planAutoLayoutV2(
             ir.source.layoutGroups.length ||
             [...ir.instances.values()].some((i) => i.fixed)
           )
-            return passed(winnerLayout);
+            return passed(polishFixed(winnerLayout));
           const topology = (drawing: typeof original) => {
             if (retain(drawing)) return passed(drawing);
             let ordinary: Drawing | undefined;
@@ -769,20 +834,23 @@ export function planAutoLayoutV2(
               options,
               stopped,
             );
-            if (!intentPlans || retain(spaced)) return passed(spaced);
+            if (!intentPlans || retain(spaced))
+              return passed(polishFixed(spaced));
             return passed(
-              finishIntentV2(
-                ir,
-                refined.routed,
-                intentPlans,
-                spaced,
-                resolver,
-                options,
-                emitClearLayout,
-                (o, s) => finishTrial(o, s, comparable),
-                stopped,
-                retain,
-                ordinary,
+              polishFixed(
+                finishIntentV2(
+                  ir,
+                  refined.routed,
+                  intentPlans,
+                  spaced,
+                  resolver,
+                  options,
+                  emitClearLayout,
+                  (o, s) => finishTrial(o, s, comparable),
+                  stopped,
+                  retain,
+                  ordinary,
+                ),
               ),
             );
           };
@@ -804,7 +872,7 @@ export function planAutoLayoutV2(
             // Keep each verified winner. Joint and orientation proposals have
             // their own bounded replay pass and must improve that drawing.
             let best = drawing;
-            for (const mode of ["single", "joint", "orient"] as const) {
+            for (const mode of ["single", "joint-groups", "orient"] as const) {
               if (stop()) break;
               const next = improveSignalTracks(
                 document,

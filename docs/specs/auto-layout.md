@@ -2928,23 +2928,44 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   limits of 70 probes, 20 replays and seven moves across two sweeps.
 
   Keep this verified single-path result as the incumbent. Run a separate
-  bounded joint search with the same per-pass limits. Also consider
-  up to 32 crossed pairs of editable bent leads per sweep without
-  moving their endpoints. Stop expanding joint candidates 120 ms before
-  the deadline to allow replay before the 80 ms reserve.
-  Try neighbouring tracks, midpoint and existing bend tracks, and rigid
-  prefix translations with a sliding bend. Carry up to five distinct
-  alternatives per lead. A lead may gain two bends if the complete
-  transaction still satisfies the drawing guards.
+  bounded joint search with the same per-pass limits. Before shifting
+  device groups, search fixed-device joint routing candidates that keep
+  every device and port pose unchanged: up to 48 crossed pairs of editable
+  leads (including two-point straight leads), single-lead detours, up to
+  36 uncrossed blocker pairs and three-lead contention cascades (plus up
+  to 12 crossed-chain triples), up to 24 grid sites per unlocked branch
+  T-junction (spine projections, local grid shifts, a five-by-five
+  Steiner-median neighbourhood and pin-exit corners, tried alone and
+  jointly with crossed or blocking leads), and perpendicular shifts of
+  connected two-junction straight bridges. Stop expanding joint candidates
+  120 ms before the deadline to allow replay before the 80 ms reserve.
+  Try bidirectional splices, neighbouring grid corridors, midpoint and
+  existing bend tracks, terminal outward-normal step-outs, and rigid
+  prefix translations with a sliding bend. Carry up to eight distinct
+  alternatives per lead on two-lead fixed-device bundles, six on larger
+  fixed-device bundles and five on module offsets, reserving slots for
+  detours that clear peer endpoints. A two-point straight lead may gain
+  four bends when compensated within the bundle; other leads may gain two
+  bends if the complete transaction still satisfies the drawing guards.
 
-  Combine leads with the fewest options first. Count crossings with
-  stationary wires and previously chosen leads exactly once. Reject
-  contacts on unrelated nets. Discard partial choices when their
-  remaining leads cannot cover the length or turn deficit, or a crossing
-  increase is unavoidable. Keep the best twelve partial combinations
-  after each extension and up to three finished proposals per move.
-  Probe different displacements before retrying the same move. Keep a
-  change only after replay improves the incumbent under the same rules.
+  Pre-filter fixed-device paths against non-endpoint body clearance,
+  endpoint body interiors, foreign pins, non-rail signal corridors,
+  unjoined same-net contacts and cross-tree contacts on shared logical
+  nets. Combine leads with the fewest options first. Separate rail and
+  signal crossings, count crossings with stationary wires and previously
+  chosen leads exactly once, and reject any rail-crossing increase or
+  contact on unrelated nets. Track near-junction crowded crossings and
+  parallel overlap under two grid steps, and prefer fixed-device bundles
+  on ties. Discard partial choices when their remaining leads cannot cover
+  the length or turn deficit, or a crossing increase is unavoidable. Keep
+  the best twelve partial combinations after each extension and up to
+  three finished proposals per trial. Probe different displacements or
+  conflict clusters before retrying the same move. Keep a change only
+  after replay improves the incumbent under the same rules. When later
+  topology or functional-intent trials replace the drawing, or fixed
+  objects skip module movement, run the fixed-device joint search once
+  more before delivery while requiring every functional defect count and
+  total functional energy not to regress.
 
   After the joint pass, search device orientations on the verified drawing.
   Reflect a channel device only if both drain and source stay in place.
