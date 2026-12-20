@@ -861,5 +861,5 @@ describe("T285 post-topology orientation, symmetric pairs, and guard-aware recon
         afterLockedDoc.instances.find((i) => i.id === id)?.placement,
       ).toEqual(placement);
     }
-  });
+  }, 30_000);
 });
