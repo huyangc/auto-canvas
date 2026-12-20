@@ -368,11 +368,16 @@ def pack_frame(devices, comps, nets, index, levels, att, structs, seed, variant,
     # window on nearby alternatives. Recovery closures above retain their own
     # quotas; saved-layout operations never enter candidate generation.
     from netlist2schematic.plugins.passive_skeleton.normal_choice import refine_modules
+    # In a dense frame, constructing and checking a scene can take most of
+    # the old one-second window before later groups receive any attempts.
+    # Prefer the work bound (64 trials) within the same parent deadline.
+    module_seconds = 3.2 if unified else 1.
     channel_enabled = variant == 2 and strategy_mode('NETLIST2SCHEMATIC_RSI_BAY_CHANNEL') == 'reserve'
     if channel_enabled:
         from netlist2schematic.plugins.passive_skeleton.bay_channels import refine_with_channel
         packed, report['normal_choice'], channel = refine_with_channel(
-            sp.par, packed, comps, nets, index, report['plan'], options, deadline=deadline)
+            sp.par, packed, comps, nets, index, report['plan'], options, deadline=deadline,
+            module_seconds=module_seconds)
         report['bay_channel'] = channel
         if channel['applied']:
             report['active_core_preserved'] = False
@@ -380,7 +385,7 @@ def pack_frame(devices, comps, nets, index, levels, att, structs, seed, variant,
             report['active_grid_after'] = dict(column_x=list(packed.column_x), row_y=list(packed.row_y))
     else:
         packed,report['normal_choice']=refine_modules(sp.par,packed,comps,nets,index,
-            report['plan'],options,deadline=deadline)
+            report['plan'],options,deadline=deadline,seconds=module_seconds)
     report['generation_seconds']=round(perf_counter()-started,6)
     for action in report['actions']:
         action['positions']={n:dict(point=list(packed.pos_of(index[n])),orientation=packed.orient[index[n]])

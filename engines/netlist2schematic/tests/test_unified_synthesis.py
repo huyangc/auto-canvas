@@ -366,3 +366,31 @@ class LocalGroupTests(unittest.TestCase):
             plan.prioritize_blocks(perf_counter()+1)
         self.assertEqual(before, plan.shortlist)
         self.assertEqual("expired", plan.stats["block_priority"]["status"])
+
+
+class TestAttachmentWorkBudget(unittest.TestCase):
+    def request(self, end, trials):
+        from netlist2schematic.plugins.passive_skeleton import bay_channels, normal_choice
+        incumbent = object()
+        log = dict(trials=trials, max_trials=64)
+        with patch.object(bay_channels, "perf_counter", return_value=10.), \
+             patch.object(normal_choice, "refine_modules", return_value=(incumbent, log)) as refine, \
+             patch.object(bay_channels, "reserve_channel",
+                          return_value=(incumbent, dict(trials=1))) as channel:
+            result, _, recorded = bay_channels.refine_with_channel(
+                *([None] * 7), module_seconds=3.2, deadline=end)
+        self.assertIs(result, incumbent)
+        return refine.call_args.kwargs, channel, recorded
+
+    def test_larger_work_window_never_extends_parent_or_bay_time(self):
+        for end, work_deadline, bay_deadline in [(15., 13.2, 11.), (10.3, 10.3, 10.3)]:
+            work, bay, recorded = self.request(end, 46)
+            self.assertEqual(work_deadline, work["deadline"])
+            self.assertEqual(3.2, work["seconds"])
+            self.assertEqual(bay_deadline, bay.call_args.kwargs["deadline"])
+            self.assertEqual(47, recorded["shared_trials"])
+
+    def test_exhausting_trials_cannot_grant_more_channel_work(self):
+        _, bay, recorded = self.request(20., 64)
+        bay.assert_not_called()
+        self.assertEqual(64, recorded["shared_trials"])
