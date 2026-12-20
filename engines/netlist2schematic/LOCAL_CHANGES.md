@@ -16,7 +16,8 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 | T281 | `netlist2schematic/routing/search_neighborhoods.py` | Include real cap strokes in the accelerated occupancy index. |
 | T281 | `tests/test_supply_ink.py` | Cover cap geometry, approval of blank padding, routing, transforms and legacy replay. |
 | T281 | `docs/power-rails.md` | Document generation-time signal planning, validation and rollback settings. |
-| T281 | `netlist2schematic/routing/orthogonal_router.py` | Price a boundary excursion in the active A* search only for a confirmed same-row access pair. Exterior alternatives remain legal. |
+| T281 | `netlist2schematic/routing/orthogonal_router.py` | Price excursions at confirmed same-row access pairs. Cache exact goal bounds and track-local congestion only within an immutable branch search. |
+| T281 | `tests/test_orthogonal_router.py` | Compare the bounded caches against direct costs for tree growth, repeated rectangles, reversals and rip-up. |
 | T281 | `netlist2schematic/routing/sa_routing.py` | Initialize local supply-aware access from real terminals and device bodies for final routing. |
 | T281 | `netlist2schematic/routing/channel_window.py` | Derive a clear signal lane from projected port and body intervals while moving intact modules. |
 | T281 | `tests/test_channel_window.py` | Check clearance windows, rigid module translation and seed retention. |

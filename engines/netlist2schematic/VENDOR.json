@@ -2257,7 +2257,7 @@
       "sha256": "41c39ea85f8b9fdfa25e2ea1e1bad58405819ebda075c5aeda11b283f808ba19",
       "upstreamBlob": "c5122bdd088a68778ddb93ed5e4413f7c600be00",
       "local": {
-        "sha256": "06693ea350cc37bda63f8477e5810e1a0fdaaf501d7074d727bf12b729297bc0",
+        "sha256": "8fccd1d9dfbaf269f64f610aae96c5023dba9fdb4fb0154c73e513e714c33165",
         "task": "RSI-eval100-round3; Routing-reliability-20261212; T281"
       }
     },
@@ -3032,7 +3032,11 @@
     },
     "tests/test_orthogonal_router.py": {
       "sha256": "f1f8f0fc77d653b56763f3f73199e90c67cd5a1d740ce69dde495b9cad696a3c",
-      "upstreamBlob": "b7776deb65d797cd909fecbf851f567ae878bd49"
+      "upstreamBlob": "b7776deb65d797cd909fecbf851f567ae878bd49",
+      "local": {
+        "sha256": "7afd4ca45c36189ae92883b064e9c4eefb98994aa5c7a70556c0210531712434",
+        "task": "T281"
+      }
     },
     "tests/test_parallel_refinement_flow.py": {
       "sha256": "bf16e00729436dfdb211784349c6442c8cd9b7e00ce331c7f16e92f93a057b66",
@@ -4888,5 +4892,5 @@
       }
     }
   },
-  "localChangesSha256": "4855228a4c67ac6ca3699c809012651dbb25dfc8dfb154e932c0be3cfe3cb346"
+  "localChangesSha256": "f0b27df5ee017198ac10e58f6aba294119be78591df01650e30761dabc63814c"
 }

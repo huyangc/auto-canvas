@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+import random
 import unittest
 
+from netlist2schematic.routing import orthogonal_router as router
+from netlist2schematic.routing.regional_routing import bounded_history
 from netlist2schematic.routing.orthogonal_router import RoutingFailure, route_scene, _route_net
 from netlist2schematic.routing.routing_rules import Pin, RoutingOptions, Scene, analyze_routes
 
@@ -19,6 +22,30 @@ def simple_scene(points, rectangles=(), options=None):
 
 
 class OrthogonalSearchTests(unittest.TestCase):
+    def test_track_cost_keeps_clipped_edges_repetition_and_ripups(self):
+        history = [(0, 0, 15, 15), (0, 0, 15, 15), (5, 7, 12, 18)]
+        for capped, direct in ((True, bounded_history), (False, router._history_cost)):
+            self.assertIsNone(router._branch_history([], capped))
+            estimate = router._branch_history(history, capped)
+            for fixed in (-1, 0, 7.5, 12, 15, 19):
+                for lo, hi in ((-5, 45), (12, 2), (12, 18.5), (19, 20), (-2, 0)):
+                    for a, b in (((lo, fixed), (hi, fixed)), ((fixed, lo), (fixed, hi))):
+                        self.assertEqual(estimate(a, b), direct(a, b, history))
+            updated = router._branch_history([(22, 0, 24, 15)], capped)
+            self.assertNotEqual(updated((0, 0), (15, 0)), estimate((0, 0), (15, 0)))
+
+    def test_goal_bounds_match_original_distance_after_tree_growth(self):
+        rng = random.Random(1729)
+        tree = []
+        points = [(rng.randrange(-50, 50), rng.randrange(-50, 50)) for _ in range(42)]
+        for x, y in points:
+            tree.extend([((x, y), (x - 2.5, y)), ((x, y), (x, -y)), ((-x, y), (-x, y))])
+            estimate = router._branch_estimate(tree)
+            for point in points:
+                self.assertEqual(estimate(point), router._distance(point, tree))
+            self.assertEqual(estimate((x, y)), 0)
+        self.assertEqual(router._branch_estimate([])((10, 4)), 0)
+
     def test_route_avoids_existing_foreign_junction_before_final_validation(self):
         existing = [((0,-100),(0,100)), ((-100,-100),(0,-100)),
                     ((-100,0),(0,0)), ((-100,100),(0,100))]
