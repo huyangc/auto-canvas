@@ -2,6 +2,7 @@ import { createEmptyProject, type SchematicDocument } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { expect, it } from "vitest";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
+import { parallelPassiveGroupsV2 } from "../src/v2/motif-passives.js";
 import { generatePlacementCandidatesV2 } from "../src/v2/parametric-placer.js";
 import { routeLayoutV2 } from "../src/v2/pathfinder-router.js";
 import { contactPlan } from "../src/v2/placer-flow-contacts.js";
@@ -150,6 +151,59 @@ it("preserves both divider arms when a capacitor taps the control net", () => {
   }
 });
 
+it.each([2, 4])(
+  "keeps %i parallel feedback arms together without a channel host",
+  (count) => {
+    const parts: Record<string, string> = {
+      first: "voltage-amplifier",
+      driver: "opamp",
+      drive: "port",
+      read: "port-filled",
+      r: "resistor",
+      c: "capacitor",
+    };
+    const out = ["driver.OUT", "read.P", "r.1", "c.2"];
+    const sense = ["driver.IN-", "r.2", "c.1"];
+    const arms = ["r", "c"];
+    if (count === 4) {
+      parts.l = "inductor";
+      parts.d = "diode";
+      out.push("l.1", "d.A");
+      sense.push("l.2", "d.K");
+      arms.push("l", "d");
+    }
+    const { ir, seed, primary } = prepare(
+      circuit(parts, {
+        input: ["drive.P", "first.IN"],
+        link: ["first.OUT", "driver.IN+"],
+        out,
+        sense,
+      }),
+    );
+    const groups = parallelPassiveGroupsV2(ir);
+    expect(groups).toHaveLength(1);
+    expect(new Set(groups[0])).toEqual(new Set(arms));
+    const relative = (layout: typeof seed) => {
+      const origin = layout.placements.get("r")?.position;
+      if (!origin) throw Error("missing reference arm");
+      return arms.map((id) => {
+        const at = layout.placements.get(id);
+        if (!at) throw Error("missing parallel member");
+        return [
+          at.position.x - origin.x,
+          at.position.y - origin.y,
+          at.rotation,
+          at.mirror,
+        ];
+      });
+    };
+    const baseline = relative(seed);
+    const alternatives = initialFlowLayouts(ir, options, primary, seed, []);
+    expect(alternatives.length).toBeGreaterThan(0);
+    for (const trial of alternatives) expect(relative(trial)).toEqual(baseline);
+  },
+);
+
 function feedbackChain(size: number) {
   const parts: Record<string, string> = {
     drive: "port",
@@ -179,6 +233,22 @@ function feedbackChain(size: number) {
     [prior, "output", "read"],
   ]);
 }
+
+it("does not turn part of a mixed bank into a repeated return", () => {
+  const doc = feedbackChain(2);
+  doc.instances.push({ id: "other", symbolId: "inductor", placement: null });
+  for (const net of doc.nets) {
+    const arm = net.terminals.find((t) => t.instanceId === "fb0");
+    if (arm) net.terminals.push({ ...arm, instanceId: "other" });
+  }
+  const { ir, seed } = prepare(doc);
+  const group = parallelPassiveGroupsV2(ir).find((ids) => ids.includes("fb0"));
+  expect(group).toContain("other");
+  const plan = contactPlan(ir, seed, undefined);
+  expect(plan?.byId.get("other")?.paired).toBe(true);
+  expect(plan?.byId.get("fb0")?.paired).toBe(true);
+  expect(plan?.patterns.bridges).toHaveLength(0);
+});
 
 it("shortlists distinct shunt rows even with local feedback bridges", () => {
   const { ir, primary, seed } = prepare(feedbackChain(3));

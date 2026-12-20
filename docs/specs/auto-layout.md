@@ -2309,6 +2309,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
 
   Place the pin contacts on the drawing grid. Preserve paired rows,
   intact stacks, parallel loads and clearance around feedback blocks.
+  Translate each recognized parallel passive group as one unit,
+  preserving the relative positions even when no transistor spans
+  its two nets. Do not turn individual members. For repeated feedback
+  blocks, try facing the group toward its block only if every arm
+  can take part.
   Keep two unambiguous resistor arms of a sensed divider in one
   vertical column even when a capacitive branch taps its midpoint.
   Try straight runs, perpendicular taps, aligned reference and
@@ -2358,8 +2363,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   the incumbent. Relative to the primary, do not add crossings,
   crowded crossings, enclosed signal ports, potential or orientation
   violations, split stacks, dividers or output columns, broken
-  symmetries, misaligned mirror gates, reverse controls, forward
-  inversions or tail offset.
+  symmetries, misaligned mirror gates, reverse controls or forward
+  inversions. Do not increase tail offset, misaligned loads or
+  parallel separation.
   The winner enters the existing refinement and comparison passes.
   Exclude its placement from the later functional search without
   changing the original proxy threshold for that search.
