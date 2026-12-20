@@ -666,7 +666,9 @@ export function planAutoLayoutV2(
           // Keep the primary route budget, topology projections and
           // recovery independent of this optional floorplan search.
           if (canProject && !stopped()) {
-            const extra: RoutedLayoutV2[] = [];
+            // Each attempted position belongs to its original shortlist,
+            // even when drafting or routing rules eliminate that position.
+            const extra: (RoutedLayoutV2 | undefined)[] = [];
             for (const start of initialFlowLayouts(
               ir,
               options,
@@ -675,11 +677,10 @@ export function planAutoLayoutV2(
               branchPaths,
             )) {
               if (stopped()) break;
-              if (draftingConflict(start.placements)) continue;
-              const routed = routeLayoutV2(ir, start, resolver, options);
+              const routed = draftingConflict(start.placements)
+                ? undefined
+                : routeLayoutV2(ir, start, resolver, options);
               if (stopped()) break;
-              if (routed.unroutedNets.length || routed.envelopeBreaches)
-                continue;
               extra.push(routed);
             }
             for (const routed of flowFinalists(ir, extra)) {

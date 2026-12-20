@@ -5,7 +5,12 @@ import type { PoseOptionV2 } from "./types.js";
 // the contacts of a single leg would silently break its reflection.
 function allowedPoses(plan: ContactPlan, body: Body) {
   const { device, pose, horizontal } = body;
-  if (body.paired || body.rail || plan.ir.passSwitches.ids.has(device.id))
+  if (
+    body.paired ||
+    body.rail ||
+    device.deviceClass === "switch" ||
+    plan.ir.passSwitches.ids.has(device.id)
+  )
     return [pose];
   const source = device.channel?.source;
   return device.poses.filter((q) => {
