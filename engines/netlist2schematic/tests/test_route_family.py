@@ -99,6 +99,22 @@ class RouteFamilyTests(unittest.TestCase):
                 self.assertEqual(self.generate()[5], self.ordinary)
             solve.assert_not_called()
 
+    def test_nearly_exhausted_search_preserves_both_exports_before_cleanup(self):
+        from netlist2schematic.flow import aesthetic_flow
+        from netlist2schematic.flow.finish_corridor import EXPORT_RESERVE
+
+        # Only the bounded publication window remains. Cleanup cannot take
+        # the time saved by skipping other routes, even on the first miss.
+        with patch.object(aesthetic_flow, '_clean_primary_results',
+                          wraps=aesthetic_flow._clean_primary_results) as cleanup, \
+                patch('netlist2schematic.routing.channel_search.race') as solve:
+            *_, data, drawing = self.generate(seconds=EXPORT_RESERVE, reserve=2)
+        self.assertEqual(self.ordinary, drawing)
+        self.assertEqual(cleanup.call_args.kwargs['budget_limit'], 0)
+        solve.assert_not_called()
+        self.assertEqual(data['candidate_pipeline']['candidate_order'], ['2', '3'])
+        self.assertIn(('original', '2'), self.events)
+
     def test_no_inherited_gain_when_deadline_expires_in_a_second_assessment(self):
         raw = ((), self.pl, self.pl.comps, self.nets, self.index, {'quality': {}},
                self.ordinary, {}, '2')

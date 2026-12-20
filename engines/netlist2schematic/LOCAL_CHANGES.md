@@ -24,7 +24,7 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 | T281 | `netlist2schematic/plugins/passive_skeleton/module_alternatives.py` | Offer an inner bridge axis from real facing port pairs, preserving active rows and validated module guides. |
 | T281 | `netlist2schematic/plugins/passive_skeleton/terminal_slots.py` | Exclude impossible core channels through fixed pin stubs. Avoid double charging a proposed guide already blocked by a supply lead for touching that lead's cap. |
 | T281 | `tests/test_tapped_bridge.py` | Check port projections under mirroring, rail reversal, ambiguous nodes and blocked channels. |
-| T281 | `netlist2schematic/flow/candidate_pipeline.py` | Allow independent signal trees for viable primary and composition layouts before nomination. |
+| T281 | `netlist2schematic/flow/candidate_pipeline.py` | Allow independent signal trees before nomination. Reserve the presentation and final publication window across optional solves, cleanup and comparison. |
 | T281 | `netlist2schematic/flow/route_family.py` | Keep the original proposal available and require both geometric and publication checks before a signal variant can win. |
 | T281 | `netlist2schematic/plugins/composition/choose.py` | Include channel plans in the bounded composition window. |
 | T281 | `netlist2schematic/plugins/composition/search.py` | Reserve time for wiring and consider real feedback taps when resolving tied placement costs. |
