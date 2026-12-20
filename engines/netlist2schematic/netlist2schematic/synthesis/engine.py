@@ -233,6 +233,7 @@ class Search:
                       seed=seed, steps=steps, layout_budget=layout_budget,
                       preflight=preflight, wide=True)
                 spent += steps
+        frontier.prioritize_blocks(self.normal_end)
         frontier.stats["ranked"] = [
             dict(geometry=item.pose.family, metrics=item.metrics, cost=item.score,
                  branch_error=item.detail.get("penalty"), outside=item.detail.get("over"))
@@ -308,7 +309,7 @@ def synthesize(source, par, *, cell, options, iterations, seed, budget, limits, 
     _, pl, comps, nets, index, data, routed, quality, _ = selected
     stage = data["routing_stage"]
     selection = dict(policy=VERSION, selected_candidate=SLOT, selected_metrics=deepcopy(routed[1]),
-                     geometry=data["composition_family"], reason="lowest_verified_cost")
+                     geometry=data["composition_family"], reason="first_verified_in_plan_order")
     record.update(status="valid", routing_stage=stage, metrics=deepcopy(routed[1]),
                   score=quality["score"], selected=True)
     pipeline.update(selected_candidate=SLOT, selected_stage=stage, stop_reason="verified_plan",

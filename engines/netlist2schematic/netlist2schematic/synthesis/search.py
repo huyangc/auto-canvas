@@ -21,6 +21,7 @@ from netlist2schematic.routing.sa_routing import RoutingValidationError, measure
 from .plan import Pose
 
 FAILURES = (RoutingFailure, RoutingValidationError)
+CROSS = 144
 
 
 @dataclass
@@ -40,7 +41,7 @@ def merit(view, metrics):
     arm or misaligned stack is still counted separately at each occurrence.
     A passive-only graph has no source/drain order to penalize.
     """
-    score = metrics["wirelength"] + 144 * metrics["crossings"] + 52 * metrics["bends"]
+    score = metrics["wirelength"] + CROSS * metrics["crossings"] + 52 * metrics["bends"]
     if view is None:
         return score
     roles, phase, trace = view["roles"], view["early"], view["trace"]
@@ -170,6 +171,62 @@ class Frontier:
         self.shortlist.sort(key=lambda row: row.score)
         del self.shortlist[10:]
         return draft
+
+    def prioritize_blocks(self, deadline):
+        """Prefer intact local groups within one crossing of the best wiring.
+
+        Only previously connected sketches are eligible. Count unrelated
+        components inside each role's own bounds with the same ancestry and
+        confidence rules as the published structural diagnostics.
+        """
+        if len(self.shortlist) < 2 or not self.circuit.structures:
+            return
+        from netlist2schematic.layout.layout_quality import _structure_quality
+
+        cutoff = min(deadline, perf_counter() + .025)
+        c = self.circuit
+
+        def organization(row):
+            error, spread, groups = _structure_quality(
+                row.pose.placement, c.comps, c.index, c.structures, cutoff)
+            return error, spread, sum(len(g["interlopers"]) for g in groups)
+
+        first = self.shortlist[0]
+        wire = merit(None, first.metrics)
+        try:
+            alignment, dispersion, intrusions = organization(first)
+            if not intrusions:
+                return
+            best, chosen = 0., None
+            for i, row in enumerate(self.shortlist[1:], 1):
+                delta = merit(None, row.metrics) - wire
+                # Guard both local complexity and the total cost. A cheaper
+                # trace cannot buy a cluster of new intersections.
+                if (delta > CROSS or row.metrics["crossings"] > first.metrics["crossings"] + 1
+                        or row.metrics["wirelength"] > first.metrics["wirelength"] + CROSS):
+                    continue
+                axis, spread, count = organization(row)
+                if count >= intrusions or axis > alignment + 1e-8 or spread >= dispersion:
+                    continue
+                # Each avoided intrusion is worth at most one crossing.
+                # Axis errors are measured in hundreds of drawing units.
+                gain = (CROSS * (intrusions - count) + 100 * (alignment - axis)
+                        - (row.score - first.score))
+                if gain > best:
+                    best, chosen = gain, (i, axis, spread, count, delta)
+            check_deadline(cutoff, "block_order")
+        except FAILURES as exc:
+            if exc.diagnostics.get("reason") == "power_connections":
+                raise
+            self.stats["block_priority"] = dict(status="expired")
+            return
+        if chosen is not None:
+            i, axis, spread, count, delta = chosen
+            self.shortlist.insert(0, self.shortlist.pop(i))
+            self.stats["block_priority"] = dict(
+                status="prioritized", from_index=i, gain=round(best, 3),
+                wire_delta=round(delta, 3), intrusions=[intrusions, count],
+                alignment=[alignment, axis], dispersion=[dispersion, spread])
 
     def explore(self, deadline):
         """Derive spatial alternatives from one oriented incidence graph."""

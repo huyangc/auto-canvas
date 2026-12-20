@@ -306,3 +306,63 @@ class UnifiedTests(unittest.TestCase):
                 with patch("netlist2schematic.synthesis.search.sketch", return_value=None) as check:
                     search.offer(example.pose, perf_counter()+1, relaxed=relaxed)
                 self.assertIs(check.call_args.kwargs["reopen"], expected)
+
+
+class LocalGroupTests(unittest.TestCase):
+    def frontier(self, *, parent=False, confidence="high", offset=0, mirror=1):
+        members = ["upper", "lower"]
+        records = [dict(kind="differential_pair", id="pair", confidence=confidence,
+                        devices=members, roles=dict(left="upper", right="lower"))]
+        if parent:
+            records[0]["parent"] = "core"
+            records.append(dict(id="core", kind="latch", devices=members + ["other"]))
+        c = SimpleNamespace(structures=records, comps=[],
+                            index=dict(upper=0, lower=1, other=2))
+        plan = Frontier(c)
+
+        def sketch(points, score):
+            pos = [(offset + mirror*x, y) for x, y in points]
+            pose = SimpleNamespace(placement=SimpleNamespace(pos_of=pos.__getitem__))
+            return SimpleNamespace(pose=pose, metrics=dict(wirelength=900, crossings=1, bends=6),
+                                   score=score)
+
+        plan.shortlist = [sketch([(0, 0), (240, 0), (120, 0)], 1600),
+                          sketch([(0, 0), (120, 0), (240, 0)], 1650)]
+        return plan
+
+    def test_related_arms_win_without_creating_another_sketch(self):
+        for offset, sign in [(0, 1), (180, 1), (840, -1)]:
+            plan = self.frontier(offset=offset, mirror=sign)
+            lead, adjacent = plan.shortlist
+            adjacent.metrics.update(crossings=2)
+            plan.prioritize_blocks(perf_counter()+1)
+            self.assertEqual([adjacent, lead], plan.shortlist)
+            self.assertEqual([1, 0], plan.stats["block_priority"]["intrusions"])
+
+    def test_wire_and_structural_guards_survive_local_group_gain(self):
+        for changes in (dict(wirelength=1045, bends=0), dict(bends=9),
+                        dict(crossings=3, wirelength=400), dict(crossings=2, bends=7)):
+            plan = self.frontier()
+            before = list(plan.shortlist)
+            plan.shortlist[1].metrics.update(changes)
+            plan.prioritize_blocks(perf_counter()+1)
+            self.assertEqual(before, plan.shortlist)
+        for cfg in [dict(parent=True), dict(confidence="relation")]:
+            plan = self.frontier(**cfg)
+            before = list(plan.shortlist)
+            plan.prioritize_blocks(perf_counter()+1)
+            self.assertEqual(before, plan.shortlist)
+
+    def test_cannot_trade_an_axis_or_an_unfinished_scan_for_closer_blocks(self):
+        plan = self.frontier()
+        before = list(plan.shortlist)
+        plan.shortlist[1].pose.placement.pos_of = [(0, 0), (120, 40), (240, 0)].__getitem__
+        plan.prioritize_blocks(perf_counter()+1)
+        self.assertEqual(before, plan.shortlist)
+        plan = self.frontier()
+        before = list(plan.shortlist)
+        with patch("netlist2schematic.synthesis.search.check_deadline",
+                   side_effect=RoutingFailure("stop", {"reason": "quality_time_budget"})):
+            plan.prioritize_blocks(perf_counter()+1)
+        self.assertEqual(before, plan.shortlist)
+        self.assertEqual("expired", plan.stats["block_priority"]["status"])
