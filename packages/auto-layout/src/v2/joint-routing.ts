@@ -66,11 +66,16 @@ export function corridorPaths(
   end: Point,
   line: Path,
   grid: number,
+  extended = false,
 ) {
   const paths: Path[] = [];
+  const p0 = line[0],
+    p1 = line[1],
+    pn1 = line.at(-1),
+    pn2 = line.at(-2);
   for (const axis of ["x", "y"] as const) {
     const other = axis === "x" ? "y" : "x";
-    if (start[other] === end[other]) continue;
+    if (!extended && start[other] === end[other]) continue;
     const a = start[axis],
       b = end[axis];
     const tracks = new Set([
@@ -79,16 +84,50 @@ export function corridorPaths(
       b + grid,
       b - grid,
       Math.round((a + b) / (2 * grid)) * grid,
+      ...(extended
+        ? [a + 2 * grid, a - 2 * grid, b + 2 * grid, b - 2 * grid]
+        : []),
     ]);
     for (const p of line.slice(1, -1)) tracks.add(p[axis]);
-    for (const t of tracks)
-      if (t !== a && t !== b)
-        paths.push([
-          start,
-          { ...start, [axis]: t },
-          { ...end, [axis]: t },
-          end,
-        ]);
+    if (start[other] !== end[other]) {
+      for (const t of tracks)
+        if (t !== a && t !== b)
+          paths.push([
+            start,
+            { ...start, [axis]: t },
+            { ...end, [axis]: t },
+            end,
+          ]);
+    }
+    if (extended && line.length >= 4 && p0 && p1 && pn1 && pn2) {
+      const stepStart =
+        p0[axis] === p1[axis] && p0[other] !== p1[other]
+          ? start[other] + Math.sign(p1[other] - p0[other]) * grid
+          : start[other];
+      const stepEnd =
+        pn1[axis] === pn2[axis] && pn1[other] !== pn2[other]
+          ? end[other] + Math.sign(pn2[other] - pn1[other]) * grid
+          : end[other];
+      if (
+        (stepStart !== start[other] || stepEnd !== end[other]) &&
+        stepStart !== stepEnd
+      ) {
+        const sOut = { ...start, [other]: stepStart };
+        const eOut = { ...end, [other]: stepEnd };
+        for (const t of tracks) {
+          paths.push(
+            simplifyPolyline([
+              start,
+              sOut,
+              { ...sOut, [axis]: t },
+              { ...eOut, [axis]: t },
+              eOut,
+              end,
+            ]),
+          );
+        }
+      }
+    }
   }
   return paths;
 }
