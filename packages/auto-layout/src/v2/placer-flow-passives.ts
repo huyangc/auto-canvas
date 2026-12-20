@@ -169,6 +169,49 @@ function railLoadRows(ir: CompiledCircuitIR, trees: Tree[]) {
   return rows;
 }
 
+// A shunt may have its own copy of the supply symbol. Its signal end
+// still has to share a real wire with one identifiable driver. Keep
+// this an optional pose of the group, never a permanent constraint.
+function localLoads(ir: CompiledCircuitIR, trees: Tree[]) {
+  const supply = new Map<Body, string>();
+  const shunts = new Set<Body>();
+  for (const tree of trees) {
+    if (!tree.rail || !tree.ends.some((e) => e.body.rail)) continue;
+    for (const { body, name } of tree.ends) {
+      const { id, channel } = body.device;
+      const net = ir.logicalRoles.pinNet(id, name);
+      if (!net) continue;
+      if (channel) {
+        if (name !== channel.source && name !== channel.drain) continue;
+      } else {
+        if (tree.ends.length !== 2 || !ir.nonPolarPassiveIds.has(id)) continue;
+        shunts.add(body);
+      }
+      supply.set(body, net);
+    }
+  }
+  const loads: [Body, Body][] = [];
+  if (!shunts.size) return loads;
+  for (const tree of trees) {
+    if (tree.rail) continue;
+    const drivers = tree.ends.filter(({ body, name }) => {
+      const channel = body.device.channel;
+      return channel && (name === channel.drain || name === channel.source);
+    });
+    for (const { body } of tree.ends) {
+      if (!shunts.has(body)) continue;
+      const net = supply.get(body);
+      const hosts = drivers.filter((d) => supply.get(d.body) === net);
+      const host = hosts[0];
+      if (!host || hosts.length !== 1) continue;
+      const { id, channel } = host.body.device;
+      if (host.name === channel?.drain && !ir.passSwitches.ids.has(id))
+        loads.push([host.body, body]);
+    }
+  }
+  return loads;
+}
+
 export function passivePatterns(
   ir: CompiledCircuitIR,
   trees: Tree[],
@@ -251,5 +294,10 @@ export function passivePatterns(
   }
   // A single local return needs no coordination between stages.
   if (new Set(bridges.map((b) => b.input.body)).size < 2) bridges.length = 0;
-  return { shunts, bridges, railLoads: railLoadRows(ir, trees) };
+  return {
+    shunts,
+    bridges,
+    railLoads: railLoadRows(ir, trees),
+    localLoads: localLoads(ir, trees),
+  };
 }

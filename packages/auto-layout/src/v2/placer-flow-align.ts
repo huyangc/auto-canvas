@@ -1,5 +1,6 @@
 import type { Point } from "@icm/model";
 import { leadRoom, rowPitch } from "./intent-spacing.js";
+import { tapPairs } from "./placer-flow-taps.js";
 import { type Axis, axes, other } from "./topology-graph.js";
 import {
   type Body,
@@ -171,7 +172,8 @@ export interface Alignment {
   mirrors?: boolean;
   tiers?: boolean;
   compact?: boolean;
-  repeated?: "shunts" | "all";
+  taps?: boolean;
+  repeated?: "shunts" | "all" | "local-loads";
 }
 
 function preservePaths(
@@ -183,7 +185,11 @@ function preservePaths(
   const { ir, byId, dividers, groups } = plan;
   const required: Rule[] = [],
     preferred: Rule[][] = [];
-  for (const [host, p] of groups.parallel)
+  const loads =
+    style.repeated === "local-loads"
+      ? [...groups.parallel, ...plan.patterns.localLoads]
+      : groups.parallel;
+  for (const [host, p] of loads)
     for (const a of axes)
       required.push(...align(a, host, p, p.home[a] - host.home[a]));
   for (const [left, right] of groups.rows)
@@ -283,7 +289,7 @@ function preservePaths(
     }
     if (grid.fits(lateral)) grid.accept(rules);
   }
-  if (style.repeated) {
+  if (style.repeated === "shunts" || style.repeated === "all") {
     let aligned = false;
     for (const row of plan.patterns.shunts) {
       const [first, ...rest] = row;
@@ -358,6 +364,35 @@ function separation(a: Body, b: Body, axis: Axis, boxes: Bounds) {
     b,
     boxes[a.index]![axis][1] - boxes[b.index]![axis][0] + margin,
   );
+}
+
+function alignTaps(plan: ContactPlan, grid: Grid, boxes: Bounds, gap: number) {
+  const occupied = new Set<Pin>();
+  for (const { start, end, through } of tapPairs(plan)) {
+    const a = start.body,
+      b = end.body;
+    const axis = start.axis,
+      normal = other(axis);
+    if (through) {
+      if (occupied.has(start) || occupied.has(end)) continue;
+      if (
+        !grid.accept([
+          ...align(normal, a, b, start.offset[normal] - end.offset[normal]),
+          apart(axis, a, b, gap + start.offset[axis] - end.offset[axis]),
+        ])
+      )
+        continue;
+      occupied.add(start);
+      occupied.add(end);
+    } else {
+      // Accept the row and its lateral clearance together. A subsequent
+      // through path must not land two taps on the same point.
+      grid.accept([
+        ...align(axis, a, b, start.offset[axis] - end.offset[axis]),
+        separation(a, b, normal, boxes),
+      ]);
+    }
+  }
 }
 
 function orderRules({ bodies }: ContactPlan, boxes: Bounds) {
@@ -493,6 +528,7 @@ export function alignContacts(
       }
   if (style.keepOrder)
     for (const { rule } of orderRules(plan, boxes)) grid.accept([rule]);
+  if (style.taps) alignTaps(plan, grid, boxes, style.gap);
   const paths = trees.map(({ ends, rail }) => {
     const options = spineOptions(
       ends.map((p) => contact(p, ir.grid)),
