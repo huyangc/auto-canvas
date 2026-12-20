@@ -37,6 +37,8 @@ import type {
 export interface StageSectionV2 {
   stageIndex: number;
   columns: readonly number[];
+  /** A whole auxiliary column outside every matched pair and centre axis. */
+  auxiliary?: true;
 }
 
 export interface TopologyState {
@@ -49,7 +51,7 @@ export interface TopologyState {
   portEdgeSide: Map<string, PortSideV2>;
   flippedHorizontalPorts: Set<string>;
   bandCount: 1 | 2;
-  /** Explicit ordered sections for macro seeds. Symmetric stages stay whole. */
+  /** Ordered sections for macro seeds. Matched columns stay together. */
   stageSections?: readonly StageSectionV2[];
   /** Split offset in stageSections, or stageOrder if sections are absent. */
   bandSplitStageIndex?: number;
@@ -84,7 +86,7 @@ function cloneState(s: TopologyState): TopologyState {
   };
 }
 
-function mirrorPoseIndex(
+export function mirrorPoseIndex(
   inst: CompiledInstanceV2,
   base: PoseOptionV2,
   nonPolar: boolean,

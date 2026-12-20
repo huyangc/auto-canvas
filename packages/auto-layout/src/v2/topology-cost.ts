@@ -293,10 +293,50 @@ function overlap(a: number, b: number, lo: number, hi: number) {
 
 export const spanCost = 0.012;
 
+// Each trial compares segments in insertion order, including when
+// accumulating fractional contact costs. A vertical probe only needs
+// prior runs close to its X coordinate. Use Y for horizontal probes.
+// Clamp the outer bands so a single long run has bounded storage.
+export function trackBands<T extends Bounds>(grid: number, origin: Point) {
+  const byX: T[][] = [];
+  const byY: T[][] = [];
+  const pitch = 8 * grid;
+  const band = (x: number, start: number) =>
+    Math.max(0, Math.min(63, Math.floor((x - start) / pitch)));
+  function add(rows: T[][], track: T, lo: number, hi: number) {
+    for (let i = lo; i <= hi; i++) (rows[i] ??= []).push(track);
+  }
+  // Round the 2.5-step contact window of nearby up to a whole grid.
+  // The caller still applies that exact check to every returned run.
+  const pad = 3 * grid;
+  function insert(s: T) {
+    add(byX, s, band(s.x - pad, origin.x), band(s.right + pad, origin.x));
+    add(byY, s, band(s.y - pad, origin.y), band(s.bottom + pad, origin.y));
+  }
+  function query(s: T) {
+    const row =
+      s.x === s.right ? byX[band(s.x, origin.x)] : byY[band(s.y, origin.y)];
+    return row ?? [];
+  }
+  return { insert, query };
+}
+
+function indexForTrials(parts: Part[], grid: number) {
+  let x = Infinity,
+    y = Infinity;
+  for (const { box } of parts) {
+    x = Math.min(x, box.x);
+    y = Math.min(y, box.y);
+  }
+  return trackBands<Track>(grid, { x, y });
+}
+
 export function measure(ir: CompiledCircuitIR, graph: Graph) {
   const tracks: Track[] = [];
   const pairs: [Track, Track][] = [];
   const parts = [...graph.parts.values()];
+  const bands =
+    graph.leads.length >= 64 ? indexForTrials(parts, ir.grid) : undefined;
   let bends = 0,
     wire = 0,
     crossings = 0,
@@ -317,7 +357,9 @@ export function measure(ir: CompiledCircuitIR, graph: Graph) {
       if (!start || !end) continue;
       const s = { ...segment(start, end, tree.netId, rail), lead };
       wire += length(s.a, s.b);
-      for (const t of tracks) {
+      const candidates =
+        bands && (s.vertical || s.y === s.bottom) ? bands.query(s) : tracks;
+      for (const t of candidates) {
         if (!nearby(s, t, ir.grid)) continue;
         const cost = conflict(s, t, ir.grid);
         if (
@@ -337,6 +379,7 @@ export function measure(ir: CompiledCircuitIR, graph: Graph) {
         )
           tight++;
       tracks.push(s);
+      bands?.insert(s);
     }
   }
   const { closed, interior } = ports(graph, ir, tracks);

@@ -2282,6 +2282,64 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   and finished alternatives against the finished original under the
   same integrity, energy, drafting and geometry checks as below.
 
+- **V2 initial signal and contact layouts.** After verifying the primary
+  placements and before local refinement, try independent arrangements
+  of the same circuit. Preserve the existing primary slots, topology
+  projections, retries and recovery. Compare the actual drawings at
+  this point. Later refinement can change their relative quality.
+
+  For a long chain, group the matched columns and their common axis.
+  An entire column outside that core can move independently. Use a
+  beam of up to 40 distinct subsets at each step for 3–28 units.
+  Charge a physical signal tree once at each boundary that it crosses.
+  Include the position of its outer contacts, forward and return
+  paths, demand for through tracks and external terminal direction.
+  An unpaired transistor may face its gate or base toward the controls
+  on one side without reversing the current path.
+
+  Place the pin contacts on the drawing grid. Preserve paired rows,
+  intact stacks, parallel loads and clearance around feedback blocks.
+  Keep two unambiguous resistor arms of a sensed divider in one
+  vertical column even when a capacitive branch taps its midpoint.
+  Try straight runs, perpendicular taps, aligned reference and
+  companion rows and complementary output columns. Check the
+  constraints together. Discard inconsistent proposals and retain
+  the last feasible coordinates when an optional alignment fails.
+  Use physical marker trees for local supplies. Try a common row
+  for nonpolar loads that share a physical return and attach to
+  corresponding contacts of distinct devices on different nets.
+  Do not infer a row from the shared return alone. For repeated
+  feedback blocks, also try centring each resistor or capacitor
+  between the input and output contacts of its own block.
+
+  Use the untimed topology search eligibility rules with at least two
+  evaluations. Bound each search to 96 instances, 128 nets, 256
+  terminals and 32 visible contacts on a physical tree. Skip local
+  port clusters, shared stage axes, synthesized markers, fixed or
+  constrained layouts and recovery. A non-compact search shortlists
+  up to six alternatives including local feedback and two distinct
+  shunt-row layouts, ranked together within the evaluation count.
+  On circuits of at most ten core devices and 22 instances, require
+  at least four evaluations. With at most 64 terminals, also explore
+  up to seven sets of alternative poses, keeping paired devices,
+  switches and rail orientations fixed. In the compact search route
+  at most 24 proposals. Prioritize varied orientations in the first
+  16 and fill remaining slots with the best unused spacings. Retain
+  up to four of the first 16 complete routes and four further routes
+  by visual routing cost. Neither route limit may exceed the evaluation count.
+  Skip duplicates of original finalists and retries before applying
+  those limits.
+
+  A replacement must pass drafting and Gate 0 checks and improve
+  both the ordered and additive routing and functional energies over
+  the incumbent. Relative to the primary, do not add crossings,
+  crowded crossings, enclosed signal ports, potential or orientation
+  violations, split stacks, dividers or output columns, broken
+  symmetries, misaligned mirror gates, reverse controls, forward
+  inversions or tail offset.
+  The winner enters the existing refinement and comparison passes.
+  A failed optional trial cannot trigger fallback or refusal.
+
 - **V2 pin-guided initial layouts.** Use the best provisional route as
   a guide to place devices and junctions together. For an untimed
   search, generate a complete alternative in memory before the

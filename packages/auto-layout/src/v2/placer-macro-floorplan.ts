@@ -5,7 +5,7 @@ import {
   type StageSectionV2,
   type TopologyState,
 } from "./placer-stages.js";
-import type { CompiledCircuitIR, CompiledNetV2 } from "./types.js";
+import type { CompiledCircuitIR, CompiledNetV2, StageNodeV2 } from "./types.js";
 
 const targetMaxDevices = 10;
 const maxExactClusters = 6;
@@ -40,7 +40,37 @@ export interface MacroFloorplanV2 {
   twoRow?: TopologyState;
 }
 
-function columnUnits(ir: CompiledCircuitIR, base: TopologyState): Unit[] {
+// A stage can include a remote bias feed. Moving the entire stage to
+// shorten that feed also moves both signal paths. Only release columns
+// that contain no part of the matched core (including the tail).
+function stageSections(
+  stageIndex: number,
+  stage: StageNodeV2,
+  order: number[],
+  separate: boolean,
+): StageSectionV2[] {
+  const symmetry = stage.symmetry;
+  if (!symmetry) return order.map((i) => ({ stageIndex, columns: [i] }));
+  const whole = [{ stageIndex, columns: order }];
+  if (!separate) return whole;
+  const matched = new Set([...symmetry.axis, ...symmetry.pairs.flat()]);
+  const core = order.filter((i) =>
+    stage.columns[i]!.members.some((id) => matched.has(id)),
+  );
+  if (!core.length || core.length === order.length) return whole;
+  return order.flatMap<StageSectionV2>((i) => {
+    if (i === core[0]) return [{ stageIndex, columns: core }];
+    return core.includes(i)
+      ? []
+      : [{ stageIndex, columns: [i], auxiliary: true }];
+  });
+}
+
+export function columnUnits(
+  ir: CompiledCircuitIR,
+  base: TopologyState,
+  separate = false,
+): Unit[] {
   const units: Unit[] = [];
   const cohorts = new Map<string, Unit>();
   const fixedPlacements = new Map(
@@ -55,9 +85,11 @@ function columnUnits(ir: CompiledCircuitIR, base: TopologyState): Unit[] {
     const order = base.colOrders[stageIndex]!;
     const columns = base.stageMirror[stageIndex] ? [...order].reverse() : order;
     const cohort = ir.sharedStageAxes.get(stage.id);
-    for (const group of stage.symmetry || cohort
-      ? [columns]
-      : columns.map((i) => [i])) {
+    const sections: StageSectionV2[] = cohort
+      ? [{ stageIndex, columns }]
+      : stageSections(stageIndex, stage, columns, separate);
+    for (const section of sections) {
+      const group = section.columns;
       if (!group.length) continue;
       const members = group.flatMap((i) => stage.columns[i]!.members);
       const width = group.reduce((sum, i) => {
@@ -72,7 +104,6 @@ function columnUnits(ir: CompiledCircuitIR, base: TopologyState): Unit[] {
         return sum + box.maxX - box.minX + 3 * ir.grid;
       }, 0);
       const fixed = members.some((id) => ir.instances.get(id)?.fixed);
-      const section = { stageIndex, columns: group };
       const existing = cohort && cohorts.get(cohort);
       if (existing) {
         existing.sections.push(section);
@@ -86,7 +117,9 @@ function columnUnits(ir: CompiledCircuitIR, base: TopologyState): Unit[] {
           members,
           width,
           fixed,
-          bias: stage.role === "bias",
+          bias: section.auxiliary
+            ? stage.columns[group[0]!]!.role === "bias"
+            : stage.role === "bias",
           input: false,
           output: false,
         };

@@ -1,0 +1,256 @@
+import type { Point } from "@icm/model";
+import { isHorizontalSignalBridgeV2 } from "./dc-spine-compaction.js";
+import { twoTerminalNetPairKeyV2 } from "./motif-passives.js";
+import type { BiasColumns } from "./placer-flow-bias.js";
+import { passivePatterns } from "./placer-flow-passives.js";
+import { isTrueRailV2 } from "./placement-rails.js";
+import { poseOf } from "./placer-scoring.js";
+import type { Axis } from "./topology-graph.js";
+import type {
+  CompiledCircuitIR,
+  CompiledInstanceV2,
+  CompiledNetV2,
+  PlacementCandidateV2,
+  PoseOptionV2,
+} from "./types.js";
+
+// Work on local pose choices. No tentative change is made to the
+// primary placement, the compiled circuit or the document.
+export interface Body {
+  index: number;
+  device: CompiledInstanceV2;
+  pose: PoseOptionV2;
+  home: Point;
+  rail: boolean;
+  port: boolean;
+  paired: boolean;
+  horizontal?: string;
+}
+
+export interface End {
+  body: Body;
+  name: string;
+}
+export interface Tree {
+  ends: End[];
+  role: CompiledNetV2["role"];
+  rail: boolean;
+}
+
+export interface ContactPlan {
+  ir: CompiledCircuitIR;
+  bias: BiasColumns;
+  seed: PlacementCandidateV2;
+  bodies: Body[];
+  byId: Map<string, Body>;
+  trees: Tree[];
+  dividers: [End, End][];
+  groups: ReturnType<typeof groups>;
+  patterns: ReturnType<typeof passivePatterns>;
+}
+
+export function contact({ body, name }: End, grid: number) {
+  const pin = body.pose.pinOffsets.get(name)!;
+  const axis: Axis = pin.outward.x ? "x" : "y";
+  const offset = { x: pin.contact.x / grid, y: pin.contact.y / grid };
+  return { body, axis, sign: pin.outward[axis], offset };
+}
+
+// A capacitive tap at the sense input does not interrupt the DC path.
+// Require two unambiguous resistor arms and a single choice of which
+// arm faces the supply. Do not infer a divider at a driven output.
+function sensedDivider(
+  ir: CompiledCircuitIR,
+  tree: Tree,
+): [End, End] | undefined {
+  if (tree.rail) return;
+  const arms: End[] = [];
+  let sensed = false;
+  for (const end of tree.ends) {
+    const { body, name } = end;
+    const { device } = body;
+    if (device.deviceClass === "resistor") arms.push(end);
+    else if (
+      device.channel?.gate === name ||
+      body.pose.pinOffsets.get(name)?.role.includes("input")
+    )
+      sensed = true;
+    else if (!body.port && device.deviceClass !== "capacitor") return;
+  }
+  const [a, b] = arms;
+  if (!sensed || arms.length !== 2 || !a || !b || a.body === b.body) return;
+  const rail = ({ body, name }: End) => {
+    const other = [...body.pose.pinOffsets.keys()].find((k) => k !== name);
+    return (
+      other && isTrueRailV2(ir, ir.logicalRoles.pinNet(body.device.id, other))
+    );
+  };
+  const first = rail(a),
+    second = rail(b);
+  if (first === second) return;
+  return first === "supply" || second === "ground" ? [a, b] : [b, a];
+}
+
+// Derive rigid loads, horizontal chains and the outside lane of a
+// return once per start. Use the contact direction so custom passive
+// symbols can have either native orientation.
+function groups(
+  ir: CompiledCircuitIR,
+  bodies: Body[],
+  byId: Map<string, Body>,
+  trees: Tree[],
+) {
+  const key = (p: Body, pins: string[]) =>
+    twoTerminalNetPairKeyV2(
+      pins.map((k) => ir.logicalRoles.pinNet(p.device.id, k)),
+    );
+  const hosts = new Map<string, Body[]>();
+  const outside: [Body, Body][] = [];
+  for (const p of bodies) {
+    const channel = p.device.channel;
+    const pair = channel && key(p, [channel.drain, channel.source]);
+    if (pair) hosts.set(pair, [...(hosts.get(pair) ?? []), p]);
+    if (p.device.kind !== "block") continue;
+    const nets = new Set(
+      [...p.pose.pinOffsets.keys()].map((k) =>
+        ir.logicalRoles.pinNet(p.device.id, k),
+      ),
+    );
+    for (const { memberIds, netA, netB } of ir.feedbackModules) {
+      if (!nets.has(netA) || !nets.has(netB)) continue;
+      for (const id of memberIds) {
+        const q = byId.get(id);
+        if (!q || q.home.y === p.home.y) continue;
+        outside.push(p.home.y < q.home.y ? [p, q] : [q, p]);
+      }
+    }
+  }
+  const parallel: [Body, Body][] = [];
+  const horizontal = new Set<Body>();
+  for (const p of bodies) {
+    if (p.device.kind !== "passive") continue;
+    const pins = [...p.pose.pinOffsets.keys()];
+    const pair = key(p, pins);
+    if (!pair) continue;
+    const host = hosts.get(pair);
+    if (host?.length === 1 && host[0]) {
+      p.paired = true;
+      parallel.push([host[0], p]);
+    }
+    const first = pins[0]!;
+    if (!p.pose.pinOffsets.get(first)?.outward.x) continue;
+    horizontal.add(p);
+    const [a, b] = pins.map((k) => ir.logicalRoles.pinNet(p.device.id, k));
+    if (isHorizontalSignalBridgeV2(ir, p.device, a, b)) p.horizontal = first;
+  }
+  // A feedback bridge can share the provisional row of a ladder. Keep
+  // only adjacent through-path contacts facing each other. A shunt may
+  // still tap the same tree vertically.
+  const rows: [Body, Body][] = [];
+  for (const { ends, rail } of trees) {
+    if (rail) continue;
+    const taps = ends.filter((e) => horizontal.has(e.body));
+    if (taps.length !== 2) continue;
+    const a = contact(taps[0]!, ir.grid);
+    const b = contact(taps[1]!, ir.grid);
+    if (
+      a.body === b.body ||
+      a.axis !== "x" ||
+      b.axis !== "x" ||
+      a.sign === b.sign
+    )
+      continue;
+    const [left, right] = a.sign > 0 ? ([a, b] as const) : ([b, a] as const);
+    if (
+      left.body.home.y + left.offset.y !== right.body.home.y + right.offset.y ||
+      left.body.home.x + left.offset.x >= right.body.home.x + right.offset.x
+    )
+      continue;
+    left.body.paired = true;
+    right.body.paired = true;
+    rows.push([left.body, right.body]);
+  }
+  return { parallel, rows, outside };
+}
+
+export function contactPlan(
+  ir: CompiledCircuitIR,
+  seed: PlacementCandidateV2,
+  bias: BiasColumns,
+): ContactPlan | undefined {
+  if (seed.addedMarkers.length || ir.sharedStageAxes.size) return;
+  const paired = new Set(
+    ir.stages.flatMap(({ symmetry: s }) =>
+      s ? [...s.axis, ...s.pairs.flat()] : [],
+    ),
+  );
+  const bodies: Body[] = [];
+  for (const [id, at] of seed.placements) {
+    const device = ir.instances.get(id);
+    const pose = device && poseOf(device, at);
+    if (!device || !pose || device.fixed) return;
+    bodies.push({
+      index: bodies.length,
+      device,
+      pose,
+      home: { x: at.position.x / ir.grid, y: at.position.y / ir.grid },
+      port: device.kind === "port",
+      rail: device.kind === "ground" || device.kind === "vdd",
+      paired: paired.has(id) || !!seed.alignedStageRowIds?.has(id),
+    });
+  }
+  const byId = new Map(bodies.map((b) => [b.device.id, b]));
+  const trees: Tree[] = [],
+    dividers: [End, End][] = [];
+  for (const net of ir.nets.values()) {
+    if (net.policy === "local-port-clusters") return;
+    const rail = net.isRail || !!isTrueRailV2(ir, net.logicalNetId);
+    // A local marker is part of its physical tree, not a reason to
+    // align unrelated branches on opposite sides of the drawing.
+    for (const terminals of seed.localRailClusters?.get(net.netId) ?? [
+      net.terminals,
+    ]) {
+      const ends: End[] = [];
+      for (const { instanceId, pinName: name } of terminals) {
+        const body = byId.get(instanceId);
+        if (!body?.pose.pinOffsets.get(name)?.visible) continue;
+        ends.push({ body, name });
+      }
+      if (ends.length < 2) continue;
+      if (ends.length > 32) return;
+      const tree = { ends, role: net.role, rail };
+      trees.push(tree);
+      const divider = sensedDivider(ir, tree);
+      if (divider) dividers.push(divider);
+    }
+  }
+  const related = groups(ir, bodies, byId, trees);
+  for (const [upper, lower] of dividers) {
+    for (const end of [upper, lower]) {
+      if (related.rows.some((row) => row.includes(end.body))) return;
+      const { body, name } = end;
+      const down = end === upper ? 1 : -1;
+      if (body.pose.pinOffsets.get(name)?.outward.y !== down) {
+        if (body.paired || !ir.nonPolarPassiveIds.has(body.device.id)) return;
+        const pose = body.device.poses.find(
+          (p) => p.pinOffsets.get(name)?.outward.y === down,
+        );
+        if (!pose) return;
+        body.pose = pose;
+      }
+      body.paired = true;
+    }
+  }
+  const patterns = passivePatterns(ir, trees);
+  return {
+    ir,
+    seed,
+    bodies,
+    byId,
+    trees,
+    dividers,
+    bias,
+    groups: related,
+    patterns,
+  };
+}
