@@ -292,11 +292,17 @@ export function buildRoutingGrid(
   ir: CompiledCircuitIR,
   obstacles: ObstacleModel,
   maxTracksPerAxis = 400,
+  extraPoints?: readonly Point[],
 ): RoutingGrid {
   const grid = ir.grid;
   const snap = (v: number) => Math.round(v / grid) * grid;
   const xsSet = new Set<number>();
   const ysSet = new Set<number>();
+
+  for (const pt of extraPoints ?? []) {
+    xsSet.add(pt.x);
+    ysSet.add(pt.y);
+  }
 
   for (const p of obstacles.pins) {
     xsSet.add(p.landing.x);
@@ -384,10 +390,14 @@ export function buildRoutingGrid(
     return [...kept].sort((a, b) => a - b);
   };
 
-  const pinXs = new Set(obstacles.pins.map((p) => p.landing.x));
+  const pinXs = new Set([
+    ...obstacles.pins.map((p) => p.landing.x),
+    ...(extraPoints ?? []).map((p) => p.x),
+  ]);
   const pinYs = new Set([
     ...obstacles.pins.map((p) => p.landing.y),
     ...outerPinYs,
+    ...(extraPoints ?? []).map((p) => p.y),
   ]);
   const xs = compress(xsSet, pinXs);
   const ys = compress(ysSet, pinYs);
@@ -696,6 +706,8 @@ export interface CongestionFootprint {
   horiz: number[];
   vert: number[];
   touch: number[];
+  dotNear?: number[];
+  parallelNear?: number[];
 }
 
 export interface CongestionMap {
@@ -709,6 +721,8 @@ export interface CongestionMap {
   railCrossingCost: number;
   railNets: ReadonlySet<string>;
   crossHistory: Map<number, number>;
+  dotNear?: Map<number, Set<string>>;
+  parallelNear?: Map<number, Set<string>>;
 }
 
 function addSet<K>(map: Map<K, Set<string>>, k: K, id: string): boolean {
@@ -766,6 +780,7 @@ export function addNetToCongestion(
   polylines: Point[][],
   gridGraph: RoutingGrid,
   congestion: CongestionMap,
+  gridSize?: number,
 ) {
   const { xIdx, yIdx, xs, ys } = gridGraph;
   const W = xs.length;
@@ -855,6 +870,95 @@ export function addNetToCongestion(
       }
     }
   }
+
+  if (congestion.dotNear && gridSize !== undefined && gridSize > 0) {
+    const hCount = Math.max(0, (W - 1) * H);
+    const deg = new Map<number, number>();
+    const bump = (vk: number) => deg.set(vk, (deg.get(vk) ?? 0) + 1);
+    for (const eId of fp.edges) {
+      if (eId < hCount) {
+        const iy = Math.floor(eId / (W - 1));
+        const ix = eId - iy * (W - 1);
+        bump(vKey(ix, iy));
+        bump(vKey(ix + 1, iy));
+      } else {
+        const rem = eId - hCount;
+        const ix = Math.floor(rem / (H - 1));
+        const iy = rem - ix * (H - 1);
+        bump(vKey(ix, iy));
+        bump(vKey(ix, iy + 1));
+      }
+    }
+    const r2 = gridSize * gridSize;
+    for (const [vk, count] of deg) {
+      if (count < 3) continue;
+      const ix0 = vk % W;
+      const iy0 = Math.floor(vk / W);
+      const x0 = xs[ix0];
+      const y0 = ys[iy0];
+      if (x0 === undefined || y0 === undefined) continue;
+      const ixLo = Math.max(0, lowerBound(xs, x0 - gridSize));
+      const iyLo = Math.max(0, lowerBound(ys, y0 - gridSize));
+      for (let iy = iyLo; iy < H; iy++) {
+        const y = ys[iy];
+        if (y === undefined || y > y0 + gridSize) break;
+        const dy = y - y0;
+        for (let ix = ixLo; ix < W; ix++) {
+          const x = xs[ix];
+          if (x === undefined || x > x0 + gridSize) break;
+          const dx = x - x0;
+          if (dx * dx + dy * dy <= r2) {
+            const nearVk = vKey(ix, iy);
+            if (addSet(congestion.dotNear, nearVk, netId)) {
+              fp.dotNear ??= [];
+              fp.dotNear.push(nearVk);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (congestion.parallelNear && gridSize !== undefined && gridSize > 0) {
+    const hCount = Math.max(0, (W - 1) * H);
+    const minClear = 2 * gridSize - 1e-6;
+    for (const eId of fp.edges) {
+      if (eId < hCount) {
+        const iy0 = Math.floor(eId / (W - 1));
+        const ix = eId - iy0 * (W - 1);
+        const y0 = ys[iy0];
+        if (y0 === undefined) continue;
+        for (let dir = -1; dir <= 1; dir += 2) {
+          for (let iy = iy0 + dir; iy >= 0 && iy < H; iy += dir) {
+            const y = ys[iy];
+            if (y === undefined || Math.abs(y - y0) >= minClear) break;
+            const nearEdge = unitEdgeId(true, iy, ix, W, H);
+            if (addSet(congestion.parallelNear, nearEdge, netId)) {
+              fp.parallelNear ??= [];
+              fp.parallelNear.push(nearEdge);
+            }
+          }
+        }
+      } else {
+        const rem = eId - hCount;
+        const ix0 = Math.floor(rem / (H - 1));
+        const iy = rem - ix0 * (H - 1);
+        const x0 = xs[ix0];
+        if (x0 === undefined) continue;
+        for (let dir = -1; dir <= 1; dir += 2) {
+          for (let ix = ix0 + dir; ix >= 0 && ix < W; ix += dir) {
+            const x = xs[ix];
+            if (x === undefined || Math.abs(x - x0) >= minClear) break;
+            const nearEdge = unitEdgeId(false, ix, iy, W, H);
+            if (addSet(congestion.parallelNear, nearEdge, netId)) {
+              fp.parallelNear ??= [];
+              fp.parallelNear.push(nearEdge);
+            }
+          }
+        }
+      }
+    }
+  }
 }
 
 export function removeNetFromCongestion(
@@ -889,6 +993,24 @@ export function removeNetFromCongestion(
     if (s) {
       s.delete(netId);
       if (s.size === 0) congestion.nodeTouch.delete(k);
+    }
+  }
+  if (congestion.dotNear && fp.dotNear) {
+    for (const k of fp.dotNear) {
+      const s = congestion.dotNear.get(k);
+      if (s) {
+        s.delete(netId);
+        if (s.size === 0) congestion.dotNear.delete(k);
+      }
+    }
+  }
+  if (congestion.parallelNear && fp.parallelNear) {
+    for (const k of fp.parallelNear) {
+      const s = congestion.parallelNear.get(k);
+      if (s) {
+        s.delete(netId);
+        if (s.size === 0) congestion.parallelNear.delete(k);
+      }
     }
   }
   congestion.footprints.delete(netId);

@@ -193,12 +193,22 @@ function pinGeometry(
   return { termNodes, ownLandingMap, exteriorPenalty, unitClear, termBox };
 }
 
+export type SteinerTreeOrderV2 =
+  "centroid" | "spine" | { readonly rootIndex: number };
+
+export interface RouteTreePolishOptionsV2 {
+  readonly treeOrder?: SteinerTreeOrderV2 | undefined;
+  readonly avoidVertices?: ReadonlyMap<number, number> | undefined;
+  readonly dotClearance?: boolean | undefined;
+  readonly stayInCorridor?: boolean | undefined;
+}
+
 type Workspace = {
   beginSearch: ReturnType<typeof pathSearches>;
   geometry: Map<string, NonNullable<ReturnType<typeof pinGeometry>>>;
 };
 
-/** @internal Router tests pin single-net geometry without a shared grid. */
+/** Single-tree grid Steiner router shared by tests and post-topology Steiner polish. */
 export const routeNetOnGraph = routeTree.bind(undefined, undefined);
 
 function routeTree(
@@ -219,6 +229,7 @@ function routeTree(
   polish = false,
   exempt?: CrossingExemptionV2,
   canContinue?: () => boolean,
+  polishOptions?: RouteTreePolishOptionsV2,
 ): { polylines: Point[][]; failed: boolean } {
   const { xs, ys } = gridGraph;
   const W = xs.length;
@@ -271,13 +282,89 @@ function routeTree(
   };
   const treeList: Point[] = [];
   const join = (vk: number) => {
-    if (flags[vk]! & inTree) return;
-    flags[vk] = flags[vk]! | inTree;
-    treeList.push({ x: xs[vk % W]!, y: ys[Math.floor(vk / W)]! });
+    const cur = flags[vk] ?? 0;
+    if (cur & inTree) return;
+    flags[vk] = cur | inTree;
+    const x = xs[vk % W];
+    const y = ys[Math.floor(vk / W)];
+    if (x !== undefined && y !== undefined) treeList.push({ x, y });
   };
-  join(vKey(termNodes[0]!.ix, termNodes[0]!.iy));
+  const trackOwnDots = Boolean(polish && polishOptions?.dotClearance);
+  const ownDegree = trackOwnDots ? new Uint8Array(W * H) : undefined;
+  const ownDotNear = trackOwnDots ? new Set<number>() : undefined;
+  const ownCrossPts: Point[] = [];
+  const markOwnDot = (vk: number) => {
+    if (!ownDotNear) return;
+    const x0 = xs[vk % W];
+    const y0 = ys[Math.floor(vk / W)];
+    if (x0 === undefined || y0 === undefined) return;
+    const r2 = gridSize * gridSize;
+    for (let iy = 0; iy < H; iy++) {
+      const y = ys[iy];
+      if (y === undefined || Math.abs(y - y0) > gridSize) continue;
+      for (let ix = 0; ix < W; ix++) {
+        const x = xs[ix];
+        if (x === undefined || Math.abs(x - x0) > gridSize) continue;
+        if ((x - x0) * (x - x0) + (y - y0) * (y - y0) <= r2) {
+          ownDotNear.add(vKey(ix, iy));
+        }
+      }
+    }
+  };
   const treeEdges: { horiz: boolean; lineIdx: number; stepIdx: number }[] = [];
-  const remaining = termNodes.slice(1);
+  let remaining: (typeof termNodes)[number][];
+  let spineTarget: (typeof termNodes)[number] | undefined;
+  const treeOrder = polishOptions?.treeOrder;
+  if (treeOrder === "spine" && termNodes.length >= 3) {
+    let bestI = 0;
+    let bestJ = 1;
+    let bestScore = -1;
+    for (let i = 0; i < termNodes.length; i++) {
+      const a = termNodes[i];
+      if (!a) continue;
+      const ax = xs[a.ix] ?? 0;
+      const ay = ys[a.iy] ?? 0;
+      for (let j = i + 1; j < termNodes.length; j++) {
+        const b = termNodes[j];
+        if (!b) continue;
+        const bx = xs[b.ix] ?? 0;
+        const by = ys[b.iy] ?? 0;
+        const span = Math.abs(ax - bx) + Math.abs(ay - by);
+        const aligned = ax === bx || ay === by ? 2 * gridSize : 0;
+        const facing =
+          Math.sign(bx - ax) === a.outward.x &&
+          Math.sign(ax - bx) === b.outward.x &&
+          a.outward.x !== 0
+            ? gridSize
+            : Math.sign(by - ay) === a.outward.y &&
+                Math.sign(ay - by) === b.outward.y &&
+                a.outward.y !== 0
+              ? gridSize
+              : 0;
+        const score = span + aligned + facing;
+        if (score > bestScore) {
+          bestScore = score;
+          bestI = i;
+          bestJ = j;
+        }
+      }
+    }
+    const seedNode = termNodes[bestI];
+    if (seedNode) join(vKey(seedNode.ix, seedNode.iy));
+    spineTarget = termNodes[bestJ];
+    remaining = termNodes.filter((_, idx) => idx !== bestI && idx !== bestJ);
+  } else if (typeof treeOrder === "object") {
+    const idx =
+      ((treeOrder.rootIndex % termNodes.length) + termNodes.length) %
+      termNodes.length;
+    const seedNode = termNodes[idx];
+    if (seedNode) join(vKey(seedNode.ix, seedNode.iy));
+    remaining = termNodes.filter((_, k) => k !== idx);
+  } else {
+    const firstTerm = termNodes[0];
+    if (firstTerm) join(vKey(firstTerm.ix, firstTerm.iy));
+    remaining = termNodes.slice(1);
+  }
   let failed = false;
 
   const beginSearch = workspace?.beginSearch ?? pathSearches(gridGraph);
@@ -426,15 +513,30 @@ function routeTree(
         if (termBox) {
           const mx = (p0x + p1x) / 2;
           const my = (p0y + p1y) / 2;
-          const exc = Math.max(
-            0,
-            termBox.minX - mx,
-            mx - termBox.maxX,
-            termBox.minY - my,
-            my - termBox.maxY,
-          );
-          if (exc > 5 * gridSize) cost += 45 * len;
-          else if (exc > 2 * gridSize) cost += 7 * len;
+          if (polishOptions?.stayInCorridor) {
+            const padX =
+              (termBox.maxX - termBox.minX < 2 * gridSize ? 4 : 2) * gridSize;
+            const padY =
+              (termBox.maxY - termBox.minY < 2 * gridSize ? 5 : 2) * gridSize;
+            const outCorr = Math.max(
+              0,
+              termBox.minX - padX - mx,
+              mx - (termBox.maxX + padX),
+              termBox.minY - padY - my,
+              my - (termBox.maxY + padY),
+            );
+            if (outCorr > 0) cost += 800 * len;
+          } else {
+            const exc = Math.max(
+              0,
+              termBox.minX - mx,
+              mx - termBox.maxX,
+              termBox.minY - my,
+              my - termBox.maxY,
+            );
+            if (exc > 5 * gridSize) cost += 45 * len;
+            else if (exc > 2 * gridSize) cost += 7 * len;
+          }
         }
         if (isBend) cost += bendCost;
         if (sidewaysStart) {
@@ -449,7 +551,7 @@ function routeTree(
             ? bendCost
             : 38 * gridSize;
         }
-        if (nPassCross)
+        if (nPassCross) {
           cost += computeSymmetricCrossingCost(
             netId,
             isRail,
@@ -462,6 +564,36 @@ function routeTree(
             exempt,
             1.4,
           );
+          if (ownDotNear?.has(nVk)) {
+            cost += (300 / 2.5) * gridSize;
+          }
+        }
+        if (
+          trackOwnDots &&
+          isOwnTreeGoal &&
+          ownDegree &&
+          ownDegree[nVk] === 2 &&
+          !ownLandingMap.has(nVk) &&
+          ownCrossPts.some(
+            (cp) =>
+              (cp.x - p1x) * (cp.x - p1x) + (cp.y - p1y) * (cp.y - p1y) <=
+              gridSize * gridSize,
+          )
+        ) {
+          cost += (300 / 2.5) * gridSize;
+        }
+        if (polishOptions?.avoidVertices) {
+          cost += polishOptions.avoidVertices.get(nVk) ?? 0;
+        }
+        if (
+          polish &&
+          !isFirstEsc &&
+          !isLastEsc &&
+          congestion.parallelNear &&
+          foreign(congestion.parallelNear.get(eId))
+        ) {
+          cost += 1.5 * len;
+        }
         const hist = congestion.history[eId]!;
         if (foreignEdgeCount > 0 || nForeignTouch || nForeignSameAxis) {
           cost +=
@@ -509,12 +641,36 @@ function routeTree(
       join(vA);
       join(vB);
       treeEdges.push({ horiz, lineIdx, stepIdx });
+      if (trackOwnDots && ownDegree) {
+        const degA = (ownDegree[vA] ?? 0) + 1;
+        const degB = (ownDegree[vB] ?? 0) + 1;
+        ownDegree[vA] = degA;
+        ownDegree[vB] = degB;
+        if (degA === 3) markOwnDot(vA);
+        if (degB === 3) markOwnDot(vB);
+        if (i < pathStates.length - 1) {
+          const crossOwners = horiz
+            ? congestion.vertPass.get(vB)
+            : congestion.horizPass.get(vB);
+          if (foreign(crossOwners)) {
+            const cx = xs[ixB];
+            const cy = ys[iyB];
+            if (cx !== undefined && cy !== undefined) {
+              ownCrossPts.push({ x: cx, y: cy });
+            }
+          }
+        }
+      }
     }
     return true;
   };
 
+  if (spineTarget && !findPathToTree(spineTarget)) {
+    failed = true;
+  }
+
   const pending = [...remaining];
-  while (pending.length > 0) {
+  while (!failed && pending.length > 0) {
     const priority = ({ ix, iy, outward }: (typeof pending)[number]) => {
       let distance = Infinity;
       let collinear = false;
@@ -547,7 +703,7 @@ function routeTree(
 }
 
 /** Post-route zero-cost dogleg/Z-bend straightener when 100% obstacle- & foreign-disjoint. */
-function straightenNetPolylines(
+export function straightenNetPolylines(
   netId: string,
   terminals: RoutingPin[],
   polylines: Point[][],

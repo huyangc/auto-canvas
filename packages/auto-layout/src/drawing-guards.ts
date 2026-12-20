@@ -227,7 +227,11 @@ export function checkedDrawing(
   stopped: () => boolean,
   pass:
     "R181" | "R182" | "R183" | "R184" | "R184-drafting" | "R186" | "v2-reroute",
-  functional?: { regrouped: number; extraWire: number },
+  functional?: {
+    regrouped: number;
+    extraWire: number;
+    extraCorners?: number;
+  },
 ) {
   const energyOf = functional ? functionalEnergy : drawingEnergy;
   if (
@@ -363,12 +367,16 @@ export function checkedDrawing(
       ? next
       : undefined;
   }
+  const allowedCorners =
+    functional?.extraCorners && b.crossings < a.crossings
+      ? a.visibleCorners + functional.extraCorners
+      : a.visibleCorners;
   if (
     stopped() ||
     compareEnergyV2(next, energy) >= 0 ||
     next.total >= energy.total ||
     b.crossings > a.crossings ||
-    b.visibleCorners > a.visibleCorners ||
+    b.visibleCorners > allowedCorners ||
     b.railCrossings > a.railCrossings
   )
     return;
@@ -387,6 +395,12 @@ export function checkedDrawing(
         functional &&
         key === "bends" &&
         b.sidewaysDepartures < a.sidewaysDepartures
+      ) &&
+      !(
+        functional?.extraCorners &&
+        b.crossings < a.crossings &&
+        (key === "bends" || key === "visibleCorners") &&
+        b.visibleCorners <= allowedCorners
       ) &&
       !relativeMeasure(key) &&
       b[key] > a[key]
