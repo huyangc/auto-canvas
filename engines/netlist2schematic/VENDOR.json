@@ -18,8 +18,8 @@
       "sha256": "544a9fde6185c72de8afb9fdc41c5c1446b96b3ef8837027b55a2d8006d55f0f",
       "upstreamBlob": "7acc460ce968166d230fcbfb329ee81dd42024f9",
       "local": {
-        "sha256": "fb459135c4ca95fab497a5e10c363b7ae57ca09426ead1389ae915ff8c86ff58",
-        "task": "RSI-layout-round5; RSI-selection-taps; T277"
+        "sha256": "fff84e857fb07e8c25617da9dbd3d3f0f32b34163b1b7e2f0642d2df534daec5",
+        "task": "RSI-layout-round5; RSI-selection-taps; T277; T285"
       }
     },
     "THIRD_PARTY_NOTICES.md": {
@@ -494,8 +494,8 @@
       "sha256": "8cf2dd65912a69e0f519bbdef1cb31da4f57ad0d5f8be0994e3ab5a9bcbe9f15",
       "upstreamBlob": "47397fdcb8a7e14e26fc444d373324c9cced73eb",
       "local": {
-        "sha256": "b7b2025a701d5c69100b9e7363cba9fcbaafd4df7f4b3ed0366f592dd171ec8a",
-        "task": "RSI-eval100; RSI-eval100-round3"
+        "sha256": "5f91419275f0cf2c53a368aa4808a1f6287bb4d4029ba03a2983694f8201aac0",
+        "task": "RSI-eval100; RSI-eval100-round3; T285"
       }
     },
     "docs/attachment-integration.md": {
@@ -522,16 +522,16 @@
       "sha256": "dce1c2f27b07d84168c017dfffaeef8348b6dbedcfa9de2b3fac025222f31bb3",
       "upstreamBlob": "9f2fdac7806865b4b95b347524b5b6a13a8eda63",
       "local": {
-        "sha256": "70d15cb96c182999e6cb56ac3346b0e668f4ace7e4e45cb34daf77bf1ac4572e",
-        "task": "RSI-eval100; RSI-selection-taps"
+        "sha256": "3363d63774477c9b909a82b4150dc0eae93e5d8e1e9b87078b7754c24f1a7fca",
+        "task": "RSI-eval100; RSI-selection-taps; T285"
       }
     },
     "docs/candidate-selection.md": {
       "sha256": "777bc52f9e3baa57689df701c6935a476aa456efd0be8b599b974ecd7ea48f16",
       "upstreamBlob": "8770edd4a053a8a505772be29a7d4c5e2e5f4436",
       "local": {
-        "sha256": "5391024a36541ad36bbb76c2fe67058a3ad8fa703f89e2a887c1dba0052c8209",
-        "task": "RSI-selection-taps"
+        "sha256": "c6381bf934e4daa312e63ead5827c6832d109f2731abe2989b93323dc1802ab8",
+        "task": "RSI-selection-taps; T285"
       }
     },
     "docs/column-pin-alignment.md": {
@@ -550,16 +550,16 @@
       "sha256": "1955a07cf2051e22a5726c0a7e4ce3342847d4aa9b5f5e9976cc036929812ca7",
       "upstreamBlob": "9239a0839d442045502815bb67b9feb7d0d3cd35",
       "local": {
-        "sha256": "5ab31e6c7afe3f1a50e6fb1b05208fe7667fe2708753c33d7ff7cab9c946897d",
-        "task": "RSI-selection-taps; T277"
+        "sha256": "9cd35a887e16e0c5dac89e274eeb115cc73026036520e4bfbf8717e35e590ea9",
+        "task": "RSI-selection-taps; T277; T285"
       }
     },
     "docs/flow-walkthrough.md": {
       "sha256": "3c8994f8164b41d6fff70f43c1fd935b55ce2a419e4f41568bb5df7d0762ae05",
       "upstreamBlob": "9289d85ca9d08f1403c089695925ad2fd5ea7db8",
       "local": {
-        "sha256": "374fb3c156f3ff5e24d73d16c3f76395af70a0b5ee8cb8cc5ea6ec8e38dd6e5d",
-        "task": "RSI-selection-taps"
+        "sha256": "bc831091fe88fa839afb749ba076e61ff72580d4d9a15ea0f444d262cb7f3b1e",
+        "task": "RSI-selection-taps; T285"
       }
     },
     "docs/formal-figures.md": {
@@ -1282,7 +1282,7 @@
       "sha256": "fb9b83398f382028e149ee112bf26341b0bce11369472192ee55ffb5a716ed43",
       "upstreamBlob": "21f871ba0316790f218c3826ef0db8855ff050ce",
       "local": {
-        "sha256": "13c4ce83dec39c3d36379ba99b3add4dc27c6422116b56f45aee740dc09b5aca",
+        "sha256": "1d4b90deb1abf91f878150a0cc4367342aaef85b63b270bcbdf0a831ef4fadc5",
         "task": "RSI-eval100; RSI-round4; RSI-layout-round5; T274; T275; T276; T277; T281; T285"
       }
     },
@@ -5000,7 +5000,16 @@
         "task": "T285",
         "added": true
       }
+    },
+    "docs/unified-generation.md": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "c57ca0c741156686a90601452e74f082879b11f66fc5c292b54baff9034cdb65",
+        "task": "T285",
+        "added": true
+      }
     }
   },
-  "localChangesSha256": "fc864b9c2c2dcc7dd3ac84dd402aa261744ed3c007aa8ceb0e5022b837b295e8"
+  "localChangesSha256": "55fbcdb5c48242a9e4e2ce145647177a2b8a9fa1be36f22fc8b4e1414c21b6f7"
 }

@@ -1338,11 +1338,11 @@ def main(argv=None, default_mode='layered'):
     parser.add_argument('--attachment-layout', choices=('off', 'passive', 'all'), default='off',
                         help='Joint host/attachment placement in candidates 2/3; all also places source devices')
     parser.add_argument('--column-layout', choices=('off', 'auto'), default=None,
-                        help='Conduction columns in candidates 2/3; default auto for new structured layouts, off for saved/legacy/other layout experiments')
+                        help='Conduction columns in new structured drawings (default auto)')
     parser.add_argument('--composition', choices=('auto', 'off', 'historical'), default=None,
                         help='Unified generation by default. Explicit historical and off replay the former 4-first and paired policies respectively.')
     parser.add_argument('--branch-layout', choices=('off', 'auto'), default=None,
-                        help='Topology-based columns and regions before SA in candidates 2/3, all sizes; default auto for new structured layouts with columns, off for saved/legacy/other layout experiments')
+                        help='Topology-based columns and branch order in new structured drawings (default auto with columns)')
     parser.add_argument('--passive-embedding', choices=('off', 'auto'), default='off',
                         help='Try one reversible passive-only layout/routing improvement after a legal result; default off')
     parser.add_argument('--passive-skeleton',choices=('off','auto'),default=None,
@@ -1350,13 +1350,13 @@ def main(argv=None, default_mode='layered'):
     parser.add_argument('--structure-phase', type=int, choices=(1, 2, 3), default=3,
                         help='Replay a structure rollout phase; ignored when structure-layout is off')
     parser.add_argument('--time-seconds', type=float, default=DEFAULT_SECONDS,
-                        help='Outer per-diagram safety limit (default 720); independent candidate stage caps still apply; 0 disables this outer limit')
+                        help='Outer limit per diagram (default 720). Stage caps apply even with this outer limit disabled (0).')
     parser.add_argument('--quality-seconds', type=float, default=None,
-                        help='Normal layout/SA/routing seconds per candidate (default 120)')
+                        help='Main search budget in seconds, shared across the default plan (default 120)')
     parser.add_argument('--repair-seconds', type=float, default=REPAIR_SECONDS,
-                        help='Additional original-pose repair seconds per candidate (default 30; 0 skips)')
+                        help='Additional frame repair budget in seconds (default 30, 0 skips)')
     parser.add_argument('--candidate-budget',choices=('sequential','reserved'),default='sequential',
-                        help='Cutoff policy for the old non-skeleton path; default skeleton flow uses independent per-candidate budgets')
+                        help='Cutoff policy for explicit non-skeleton replays only')
     parser.add_argument('--port-preflight',choices=('off','repair'),default=None,
                         help='Repair fixed-port/marker conflicts before routing; default: repair for netlists, off for saved layouts')
     parser.add_argument('--presentation',choices=('legacy','clean'),
@@ -1372,13 +1372,13 @@ def main(argv=None, default_mode='layered'):
     parser.add_argument('--candidate-id',
                         help='Replay candidate 1, 2 or 3; 0 explicitly runs the legacy reference')
     parser.add_argument('--capture-candidates', action='store_true',
-                        help='Save actual 2/3 candidate snapshots for later independent comparison; no rerouting')
+                        help='Archive the published plan or the results of an explicit candidate replay')
     parser.add_argument('--fallback', choices=('auto', 'off', 'only'),
                         help='auto: bounded layout-preserving recovery; off: disabled; only: explicitly force legacy bus (never automatic)')
     parser.add_argument('--local-rescue', choices=('auto', 'off'),
                         help='Failure-only local routing; defaults to fallback policy, off for saved rerouting')
     parser.add_argument('--rescue-seconds', type=float, default=None,
-                        help='Additional local-rescue seconds per candidate (default 30)')
+                        help='Additional local rescue budget in seconds (default 30)')
     parser.add_argument('--simplify-routes', choices=('safe', 'off'), default='safe')
     parser.add_argument('--route-tradeoff', choices=('strict', 'balanced'), default='strict',
                         help='Allow at most two sparse extra crossings for substantial shortening; default strict')
@@ -1387,7 +1387,7 @@ def main(argv=None, default_mode='layered'):
                         help='Fixed non-negative seconds, or auto (5-30s); default: 5')
     parser.add_argument('--spacing-scale', type=float, default=1.5)
     parser.add_argument('--spacing-seconds', type=float, default=SPACING_SECONDS,
-                        help='Additional spacing retry seconds per candidate (default 30)')
+                        help='Additional spacing retry budget in seconds (default 30)')
     parser.add_argument('--fallback-seconds', type=float, default=60)
     parser.add_argument('--iterations', type=int, default=20000)
     parser.add_argument('--seed', type=int, default=20261029)

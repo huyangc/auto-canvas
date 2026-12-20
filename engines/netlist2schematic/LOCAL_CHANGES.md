@@ -4,6 +4,13 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 
 | Task | File | Change |
 | --- | --- | --- |
+| T285 | `README.md` | Point the default run and evidence guide at the joint synthesis program. |
+| T285 | `docs/README.md` | Distinguish active synthesis documentation from the historical comparison protocols. |
+| T285 | `docs/candidate-pipeline.md` | Preserve explicit replay budgets separately from current defaults. |
+| T285 | `docs/candidate-selection.md` | Scope paired-result selection rules to explicit legacy comparisons. |
+| T285 | `docs/flow-guide.md` | Document default search budgets, replay switches, and the single release record. |
+| T285 | `docs/flow-walkthrough.md` | Mark the multi-candidate walkthrough as historical. |
+| T285 | `docs/unified-generation.md` | Explain how electrical evidence drives one shared search, independent acceptance and native publication. |
 | T285 | `netlist2schematic/flow/presentation_eligibility.py` | Allow the search to inspect placement-specific wire conflicts from a failed formal export. |
 | T285 | `netlist2schematic/flow/run_flow.py` | Dispatch default new layouts to unified synthesis and retain explicit reproduction and saved-coordinate modes. |
 | T285 | `netlist2schematic/plugins/composition/alternatives.py` | Expose the port-geometry inventory before any signal routing. |

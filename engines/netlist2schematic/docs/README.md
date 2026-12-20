@@ -1,16 +1,17 @@
 # 文档目录
 
-目录核对日期：2026-12-01。最新附件布局与默认恢复说明见[无源模块](passive-modules.md)、[候选预算](candidate-pipeline.md)和[验证记录](validation-status.md)；其余专题保留各自核对日期，历史提交不代表当前工作区。
+当前默认方案见[统一生成与复验](unified-generation.md)。涉及候选 4 优先、2/3 独立生成及候选 1 恢复的描述仅在历史复现时适用。
 
 ## 从哪里开始
 
 | 要做的事 | 文档 |
 | --- | --- |
 | 安装、跑第一张图 | [项目 README](../README.md) |
-| 理解每一步、查用到了哪些代码 | [通俗流程详解](flow-walkthrough.md) |
+| 了解默认流程、定位源码、阅读诊断 | [统一生成与复验](unified-generation.md) |
+| 了解历史候选流程 | [历史流程详解](flow-walkthrough.md) |
 | 查参数、默认值、器件范围和保存兼容 | [运行指南](flow-guide.md) |
-| 查候选2/3/1与恢复阶段的时间 | [候选独立预算](candidate-pipeline.md) |
-| 理解为什么选中某个候选 | [选图规则](candidate-selection.md) |
+| 复现候选 2/3/1 及恢复阶段用时 | [旧版候选独立预算](candidate-pipeline.md) |
+| 复现成对结果选优 | [旧版选图规则](candidate-selection.md) |
 | 批量跑目录、短预算验证与断点续跑 | [批量运行](batch-flow.md) |
 | 在代码中定位模块 | [目录与文件用途](project-layout.md) |
 
