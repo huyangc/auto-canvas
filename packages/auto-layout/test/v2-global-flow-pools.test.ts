@@ -359,7 +359,10 @@ function feedbackChain(size: number) {
   ]);
 }
 
-it("keeps same-name returns on separate physical stages out of a joint turn", () => {
+function namedReturns(
+  extra: Record<string, string> = {},
+  wiring: Record<string, string[]> = {},
+) {
   const doc = circuit(
     {
       left: "opamp",
@@ -368,6 +371,7 @@ it("keeps same-name returns on separate physical stages out of a joint turn", ()
       c: "capacitor",
       one: "port",
       two: "port",
+      ...extra,
     },
     {
       a0: ["left.IN-", "r.1"],
@@ -376,10 +380,17 @@ it("keeps same-name returns on separate physical stages out of a joint turn", ()
       a1: ["right.OUT", "c.1"],
       plus: ["left.IN+", "one.P"],
       minus: ["right.IN+", "two.P"],
+      ...wiring,
     },
   );
   // The same logical pair appears on the two separate local returns.
-  for (const netId of ["a0", "a1", "b0", "b1"]) {
+  for (const netId of [
+    "a0",
+    "a1",
+    "b0",
+    "b1",
+    ...(wiring.m1 ? ["m0", "m1"] : []),
+  ]) {
     const id = "label-" + netId;
     doc.annotations.push({
       id,
@@ -401,9 +412,113 @@ it("keeps same-name returns on separate physical stages out of a joint turn", ()
     });
   }
   const { ir, seed } = prepare(doc);
-  expect(parallelPassiveGroupsV2(ir)).toHaveLength(1);
   const plan = contactPlan(ir, seed, undefined);
+  if (!plan) throw Error("missing contact plan");
+  const ids = ["left", "right", ...(extra.sink ? ["sink"] : [])];
+  const spans = signalSpans(
+    ir,
+    ids.map((id) => signalColumn(id)),
+    new Map(ids.map((id, i) => [id, i])),
+    seed,
+  );
+  const pairs = (rows: typeof plan.groups.parallel) =>
+    rows.map((row) => row.map((p) => p.device.id).sort()).sort();
+  return {
+    ir,
+    plan,
+    spans,
+    parallel: pairs(plan.groups.parallel),
+    outside: pairs(plan.groups.outside),
+  };
+}
+
+it("keeps same-name returns on separate physical stages out of a joint turn", () => {
+  const { ir, plan, parallel, outside } = namedReturns();
+  expect(parallelPassiveGroupsV2(ir)).toHaveLength(1);
   expect(plan?.patterns.bridges).toHaveLength(0);
+  expect(parallel).toEqual([]);
+  for (const id of ["r", "c"]) expect(plan.byId.get(id)?.paired).toBe(false);
+  expect(outside).toEqual([
+    ["c", "right"],
+    ["left", "r"],
+  ]);
+});
+
+it("counts a real interstage tap once, even when one end has a local namesake", () => {
+  const { spans } = namedReturns();
+  expect(spans.tracks).toEqual([]);
+  expect(spans.returns).toEqual([]);
+  expect(spans.taps).toEqual([]);
+  // Both arms now start on the left. Only the capacitor reaches the right.
+  const shared = namedReturns(
+    {},
+    {
+      a0: ["left.IN-", "r.1", "c.1"],
+      a1: ["right.OUT"],
+    },
+  );
+  expect(shared.parallel).toEqual([]);
+  expect(shared.outside).toEqual([["left", "r"]]);
+  expect(shared.spans.taps.map((t) => t.local | t.peers)).toEqual([3]);
+  expect(shared.spans.returns).toEqual([]);
+});
+
+it("keeps a remote namesake out of the contacts on an extended trunk", () => {
+  const { spans } = namedReturns(
+    { sink: "buffer" },
+    { b0: ["left.OUT", "r.2", "sink.A"], read: ["sink.Y"] },
+  );
+  expect(spans.tracks).toEqual([0b101]);
+  expect(spans.taps).toEqual([{ local: 1, peers: 0b101 }]);
+  expect(spans.returns).toEqual([]);
+});
+
+it("anchors each physical parallel bank separately, including reversed arms", () => {
+  const { ir, plan, parallel } = namedReturns(
+    { r2: "resistor", c2: "capacitor" },
+    {
+      a0: ["left.IN-", "r.1", "c2.2"],
+      b0: ["left.OUT", "r.2", "c2.1"],
+      a1: ["right.OUT", "c.1", "r2.2"],
+      b1: ["right.IN-", "c.2", "r2.1"],
+    },
+  );
+  expect(parallelPassiveGroupsV2(ir)[0]).toHaveLength(4);
+  expect(parallel).toEqual([
+    ["c", "r2"],
+    ["c2", "r"],
+  ]);
+  for (const id of ["r", "c", "r2", "c2"])
+    expect(plan.byId.get(id)?.paired).toBe(true);
+});
+
+it("attaches only the arm on the channel's two physical trees", () => {
+  const { parallel } = namedReturns(
+    { host: "nmos" },
+    {
+      a0: ["left.IN-", "r.1", "host.D"],
+      b0: ["left.OUT", "r.2", "host.S"],
+      plus: ["left.IN+", "one.P", "host.G"],
+    },
+  );
+  expect(parallel).toEqual([["host", "r"]]);
+});
+
+it("follows a series return through a wire but never across a name alone", () => {
+  const chain = (middle: Record<string, string[]>) =>
+    namedReturns({ mid: "resistor" }, { b0: ["left.OUT", "mid.2"], ...middle });
+  const joined = chain({ m0: ["r.2", "mid.1"] });
+  expect(joined.outside).toEqual([
+    ["c", "right"],
+    ["left", "mid"],
+    ["left", "r"],
+  ]);
+  const split = chain({ m0: ["r.2"], m1: ["mid.1"] });
+  expect(split.outside).toEqual([["c", "right"]]);
+  for (const { spans } of [joined, split]) {
+    expect(spans.returns).toEqual([]);
+    expect(spans.taps).toEqual([]);
+  }
 });
 
 it("does not turn part of a mixed bank into a repeated return", () => {

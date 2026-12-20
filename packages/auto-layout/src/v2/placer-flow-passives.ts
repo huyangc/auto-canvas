@@ -1,6 +1,64 @@
+import { twoTerminalNetPairKeyV2 } from "./motif-passives.js";
 import type { Body, End, Tree } from "./placer-flow-contacts.js";
 import { isTrueRailV2 } from "./placement-rails.js";
-import type { CompiledCircuitIR, PoseOptionV2 } from "./types.js";
+import type {
+  CompiledCircuitIR,
+  CompiledNetV2,
+  PoseOptionV2,
+} from "./types.js";
+
+interface ReturnPath {
+  netA: string;
+  netB: string;
+  memberIds: string[];
+}
+
+// The compiler recognizes a feedback module by logical net name. Walk
+// its arms only through physical internal connections, stopping at each
+// port. Two arms can share just one end or neither end on the drawing.
+export function physicalReturns(ir: CompiledCircuitIR): ReturnPath[] {
+  if (!ir.feedbackModules.length) return [];
+  const incident = new Map<string, CompiledNetV2[]>();
+  for (const net of ir.nets.values()) {
+    for (const { instanceId } of net.terminals) {
+      const nets = incident.get(instanceId) ?? [];
+      nets.push(net);
+      incident.set(instanceId, nets);
+    }
+  }
+  const paths = new Map<string, ReturnPath>();
+  for (const module of ir.feedbackModules) {
+    const remaining = new Set(module.memberIds);
+    const visited = new Set<CompiledNetV2>();
+    for (const id of module.memberIds) {
+      if (!remaining.delete(id)) continue;
+      const arm = [id];
+      const a = new Set<string>(),
+        b = new Set<string>();
+      for (const member of arm) {
+        for (const net of incident.get(member) ?? []) {
+          if (net.logicalNetId === module.netA) a.add(net.netId);
+          else if (net.logicalNetId === module.netB) b.add(net.netId);
+          else if (!visited.has(net)) {
+            visited.add(net);
+            for (const { instanceId } of net.terminals)
+              if (remaining.delete(instanceId)) arm.push(instanceId);
+          }
+        }
+      }
+      // Never infer a wire between disconnected or ambiguous branches.
+      if (a.size !== 1 || b.size !== 1) continue;
+      const netA = [...a][0]!,
+        netB = [...b][0]!;
+      const key = twoTerminalNetPairKeyV2([netA, netB]);
+      if (!key) continue;
+      const path = paths.get(key);
+      if (path) path.memberIds.push(...arm);
+      else paths.set(key, { netA, netB, memberIds: arm });
+    }
+  }
+  return [...paths.values()];
+}
 
 function pin(end: End) {
   return end.body.pose.pinOffsets.get(end.name)!;

@@ -1,5 +1,6 @@
 import { flowEdgesBetweenNodesV2 } from "./dc-spine-compaction.js";
 import { isTrueRailV2 } from "./placement-rails.js";
+import { physicalReturns } from "./placer-flow-passives.js";
 import type { columnUnits } from "./placer-macro-floorplan.js";
 import { poseOf } from "./placer-scoring.js";
 import type { CompiledCircuitIR, PlacementCandidateV2 } from "./types.js";
@@ -55,14 +56,11 @@ export function signalSpans(
   const left = units.map(() => Infinity);
   const right = units.map(() => -Infinity);
   const tracks: number[] = [];
+  const feedback = physicalReturns(ir);
   const endpoints = new Map<
     string,
     { mask: number; pins: Map<number, Extent> }
   >();
-  for (const { netA, netB } of ir.feedbackModules) {
-    for (const id of [netA, netB])
-      endpoints.set(id, { mask: 0, pins: new Map() });
-  }
   for (const net of ir.nets.values()) {
     if (
       net.isRail ||
@@ -70,7 +68,7 @@ export function signalSpans(
       isTrueRailV2(ir, net.logicalNetId)
     )
       continue;
-    const pins = new Map<number, ContactSpan>();
+    const pins = new Map<number, Extent>();
     let mask = 0;
     for (const { instanceId: id, pinName } of net.terminals) {
       const i = unitOf.get(id);
@@ -79,7 +77,7 @@ export function signalSpans(
       const pin = poseOf(ir.instances.get(id)!, at)?.pinOffsets.get(pinName);
       if (!pin?.visible) continue;
       const x = (at.position.x + pin.contact.x) / ir.grid;
-      const span = pins.get(i) ?? { left: x, right: x, mask: 0 };
+      const span = pins.get(i) ?? { left: x, right: x };
       span.left = Math.min(span.left, x);
       span.right = Math.max(span.right, x);
       pins.set(i, span);
@@ -89,24 +87,12 @@ export function signalSpans(
       units[i]!.input ||= net.role === "input";
       units[i]!.output ||= net.role === "output";
     }
-    // Keep the outer contacts at each end of a feedback module,
-    // including those of trees local to one column.
-    const end = endpoints.get(net.logicalNetId);
-    if (end) {
-      end.mask |= mask;
-      for (const [i, pin] of pins) {
-        const extent = end.pins.get(i) ?? { left: Infinity, right: -Infinity };
-        extent.left = Math.min(extent.left, pin.left);
-        extent.right = Math.max(extent.right, pin.right);
-        end.pins.set(i, extent);
-      }
-    }
+    // Retain absolute contacts for each physical tree, including local
+    // ones. Only the track copies below become offsets from the edges.
+    if (feedback.length) endpoints.set(net.netId, { mask, pins });
     if (pins.size < 2) continue;
     tracks.push(mask);
-    for (const [i, span] of pins) {
-      span.mask = mask;
-      spans[i]!.push(span);
-    }
+    for (const [i, span] of pins) spans[i]!.push({ ...span, mask });
   }
   // Allow a short escape channel on each side of the contacts.
   const margin = 3;
@@ -122,7 +108,7 @@ export function signalSpans(
   const returns: number[] = [];
   const taps: Tap[] = [];
   const tapEnds = units.map((): TapEnd[] => []);
-  for (const { netA, netB } of ir.feedbackModules) {
+  for (const { netA, netB } of feedback) {
     const first = endpoints.get(netA),
       second = endpoints.get(netB);
     if (!first?.mask || !second?.mask || netA === netB) continue;
