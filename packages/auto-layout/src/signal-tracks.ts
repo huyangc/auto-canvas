@@ -149,15 +149,19 @@ export function improveSignalTracks(
       // source replay. R181 can create a tap, so also normalize its delta.
       probes--;
       const proposed = proposedTracks(final, prefix, routes);
-      if (acceptReplay && !acceptReplay(proposed)) continue;
-      if (shorten && !movesClear(final, proposed, resolver, prefix)) continue;
-      if (stopped()) break;
-      if (ambiguousContact(proposed, resolver, routes, stopped)) continue;
-      if (stopped()) break;
       if (shorten) {
+        if (!movesClear(final, proposed, resolver, prefix)) continue;
+        if (stopped()) break;
+        if (ambiguousContact(proposed, resolver, routes, stopped)) continue;
+        if (stopped()) break;
         if (!promising(auditWithPairs(proposed, resolver, undefined, stopped)))
           continue;
+        if (acceptReplay && !acceptReplay(proposed)) continue;
       } else {
+        if (acceptReplay && !acceptReplay(proposed)) continue;
+        if (stopped()) break;
+        if (ambiguousContact(proposed, resolver, routes, stopped)) continue;
+        if (stopped()) break;
         const local = preview(final, resolver, delta);
         if (stopped()) break;
         if (

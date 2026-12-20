@@ -3055,15 +3055,19 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   existing bend tracks, terminal outward-normal step-outs, and rigid
   prefix translations with a sliding bend. Carry up to eight distinct
   alternatives per lead on two-lead fixed-device bundles, six on larger
-  fixed-device bundles and five on module offsets, reserving slots for
-  detours that clear peer endpoints. A two-point straight lead may gain
-  four bends when compensated within the bundle; other leads may gain two
-  bends if the complete transaction still satisfies the drawing guards.
+  fixed-device bundles and six on module offsets, reserving slots for
+  detours that clear peer endpoints and two-grid parallel corridors. A
+  two-point straight lead may gain four bends when compensated within the
+  bundle; other leads may gain two bends if the complete transaction
+  still satisfies the drawing guards. Module groups also include matched
+  symmetric device pairs and matched symmetric column pairs within a
+  stage.
 
-  Pre-filter fixed-device paths against non-endpoint body clearance,
-  endpoint body interiors, foreign pins, non-rail signal corridors,
-  unjoined same-net contacts and cross-tree contacts on shared logical
-  nets. Combine leads with the fewest options first. Separate rail and
+  Pre-filter fixed-device and module-offset paths against non-endpoint
+  body clearance, endpoint body interiors, foreign pins, parallel overlap
+  under two grid steps, and (for fixed-device bundles) non-rail signal
+  corridors, unjoined same-net contacts and cross-tree contacts on shared
+  logical nets. Combine leads with the fewest options first. Separate rail and
   signal crossings, count crossings with stationary wires and previously
   chosen leads exactly once, and reject any rail-crossing increase or
   contact on unrelated nets. Track near-junction crowded crossings and
@@ -3074,18 +3078,22 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   three finished proposals per trial. Probe different displacements or
   conflict clusters before retrying the same move. Keep a change only
   after replay improves the incumbent under the same rules. When later
-  topology or functional-intent trials replace the drawing, or fixed
-  objects skip module movement, run the fixed-device joint search once
-  more before delivery while requiring every functional defect count and
-  total functional energy not to regress.
+  topology or functional-intent trials replace an unconstrained drawing,
+  run the joint-group, orientation and fixed-device searches once more
+  before delivery—followed by struck-label clearance if an object
+  moved—while requiring every functional defect count and total functional
+  energy not to regress; when fixed objects or constraints skip module
+  movement, run only the fixed-device joint search under the same guard.
 
   After the joint pass, search device orientations on the verified drawing.
   Reflect a channel device only if both drain and source stay in place.
   For two-pin passives, try a centre rotation, pivot on either contact
   and project the new pins onto their remote endpoints. Stay within 20
   grid steps in Manhattan distance. Preserve shared pin columns and rows
-  of three or more like symbols. Skip stage symmetry pairs, held devices,
-  self-loops and devices with any uneditable lead.
+  of three or more like symbols. Skip single-device trials on stage
+  symmetry pairs, held devices, self-loops and devices with any uneditable
+  lead, and separately try joint channel-preserving reflections of matched
+  symmetric pairs when neither member is held.
 
   Reconnect all incident leads together, using the new terminal normals.
   A turned pin must face the new lead unless the existing sideways heading

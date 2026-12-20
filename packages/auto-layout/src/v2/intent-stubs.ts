@@ -1,15 +1,26 @@
 import type { CompiledCircuitIR } from "./types.js";
 import { type Graph, length, terminals } from "./topology-graph.js";
 
+const isGroundSymbol = (symbolId?: string) =>
+  symbolId === "ground" || symbolId === "named-ground";
+
+function matchesRailMarker(symbolId: string | undefined, expected: string) {
+  return (
+    symbolId === expected ||
+    (isGroundSymbol(expected) && isGroundSymbol(symbolId))
+  );
+}
+
 // The routing policy belongs to one base net. Two independent trunks
 // can still carry different markers for the same resolved supply.
 function repeatedRails(ir: CompiledCircuitIR) {
   const markers = new Map<string, Set<string>>();
   for (const net of ir.nets.values()) {
-    if (!net.isRail || !net.markerSymbolId) continue;
+    const expected = net.markerSymbolId;
+    if (!net.isRail || !expected) continue;
     const ids = markers.get(net.logicalNetId) ?? new Set<string>();
     for (const { instanceId } of net.terminals) {
-      if (ir.instances.get(instanceId)?.symbolId === net.markerSymbolId)
+      if (matchesRailMarker(ir.instances.get(instanceId)?.symbolId, expected))
         ids.add(instanceId);
     }
     markers.set(net.logicalNetId, ids);
@@ -29,16 +40,16 @@ export function* localStubs(
 ) {
   for (const [tree, leads] of graph.trees) {
     const net = ir.nets.get(tree.netId);
-    if (!net?.markerSymbolId || !repeated.has(net.logicalNetId)) continue;
+    const expected = net?.markerSymbolId;
+    if (!net || !expected || !repeated.has(net.logicalNetId)) continue;
     const pins = terminals(leads);
     if (pins.length !== 2) continue;
     const isMarker = (id: string) =>
-      ir.instances.get(id)?.symbolId === net.markerSymbolId;
+      matchesRailMarker(ir.instances.get(id)?.symbolId, expected);
     const marker = pins.find((p) => isMarker(p.id));
     const host = pins.find((p) => !isMarker(p.id));
     if (!marker || !host) continue;
-    const gap =
-      (marker.y - host.y) * (net.markerSymbolId === "ground" ? 1 : -1);
+    const gap = (marker.y - host.y) * (isGroundSymbol(expected) ? 1 : -1);
     let wire = 0;
     for (const { line } of leads)
       for (let i = 1; i < line.length; i++) {

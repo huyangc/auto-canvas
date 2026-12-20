@@ -31,6 +31,7 @@ import { bestRoutedDrawingV2, improveRouteSpanV2 } from "./route-span.js";
 import { drawingEnergy, functionalEnergy } from "../drawing-guards.js";
 import { draftingBounds } from "../geometry.js";
 import { netlistPresentation } from "../netlist-presentation.js";
+import { clearStruckLabels } from "../clear-struck-labels.js";
 import { improveSignalTracks, refineDrawing } from "../signal-tracks.js";
 import { reusePlanning } from "../planning-reuse.js";
 import { timePlanning } from "../timing.js";
@@ -735,7 +736,10 @@ export function planAutoLayoutV2(
                   retain,
                 );
           const winnerLayout = compare(alternatives, incumbent);
-          const polishFixed = (drawing: typeof original) => {
+          const polishFixed = (
+            drawing: typeof original,
+            allowDevicePolish = false,
+          ) => {
             const stop = () =>
               stopped() ||
               (options.search?.deadline !== undefined &&
@@ -751,65 +755,103 @@ export function planAutoLayoutV2(
               drawing.final.junctions.length > 128
             )
               return drawing;
-            let currentDoc = drawing.final;
+            const nonRegressing = (
+              a: ReturnType<typeof functionalEnergy>["details"],
+              b: ReturnType<typeof functionalEnergy>["details"],
+            ) =>
+              b.crowdedCrossings <= a.crowdedCrossings &&
+              b.displacedBridges <= a.displacedBridges &&
+              b.splitDividers <= a.splitDividers &&
+              b.splitOutputColumns <= a.splitOutputColumns &&
+              b.seriesSeparation <= a.seriesSeparation + 1e-9 &&
+              b.parallelSeparation <= a.parallelSeparation + 1e-9 &&
+              b.misalignedDrives <= a.misalignedDrives &&
+              b.reverseControls <= a.reverseControls &&
+              b.misalignedLoads <= a.misalignedLoads &&
+              b.tailOffset <= a.tailOffset + 1e-9;
+            let best = drawing;
+            let currentDoc = best.final;
             let priorFunc = functionalEnergy(currentDoc, resolver);
-            const next = improveSignalTracks(
-              document,
-              resolver,
-              drawing.result,
-              drawing.final,
-              stop,
-              ir.presentedSource,
-              0,
-              "R182",
-              preservePortSeats(resolver, stop),
-              (doc) =>
-                moduleFlowCandidatesV2(
-                  ir,
-                  doc,
-                  resolver,
-                  stop,
-                  "fixed",
-                  options.search?.deadline,
-                ),
-              (candidate) => {
-                if (!comparable(candidate)) return false;
-                if (candidate === currentDoc) return true;
-                const candFunc = functionalEnergy(candidate, resolver);
-                const a = priorFunc.details,
-                  b = candFunc.details;
-                return (
-                  candFunc.total < priorFunc.total &&
-                  compareEnergyV2(candFunc, priorFunc) < 0 &&
-                  b.crowdedCrossings <= a.crowdedCrossings &&
-                  b.displacedBridges <= a.displacedBridges &&
-                  b.splitDividers <= a.splitDividers &&
-                  b.splitOutputColumns <= a.splitOutputColumns &&
-                  b.seriesSeparation <= a.seriesSeparation + 1e-9 &&
-                  b.parallelSeparation <= a.parallelSeparation + 1e-9 &&
-                  b.misalignedDrives <= a.misalignedDrives &&
-                  b.reverseControls <= a.reverseControls &&
-                  b.misalignedLoads <= a.misalignedLoads &&
-                  b.tailOffset <= a.tailOffset + 1e-9
-                );
-              },
-              (winner) => {
-                currentDoc = winner.final;
-                priorFunc = functionalEnergy(winner.final, resolver);
-              },
-            );
-            return { ...drawing, ...next };
+            const modes = allowDevicePolish
+              ? (["joint-groups", "orient", "fixed"] as const)
+              : (["fixed"] as const);
+            for (const mode of modes) {
+              if (stop()) break;
+              const next = improveSignalTracks(
+                document,
+                resolver,
+                best.result,
+                best.final,
+                stop,
+                ir.presentedSource,
+                0,
+                "R182",
+                preservePortSeats(resolver, stop),
+                (doc) =>
+                  moduleFlowCandidatesV2(
+                    ir,
+                    doc,
+                    resolver,
+                    stop,
+                    mode,
+                    options.search?.deadline,
+                    true,
+                  ),
+                (candidate) => {
+                  if (!comparable(candidate)) return false;
+                  if (candidate === currentDoc) return true;
+                  const candFunc = functionalEnergy(candidate, resolver);
+                  return (
+                    candFunc.total < priorFunc.total &&
+                    compareEnergyV2(candFunc, priorFunc) < 0 &&
+                    nonRegressing(priorFunc.details, candFunc.details)
+                  );
+                },
+                (winner) => {
+                  currentDoc = winner.final;
+                  priorFunc = functionalEnergy(winner.final, resolver);
+                },
+              );
+              best = { ...best, ...next };
+            }
+            if (
+              allowDevicePolish &&
+              best.final !== drawing.final &&
+              best.final.annotations.length &&
+              !stop()
+            ) {
+              const cleared = clearStruckLabels(
+                document,
+                resolver,
+                best,
+                stop,
+                ir.presentedSource,
+                0,
+              );
+              if (cleared.final !== best.final && comparable(cleared.final)) {
+                const clearedFunc = functionalEnergy(cleared.final, resolver);
+                if (
+                  clearedFunc.total <= priorFunc.total + 1e-9 &&
+                  compareEnergyV2(clearedFunc, priorFunc) <= 0 &&
+                  nonRegressing(priorFunc.details, clearedFunc.details)
+                ) {
+                  best = { ...best, ...cleared };
+                }
+              }
+            }
+            return best;
           };
           if (
             retain(winnerLayout) ||
             stopped() ||
             options.partition ||
             (options.search?.evaluations ?? 24) < 2 ||
+            fixed.size ||
             ir.source.constraints.length ||
             ir.source.layoutGroups.length ||
             [...ir.instances.values()].some((i) => i.fixed)
           )
-            return passed(polishFixed(winnerLayout));
+            return passed(polishFixed(winnerLayout, false));
           const topology = (drawing: typeof original) => {
             if (retain(drawing)) return passed(drawing);
             let ordinary: Drawing | undefined;
@@ -838,7 +880,7 @@ export function planAutoLayoutV2(
               stopped,
             );
             if (!intentPlans || retain(spaced))
-              return passed(polishFixed(spaced));
+              return passed(polishFixed(spaced, true));
             return passed(
               polishFixed(
                 finishIntentV2(
@@ -854,6 +896,7 @@ export function planAutoLayoutV2(
                   retain,
                   ordinary,
                 ),
+                true,
               ),
             );
           };
@@ -895,6 +938,7 @@ export function planAutoLayoutV2(
                     stop,
                     mode,
                     options.search?.deadline,
+                    false,
                   ),
               );
               best = { ...best, ...next };

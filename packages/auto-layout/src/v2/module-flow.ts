@@ -1,4 +1,8 @@
-import { orientationTrials } from "./congestion.js";
+import {
+  type DualRetarget,
+  orientationTrials,
+  pairOrientationTrials,
+} from "./congestion.js";
 import { alignmentFamily } from "../aligned-moves.js";
 import { visibleInstanceBounds } from "@icm/derived";
 import type { SchematicEdit } from "@icm/edit-engine";
@@ -49,7 +53,11 @@ const maxGroup = 14;
 // Combine each driver with its local leaves before trying whole stages,
 // columns, feedback networks and adjacent branches across stage boundaries.
 // Unit choices overlap. Only complete candidate transactions are committed.
-function* groups(ir: CompiledCircuitIR, incident: Map<string, Run[]>) {
+function* groups(
+  ir: CompiledCircuitIR,
+  incident: Map<string, Run[]>,
+  includeSymmetricPairs = true,
+) {
   const peers = (id: string) =>
     (incident.get(id) ?? []).map((r) => (r.a === id ? r.b : r.a));
   const leaves = (id: string) =>
@@ -59,17 +67,44 @@ function* groups(ir: CompiledCircuitIR, incident: Map<string, Run[]>) {
     for (const peer of local) yield [id, peer];
     if (local.length > 1) yield [id, ...local];
   }
-  for (const stage of ir.stages) yield stage.memberIds;
-  for (const stage of ir.stages)
-    for (const col of stage.columns) yield col.members;
-  for (const m of [...ir.feedbackModules, ...ir.bridgeModules])
-    yield m.memberIds;
-  for (const id of incident.keys()) yield [id];
   function* withLeaves(ids: string[]) {
     yield ids;
     const local = ids.flatMap(leaves);
     if (local.length) yield [...ids, ...local];
   }
+  for (const stage of ir.stages) yield stage.memberIds;
+  for (const stage of ir.stages)
+    for (const col of stage.columns) yield col.members;
+  if (includeSymmetricPairs) {
+    for (const stage of ir.stages) {
+      const pairs = stage.symmetry?.pairs ?? [];
+      const mateOf = new Map<string, string>();
+      for (const [leftId, rightId] of pairs) {
+        if (leftId !== rightId) {
+          mateOf.set(leftId, rightId);
+          mateOf.set(rightId, leftId);
+          yield* withLeaves([leftId, rightId]);
+        }
+      }
+      for (const [i, colA] of stage.columns.entries()) {
+        if (!colA.members.length) continue;
+        const mates = colA.members.map((id) => mateOf.get(id));
+        if (mates.some((m) => !m)) continue;
+        const mateSet = new Set(mates);
+        for (const colB of stage.columns.slice(i + 1)) {
+          if (
+            colB.members.length === mateSet.size &&
+            colB.members.every((id) => mateSet.has(id))
+          ) {
+            yield* withLeaves([...colA.members, ...colB.members]);
+          }
+        }
+      }
+    }
+  }
+  for (const m of [...ir.feedbackModules, ...ir.bridgeModules])
+    yield m.memberIds;
+  for (const id of incident.keys()) yield [id];
   for (const [id, runs] of incident) {
     if (runs.length < 2) continue;
     for (const { a, b } of runs)
@@ -151,28 +186,195 @@ function offsets(
 
 // Reject blocked corridors before they can crowd out feasible proposals.
 // All paths here are orthogonal, so a pair of interval tests suffices.
-function intrudes(a: Point, b: Point, q: Rect) {
+function intrudes(a: Point, b: Point, q: Rect, pad = 0) {
   return (
-    Math.min(a.x, b.x) < q.x + q.width &&
-    Math.max(a.x, b.x) > q.x &&
-    Math.min(a.y, b.y) < q.y + q.height &&
-    Math.max(a.y, b.y) > q.y
+    Math.min(a.x, b.x) < q.x + q.width + pad &&
+    Math.max(a.x, b.x) > q.x - pad &&
+    Math.min(a.y, b.y) < q.y + q.height + pad &&
+    Math.max(a.y, b.y) > q.y - pad
   );
 }
 
-type Bodies = ReturnType<typeof visibleInstanceBounds>;
+function rectGap(a: Rect, b: Rect) {
+  return Math.max(
+    0,
+    a.x - b.x - b.width,
+    b.x - a.x - a.width,
+    a.y - b.y - b.height,
+    b.y - a.y - a.height,
+  );
+}
 
-function blocked(run: Run, path: Path, stationary: Bodies) {
-  return path.some((b, i) => {
-    const a = path[i - 1];
-    return (
-      a &&
-      stationary.some(
-        ({ id, bounds }) =>
-          id !== run.a && id !== run.b && intrudes(a, b, bounds),
-      )
-    );
-  });
+function parallelOverlapUnder2Grid(
+  a: Point,
+  b: Point,
+  from: Point,
+  to: Point,
+  grid: number,
+) {
+  const horizA = a.y === b.y && a.x !== b.x;
+  const vertA = a.x === b.x && a.y !== b.y;
+  const horizB = from.y === to.y && from.x !== to.x;
+  const vertB = from.x === to.x && from.y !== to.y;
+  if (horizA && horizB) {
+    const gap = Math.abs(a.y - from.y);
+    if (gap > 0 && gap < 2 * grid) {
+      const ov =
+        Math.min(Math.max(a.x, b.x), Math.max(from.x, to.x)) -
+        Math.max(Math.min(a.x, b.x), Math.min(from.x, to.x));
+      if (ov > 0) return ov;
+    }
+  } else if (vertA && vertB) {
+    const gap = Math.abs(a.x - from.x);
+    if (gap > 0 && gap < 2 * grid) {
+      const ov =
+        Math.min(Math.max(a.y, b.y), Math.max(from.y, to.y)) -
+        Math.max(Math.min(a.y, b.y), Math.min(from.y, to.y));
+      if (ov > 0) return ov;
+    }
+  }
+  return 0;
+}
+
+type Bodies = ReturnType<typeof visibleInstanceBounds>;
+type PinList = ReturnType<typeof pinPoints>;
+
+type ReconnectGuard = {
+  beforeBodies: Bodies;
+  allBodies: Bodies;
+  pins: PinList;
+  sameNetPins: ReadonlyMap<string, ReadonlySet<string>>;
+  logicalOf: (netId: string) => string;
+};
+
+function oldTightBodyIds(
+  run: Run,
+  beforeBodies: Bodies,
+  grid: number,
+): ReadonlySet<string> {
+  const ends = routeEndpoints(run.wire);
+  const end0Id = ends[0].kind === "terminal" ? ends[0].instanceId : "";
+  const end1Id = ends[1].kind === "terminal" ? ends[1].instanceId : "";
+  const tightPad = 0.75 * grid - 1e-6;
+  const oldLine = run.shape.centerline;
+  const ids = new Set<string>();
+  for (const { id, bounds } of beforeBodies) {
+    if (id === end0Id || id === end1Id) continue;
+    for (let k = 1; k < oldLine.length; k++) {
+      const oa = oldLine[k - 1],
+        ob = oldLine[k];
+      if (oa && ob && intrudes(oa, ob, bounds, tightPad)) {
+        ids.add(id);
+        break;
+      }
+    }
+  }
+  return ids;
+}
+
+function blocked(
+  run: Run,
+  path: Path,
+  stationary: Bodies,
+  grid: number,
+  guard?: ReconnectGuard,
+  oldTightIds?: ReadonlySet<string>,
+) {
+  if (!guard) {
+    return path.some((b, i) => {
+      const a = path[i - 1];
+      return (
+        a &&
+        stationary.some(
+          ({ id, bounds }) =>
+            id !== run.a && id !== run.b && intrudes(a, b, bounds),
+        )
+      );
+    });
+  }
+  const ends = routeEndpoints(run.wire);
+  const end0Id = ends[0].kind === "terminal" ? ends[0].instanceId : "";
+  const end1Id = ends[1].kind === "terminal" ? ends[1].instanceId : "";
+  const tightPad = 0.75 * grid - 1e-6;
+  const ownPins = guard.sameNetPins.get(run.wire.netId);
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1],
+      b = path[i];
+    if (!a || !b) continue;
+    const left = Math.min(a.x, b.x),
+      right = Math.max(a.x, b.x),
+      top = Math.min(a.y, b.y),
+      bottom = Math.max(a.y, b.y);
+    for (const { id, bounds } of guard.allBodies) {
+      if (id !== end0Id && id !== end1Id) {
+        const pad = oldTightIds?.has(id) ? 0 : tightPad;
+        if (intrudes(a, b, bounds, pad)) return true;
+      } else {
+        const touchesStart = i === 1 && id === end0Id;
+        const touchesEnd = i === path.length - 1 && id === end1Id;
+        if (!touchesStart && !touchesEnd && intrudes(a, b, bounds, 0))
+          return true;
+      }
+    }
+    for (const p of guard.pins) {
+      const px = p.point.x,
+        py = p.point.y;
+      if (px < left || px > right || py < top || py > bottom) continue;
+      if (ownPins?.has(`${p.instanceId}:${p.pinName}`)) {
+        const isStartPin =
+          ends[0].kind === "terminal" &&
+          ends[0].instanceId === p.instanceId &&
+          ends[0].pinName === p.pinName;
+        const isEndPin =
+          ends[1].kind === "terminal" &&
+          ends[1].instanceId === p.instanceId &&
+          ends[1].pinName === p.pinName;
+        if ((i === 1 && isStartPin) || (i === path.length - 1 && isEndPin))
+          continue;
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
+function extraParallelOverlap(
+  path: Path,
+  oldLine: Path,
+  wire: RouteBranch,
+  fixed: Segment[],
+  grid: number,
+  logicalOf?: (netId: string) => string,
+) {
+  const selfLogical = logicalOf ? logicalOf(wire.netId) : wire.netId;
+  const measure = (line: Path) => {
+    let sum = 0;
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1],
+        b = line[i];
+      if (!a || !b) continue;
+      const loX = Math.min(a.x, b.x) - 2 * grid,
+        hiX = Math.max(a.x, b.x) + 2 * grid,
+        loY = Math.min(a.y, b.y) - 2 * grid,
+        hiY = Math.max(a.y, b.y) + 2 * grid;
+      for (const s of fixed) {
+        if (
+          Math.max(s.from.x, s.to.x) < loX ||
+          Math.min(s.from.x, s.to.x) > hiX ||
+          Math.max(s.from.y, s.to.y) < loY ||
+          Math.min(s.from.y, s.to.y) > hiY
+        )
+          continue;
+        const otherLogical = logicalOf ? logicalOf(s.wire.netId) : s.wire.netId;
+        if (otherLogical === selfLogical) continue;
+        sum += parallelOverlapUnder2Grid(a, b, s.from, s.to, grid);
+      }
+    }
+    return sum;
+  };
+  const next = measure(path);
+  if (!next) return 0;
+  return Math.max(0, next - measure(oldLine));
 }
 
 function reconnect(
@@ -185,6 +387,11 @@ function reconnect(
   mode: "single" | "joint",
   reserveReplay: () => boolean,
   exit?: { outward: Point; correction: number },
+  guard?: ReconnectGuard,
+  dual?: {
+    to: Point;
+    toExit?: { outward: Point; correction: number } | undefined;
+  },
 ): Patch[] {
   if (reserveReplay()) return [];
   const joint = mode === "joint";
@@ -193,43 +400,49 @@ function reconnect(
   const first = line[0],
     last = line.at(-1);
   if (!first || !last) return [];
-  if (members.has(a) && members.has(b)) {
+  const oldTightIds = guard
+    ? oldTightBodyIds(run, guard.beforeBodies, grid)
+    : undefined;
+  if (members.has(a) && members.has(b) && !dual) {
     const path = line.map(move);
-    if (blocked(run, path, stationary)) return [];
+    if (blocked(run, path, stationary, grid, guard, oldTightIds)) return [];
     const cost = projectedCrossings(path, wire, fixed, mode);
-    return Number.isFinite(cost)
-      ? [{ run, path, turns: 0, saved: 0, cost }]
-      : [];
+    if (!Number.isFinite(cost)) return [];
+    const parCost = guard
+      ? extraParallelOverlap(path, line, wire, fixed, grid, guard.logicalOf)
+      : 0;
+    return [{ run, path, turns: 0, saved: 0, cost, parCost }];
   }
-  const from = members.has(a);
-  const paths: Path[] = directPaths(
-    from ? move(first) : first,
-    from ? last : move(last),
-  );
+  const from = dual ? true : members.has(a);
+  const targetStart = from ? move(first) : first;
+  const targetEnd = dual ? dual.to : from ? last : move(last);
+  const paths: Path[] = directPaths(targetStart, targetEnd);
   // Leave the remote route untouched if a short splice suffices.
-  const old = from ? line : [...line].reverse();
-  for (let j = 1; j < Math.min(4, line.length - 1); j++) {
-    const at = old[j];
-    if (!at) break;
-    for (const way of directPaths(move(from ? first : last), at)) {
-      const path = simplifyPolyline([...way, ...old.slice(j + 1)]);
-      paths.push(from ? path : [...path].reverse());
+  if (!dual) {
+    const old = from ? line : [...line].reverse();
+    for (let j = 1; j < Math.min(4, line.length - 1); j++) {
+      const at = old[j];
+      if (!at) break;
+      for (const way of directPaths(move(from ? first : last), at)) {
+        const path = simplifyPolyline([...way, ...old.slice(j + 1)]);
+        paths.push(from ? path : [...path].reverse());
+      }
     }
-  }
-  if (joint) {
+    if (joint) {
+      paths.push(
+        ...corridorPaths(targetStart, targetEnd, line, grid, Boolean(guard)),
+      );
+      for (const splice of slidingSplices(old, move))
+        paths.push(from ? splice : splice.reverse());
+    }
+  } else if (joint) {
     paths.push(
-      ...corridorPaths(
-        from ? move(first) : first,
-        from ? last : move(last),
-        line,
-        grid,
-      ),
+      ...corridorPaths(targetStart, targetEnd, line, grid, Boolean(guard)),
     );
-    for (const splice of slidingSplices(old, move))
-      paths.push(from ? splice : splice.reverse());
   }
   const options: Patch[] = [];
   let best: Patch | undefined;
+  let bestPar = Infinity;
   let score = -Infinity;
   let bestCrossings = Infinity;
   for (const path of paths) {
@@ -252,15 +465,34 @@ function reconnect(
       )
         continue;
     }
+    if (dual?.toExit) {
+      const endPt = path.at(-1),
+        prevPt = path.at(-2);
+      if (
+        !endPt ||
+        !prevPt ||
+        Math.sign(prevPt.x - endPt.x) !== dual.toExit.outward.x ||
+        Math.sign(prevPt.y - endPt.y) !== dual.toExit.outward.y
+      )
+        continue;
+    }
     const corrected = correctedExits(wire, shape, path);
     if (corrected === undefined) continue;
     const turns =
-      line.length - path.length + corrected + (exit?.correction ?? 0);
+      line.length -
+      path.length +
+      corrected +
+      (exit?.correction ?? 0) +
+      (dual?.toExit?.correction ?? 0);
     const saved = length(line) - length(path);
     const value = turns * grid * 5 + saved;
     // An equally short elbow on the other side may still be clear.
     // Reject contacts outright and break geometric ties by crossings.
-    if ((!joint && value < score) || blocked(run, path, stationary)) continue;
+    if (
+      (!guard && !joint && value < score) ||
+      blocked(run, path, stationary, grid, guard, oldTightIds)
+    )
+      continue;
     if (
       joint &&
       options.some(
@@ -272,17 +504,33 @@ function reconnect(
       continue;
     const cost = projectedCrossings(path, wire, fixed, mode);
     if (!Number.isFinite(cost)) continue;
-    if (joint) options.push({ run, path, turns, saved, cost });
-    else if (value > score || cost < bestCrossings) {
+    const parCost = guard
+      ? extraParallelOverlap(path, line, wire, fixed, grid, guard.logicalOf)
+      : 0;
+    if (joint) options.push({ run, path, turns, saved, cost, parCost });
+    else if (
+      Number(parCost > 0) < Number(bestPar > 0) ||
+      (Number(parCost > 0) === Number(bestPar > 0) &&
+        (value > score ||
+          ((guard ? value === score : true) && cost < bestCrossings)))
+    ) {
+      bestPar = parCost;
       bestCrossings = cost;
       score = value;
-      best = { run, path, turns, saved, cost };
+      best = { run, path, turns, saved, cost, parCost };
     }
   }
   if (!joint) return best ? [best] : [];
   return options
-    .sort((a, b) => a.cost - b.cost || b.turns - a.turns || b.saved - a.saved)
-    .slice(0, 5);
+    .sort(
+      (a, b) =>
+        Number((a.parCost ?? 0) > 0) - Number((b.parCost ?? 0) > 0) ||
+        a.cost - b.cost ||
+        b.turns - a.turns ||
+        b.saved - a.saved ||
+        (a.parCost ?? 0) - (b.parCost ?? 0),
+    )
+    .slice(0, guard ? 6 : 5);
 }
 
 // A straight shortcut can pull a load off its driver's pin column, or
@@ -352,6 +600,7 @@ function crossedPairs(
   grid: number,
   stopped: () => boolean,
   reserveReplay: () => boolean,
+  guard?: ReconnectGuard,
 ) {
   const changes: Proposal[] = [];
   let pairsLeft = 32;
@@ -390,6 +639,8 @@ function crossedPairs(
             fixed,
             "joint",
             reserveReplay,
+            undefined,
+            guard,
           ),
         );
       }
@@ -415,6 +666,7 @@ export function moduleFlowCandidatesV2(
   stopped: () => boolean,
   mode: "single" | "joint" | "joint-groups" | "orient" | "fixed" = "single",
   deadline?: number,
+  postTopology = true,
 ) {
   const joint = mode === "joint" || mode === "joint-groups" || mode === "fixed";
   // Stop expanding early enough to replay the best completed bundles.
@@ -486,12 +738,151 @@ export function moduleFlowCandidatesV2(
   }
   const grid = doc.presentation.grid;
   const boxes = visibleInstanceBounds(doc, resolver);
+  const logicalOf = (netId: string) =>
+    ir.nets.get(netId)?.logicalNetId ?? netId;
+  const sameNetPins = new Map<string, Set<string>>();
+  if (postTopology) {
+    for (const net of doc.nets) {
+      const keys = new Set<string>();
+      for (const t of net.terminals) keys.add(`${t.instanceId}:${t.pinName}`);
+      sameNetPins.set(net.id, keys);
+    }
+  }
+  const tightPad = 0.75 * grid - 1e-6;
+  const fixedWireClearOfMovedBody = (
+    bodyId: string,
+    oldBounds: Rect,
+    newBounds: Rect,
+    fixedSegs: Segment[],
+  ) =>
+    !fixedSegs.some(({ wire, from, to }) => {
+      if (intrudes(from, to, newBounds, 0)) return true;
+      const ends = routeEndpoints(wire);
+      const owns =
+        (ends[0].kind === "terminal" && ends[0].instanceId === bodyId) ||
+        (ends[1].kind === "terminal" && ends[1].instanceId === bodyId);
+      if (owns) return false;
+      return (
+        intrudes(from, to, newBounds, tightPad) &&
+        !intrudes(from, to, oldBounds, tightPad)
+      );
+    });
+  const stationaryClearOfMovedBody = (
+    oldBounds: Rect,
+    newBounds: Rect,
+    stationaryBodies: Bodies,
+  ) =>
+    !stationaryBodies.some((b) => {
+      if (boxesIntersect(newBounds, b.bounds)) return true;
+      const nextGap = rectGap(newBounds, b.bounds);
+      if (nextGap >= 0.75 * grid - 1e-6) return false;
+      return nextGap + 1e-6 < rectGap(oldBounds, b.bounds);
+    });
   if (mode === "orient") {
     const changes: Proposal[] = [];
     const stop = () => stopped() || reserveReplay();
     const paired = new Set(
       ir.stages.flatMap((s) => s.symmetry?.pairs.flat() ?? []),
     );
+    const placementById = new Map(
+      doc.instances.flatMap((i) =>
+        i.placement ? [[i.id, i.placement] as const] : [],
+      ),
+    );
+    const boxById = new Map(boxes.map((b) => [b.id, b.bounds] as const));
+    const runOrientTrial = (
+      members: Set<string>,
+      stationary: Bodies,
+      fixed: Segment[],
+      before: number,
+      leads: readonly DualRetarget[],
+      prefix: SchematicEdit[],
+      placements: ReadonlyMap<
+        string,
+        {
+          pose: NonNullable<
+            ReturnType<typeof ir.instances.get>
+          >["poses"][number];
+          position: Point;
+        }
+      >,
+    ) => {
+      const movedBodies: Bodies = [];
+      if (postTopology) {
+        for (const [id, { pose, position }] of placements) {
+          const nextBounds: Rect = {
+            x: position.x + pose.inkBounds.x,
+            y: position.y + pose.inkBounds.y,
+            width: pose.inkBounds.width,
+            height: pose.inkBounds.height,
+          };
+          const oldBounds = boxById.get(id) ?? nextBounds;
+          if (
+            !stationaryClearOfMovedBody(oldBounds, nextBounds, stationary) ||
+            !fixedWireClearOfMovedBody(id, oldBounds, nextBounds, fixed)
+          )
+            return false;
+          movedBodies.push({ id, bounds: nextBounds });
+        }
+        for (let i = 0; i < movedBodies.length; i++) {
+          for (let j = i + 1; j < movedBodies.length; j++) {
+            const a = movedBodies[i],
+              b = movedBodies[j];
+            if (a && b && boxesIntersect(a.bounds, b.bounds)) return false;
+          }
+        }
+      }
+      const guard: ReconnectGuard | undefined = postTopology
+        ? {
+            beforeBodies: boxes,
+            allBodies: [...stationary, ...movedBodies],
+            pins: [
+              ...points.filter((p) => !placements.has(p.instanceId)),
+              ...[...placements].flatMap(([instanceId, { pose, position }]) =>
+                [...pose.pinOffsets].flatMap(([pinName, pin]) =>
+                  pin.visible
+                    ? [
+                        {
+                          instanceId,
+                          pinName,
+                          point: {
+                            x: position.x + pin.contact.x,
+                            y: position.y + pin.contact.y,
+                          },
+                        },
+                      ]
+                    : [],
+                ),
+              ),
+            ],
+            sameNetPins,
+            logicalOf,
+          }
+        : undefined;
+      const choices: Patch[][] = [];
+      for (const { run, move, moveTo, exit, toExit } of leads) {
+        const options = reconnect(
+          run,
+          members,
+          move,
+          grid,
+          stationary,
+          fixed,
+          "joint",
+          stop,
+          exit,
+          guard,
+          moveTo ? { to: moveTo, toExit } : undefined,
+        );
+        if (!options.length) return true;
+        choices.push(options);
+      }
+      const accepted = combinePaths(choices, before, "joint", stop);
+      if (!accepted) return undefined;
+      for (const { patches, drop, turns, saved } of accepted)
+        changes.push({ prefix, patches, drop, turns, saved });
+      return true;
+    };
     let remaining = 256;
     search: for (const { id, placement } of doc.instances) {
       if (stop()) break;
@@ -513,7 +904,7 @@ export function moduleFlowCandidatesV2(
       const fixed = segments.filter((s) => !moving.has(s.wire));
       const before = originalCrossings(runs, fixed);
       const stationary = boxes.filter((b) => b.id !== id);
-      trial: for (const { prefix, leads } of orientationTrials(
+      for (const { prefix, leads, placements } of orientationTrials(
         instance,
         placement,
         runs,
@@ -523,26 +914,72 @@ export function moduleFlowCandidatesV2(
         stop,
       )) {
         if (!remaining--) break search;
-        const choices: Patch[][] = [];
-        for (const { run, move, exit } of leads) {
-          const options = reconnect(
-            run,
-            members,
-            move,
+        const ok = runOrientTrial(
+          members,
+          stationary,
+          fixed,
+          before,
+          leads,
+          prefix,
+          placements,
+        );
+        if (ok === undefined) break search;
+      }
+    }
+    const seenPairs = new Set<string>();
+    if (postTopology) {
+      pairSearch: for (const stage of ir.stages) {
+        for (const [leftId, rightId] of stage.symmetry?.pairs ?? []) {
+          if (stop() || remaining <= 0) break pairSearch;
+          if (leftId === rightId || held.has(leftId) || held.has(rightId))
+            continue;
+          const pairKey = [leftId, rightId].sort().join(":");
+          if (seenPairs.has(pairKey)) continue;
+          seenPairs.add(pairKey);
+          const leftInst = ir.instances.get(leftId),
+            rightInst = ir.instances.get(rightId),
+            atL = placementById.get(leftId),
+            atR = placementById.get(rightId);
+          if (!leftInst?.channel || !rightInst?.channel || !atL || !atR)
+            continue;
+          const runs = [
+            ...new Set([
+              ...(incident.get(leftId) ?? []),
+              ...(incident.get(rightId) ?? []),
+            ]),
+          ];
+          if (!runs.length || runs.length > 20) continue;
+          const members = new Set([leftId, rightId]);
+          const keepY = split(aligned.y, members);
+          const moving = new Set(runs.map((r) => r.wire));
+          const fixed = segments.filter((s) => !moving.has(s.wire));
+          const before = originalCrossings(runs, fixed);
+          const stationary = boxes.filter((b) => !members.has(b.id));
+          for (const { prefix, leads, placements } of pairOrientationTrials(
+            leftInst,
+            atL,
+            rightInst,
+            atR,
+            runs,
             grid,
-            stationary,
-            fixed,
-            "joint",
+            keepY,
+            aligned.pins.get(leftId) ?? new Set(),
+            aligned.pins.get(rightId) ?? new Set(),
             stop,
-            exit,
-          );
-          if (!options.length) continue trial;
-          choices.push(options);
+          )) {
+            if (!remaining--) break pairSearch;
+            const ok = runOrientTrial(
+              members,
+              stationary,
+              fixed,
+              before,
+              leads,
+              prefix,
+              placements,
+            );
+            if (ok === undefined) break pairSearch;
+          }
         }
-        const accepted = combinePaths(choices, before, "joint", stop);
-        if (!accepted) break search;
-        for (const { patches, drop, turns, saved } of accepted)
-          changes.push({ prefix, patches, drop, turns, saved });
       }
     }
     return stopped() ? empty : rankedRoutes(changes, stopped);
@@ -556,6 +993,15 @@ export function moduleFlowCandidatesV2(
           segments,
         );
   const seen = new Set<string>();
+  const crossGuard: ReconnectGuard | undefined = postTopology
+    ? {
+        beforeBodies: boxes,
+        allBodies: boxes,
+        pins: points,
+        sameNetPins,
+        logicalOf,
+      }
+    : undefined;
   const changes =
     mode === "joint" || mode === "fixed"
       ? fixedRoutingCandidates(
@@ -571,14 +1017,22 @@ export function moduleFlowCandidatesV2(
           reserveReplay,
         )
       : mode === "joint-groups"
-        ? crossedPairs(incident, segments, boxes, grid, stopped, reserveReplay)
+        ? crossedPairs(
+            incident,
+            segments,
+            boxes,
+            grid,
+            stopped,
+            reserveReplay,
+            crossGuard,
+          )
         : [];
   if (!changes) return empty;
   if (mode === "fixed") return rankedRoutes(changes, stopped);
   const patchMode = joint ? "joint" : "single";
   const instances = new Set(doc.instances.map((i) => i.id));
   let trials = 0;
-  search: for (const ids of groups(ir, incident)) {
+  search: for (const ids of groups(ir, incident, postTopology)) {
     if (stopped()) return empty;
     if (reserveReplay()) break;
     const members = new Set(ids);
@@ -601,6 +1055,12 @@ export function moduleFlowCandidatesV2(
     const before = originalCrossings(runs, fixed);
     const bodies = boxes.filter((b) => members.has(b.id));
     const stationary = boxes.filter((b) => !members.has(b.id));
+    const stationaryPins = postTopology
+      ? points.filter((p) => !members.has(p.instanceId))
+      : [];
+    const movingPins = postTopology
+      ? points.filter((p) => members.has(p.instanceId))
+      : [];
     const maxLength = runs.reduce(
       (sum, r) => sum + length(r.shape.centerline),
       0,
@@ -611,16 +1071,23 @@ export function moduleFlowCandidatesV2(
       if ((x && keepX) || (y && keepY)) continue;
       if (++trials > maxTrials) break search;
       const move = (p: Point) => ({ x: p.x + x, y: p.y + y });
-      if (
-        bodies.some(({ bounds }) => {
-          const at = { ...bounds, ...move(bounds) };
-          return (
-            stationary.some((b) => boxesIntersect(at, b.bounds)) ||
-            fixed.some(({ from, to }) => intrudes(from, to, at))
-          );
-        })
-      )
-        continue;
+      const movedBodies: Bodies = [];
+      let bodyBlocked = false;
+      for (const { id, bounds } of bodies) {
+        const at = { ...bounds, ...move(bounds) };
+        if (
+          postTopology
+            ? !stationaryClearOfMovedBody(bounds, at, stationary) ||
+              !fixedWireClearOfMovedBody(id, bounds, at, fixed)
+            : stationary.some((b) => boxesIntersect(at, b.bounds)) ||
+              fixed.some(({ from, to }) => intrudes(from, to, at))
+        ) {
+          bodyBlocked = true;
+          break;
+        }
+        if (postTopology) movedBodies.push({ id, bounds: at });
+      }
+      if (bodyBlocked) continue;
       // Even unobstructed orthogonal paths cannot beat Manhattan distance.
       if (joint) {
         let lower = 0;
@@ -635,6 +1102,18 @@ export function moduleFlowCandidatesV2(
         }
         if (lower > maxLength) continue;
       }
+      const guard: ReconnectGuard | undefined = postTopology
+        ? {
+            beforeBodies: boxes,
+            allBodies: [...stationary, ...movedBodies],
+            pins: [
+              ...stationaryPins,
+              ...movingPins.map((p) => ({ ...p, point: move(p.point) })),
+            ],
+            sameNetPins,
+            logicalOf,
+          }
+        : undefined;
       const choices: Patch[][] = [];
       for (const run of runs) {
         const options = reconnect(
@@ -646,6 +1125,8 @@ export function moduleFlowCandidatesV2(
           fixed,
           patchMode,
           reserveReplay,
+          undefined,
+          guard,
         );
         if (reserveReplay()) break search;
         if (!options.length) break;
