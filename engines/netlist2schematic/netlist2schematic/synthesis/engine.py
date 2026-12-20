@@ -148,22 +148,45 @@ class Search:
                 stamp["track_stop"] = _error(exc)
         return self.finish(state, routed, stamp)
 
-    def rescue(self):
-        from netlist2schematic.flow.run_flow import _try_local_rescue
+    def _open(self, state):
         from netlist2schematic.recovery.primary_recovery import _spacing_allowed
         from netlist2schematic.recovery.spacing_retry import retry_spacing
 
         limits = self.limits
-        # The most advanced checkpoint is bound to exactly one pose.
-        ordered = sorted(self.witnesses,
-                         key=lambda x: -len((x[1] or {}).get("completed", {})))
-        if self.complete_frame is not None and limits.spacing:
-            ordered.insert(0, (self.complete_frame, None))
-        if not ordered:
+        if not limits.spacing or not _spacing_allowed(state, self.c.options, limits.scale):
             return None
-        state, checkpoint = ordered[0]
+        seconds = self.budget.allocate("open_channels", limits.spacing, reserve=limits.reserve)
+        if seconds <= 0:
+            return None
+        stamp = dict(step="open_channels", scale=limits.scale,
+                     complete_frame=state is self.complete_frame)
+        self.history.append(stamp)
+        try:
+            result = retry_spacing(state, routing_options=self.c.options, scale=limits.scale,
+                                   seconds=seconds, deadline=perf_counter() + seconds)
+        except FAILURES as exc:
+            stamp.update(outcome="rejected", **_error(exc))
+            return None
+        return self.finish(result[:5], result[5], stamp)
+
+    def rescue(self):
+        from netlist2schematic.flow.run_flow import _try_local_rescue
+
+        # Reopen a fully connected drawing first when a label could not fit.
+        # Its pose may be unrelated to the best incomplete electrical tree.
         self.check()
+        opened = self.complete_frame is not None
+        if opened:
+            ready = self._open(self.complete_frame)
+            if ready:
+                return ready
+        if not self.witnesses:
+            return None
+        state, checkpoint = max(self.witnesses,
+                                key=lambda x: len((x[1] or {}).get("completed", {})))
+        limits = self.limits
         if checkpoint and limits.rescue:
+            self.check()
             seconds = self.budget.allocate("interface_rescue", limits.rescue, reserve=limits.reserve)
             if seconds > 0:
                 stamp = dict(step="interface_rescue", stages=[])
@@ -175,20 +198,9 @@ class Search:
                     value = self.finish(result[:5], result[5], stamp)
                     if value:
                         return value
-        if limits.spacing and _spacing_allowed(state, self.c.options, limits.scale):
-            seconds = self.budget.allocate("open_channels", limits.spacing, reserve=limits.reserve)
-            if seconds > 0:
-                stamp = dict(step="open_channels", scale=limits.scale,
-                             complete_frame=state is self.complete_frame)
-                self.history.append(stamp)
-                try:
-                    result = retry_spacing(state, routing_options=self.c.options, scale=limits.scale,
-                                           seconds=seconds, deadline=perf_counter() + seconds)
-                except FAILURES as exc:
-                    stamp.update(outcome="rejected", **_error(exc))
                 else:
-                    return self.finish(result[:5], result[5], stamp)
-        return None
+                    stamp["outcome"] = "rejected"
+        return None if opened else self._open(self.complete_frame or state)
 
     def solve(self, seed, iterations, layout_budget, preflight):
         frontier = self.frontier

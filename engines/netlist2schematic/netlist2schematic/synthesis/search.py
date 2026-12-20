@@ -78,7 +78,7 @@ def assessment(circuit, pose, paths, metrics, deadline):
     return Sketch(pose, paths, metrics, round(score, 3), detail)
 
 
-def sketch(circuit, pose, deadline, counts):
+def sketch(circuit, pose, deadline, counts, *, reopen=False):
     """Try a sparse terminal board. Its paths require independent verification."""
     scene = pose.scene
     opts = scene.options
@@ -94,18 +94,36 @@ def sketch(circuit, pose, deadline, counts):
     if board.n > opts.max_nodes:
         counts["oversized_boards"] += 1
         return None
-    order = track_order(scene, False, seeds)
-    for _ in range(2):
-        counts["track_trials"] += 1
-        paths, failed = board.route(order, deadline, seeds=seeds)
-        if paths is not None:
-            counts["complete_sketches"] += 1
-            stats = measure_routes(circuit.par, paths, pose.placement, scene, deadline)
-            return assessment(circuit, pose, paths, stats, deadline)
-        if not order or order[0] == failed:
-            break
-        order.remove(failed)
-        order.insert(0, failed)
+
+    def try_tracks(grid, trials, *, long_first=False):
+        order = track_order(scene, long_first, seeds)
+        for _ in range(trials):
+            check_deadline(deadline, "track_requests")
+            counts["track_trials"] += 1
+            paths, failed = grid.route(order, deadline, seeds=seeds)
+            if paths is not None:
+                counts["complete_sketches"] += 1
+                stats = measure_routes(circuit.par, paths, pose.placement, scene, deadline)
+                return assessment(circuit, pose, paths, stats, deadline)
+            if not order or order[0] == failed:
+                break
+            order.remove(failed)
+            order.insert(0, failed)
+        return None
+
+    trial = try_tracks(board, 2)
+    if trial or not reopen or not interior.enabled():
+        return trial
+    # The oriented projections and ordinary sparse tracks both failed.
+    # Add access coordinates at terminals before resorting to detailed A*.
+    # A weakly oriented circuit has no trustworthy bank order for this step.
+    deadline = min(deadline, perf_counter() + 1.8)
+    region = interior.plan(circuit.par, scene, deadline)
+    if region is not None:
+        dense = Tracks(scene, landings=True, interior=region)
+        if dense.n <= opts.max_nodes:
+            counts["access_boards"] += 1
+            return try_tracks(dense, 3) or try_tracks(dense, 3, long_first=True)
     return None
 
 
@@ -130,14 +148,16 @@ class Frontier:
         self.unrouted = []
         self.stats = {"counts": self.counts}
 
-    def offer(self, pose, deadline):
+    def offer(self, pose, deadline, *, relaxed=False):
         key = search.shape(pose.placement)
         if key in self.seen:
             return None
         self.seen.add(key)
         self.counts["poses"] += 1
         try:
-            draft = sketch(self.circuit, pose, deadline, self.counts)
+            reopen = (relaxed and self.circuit.incidence is not None
+                      and bool(self.unrouted) and not self.shortlist)
+            draft = sketch(self.circuit, pose, deadline, self.counts, reopen=reopen)
         except FAILURES as error:
             if error.diagnostics.get("reason") == "power_connections":
                 raise

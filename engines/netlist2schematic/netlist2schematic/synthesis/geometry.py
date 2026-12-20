@@ -54,7 +54,7 @@ def relax(frontier, deadline, *, seed, steps, layout_budget, preflight, wide=Non
             report.setdefault("reason", "no_legal_frame")
             return None
         report["geometry"] = pose.family
-        draft = frontier.offer(pose, deadline)
+        draft = frontier.offer(pose, deadline, relaxed=True)
         report["sketched"] = draft is not None
         return pose
     except FAILURES as error:

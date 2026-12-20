@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 import unittest
 from unittest.mock import Mock, patch
+from types import SimpleNamespace
 
 from netlist2schematic.flow import run_flow
 from netlist2schematic.routing.orthogonal_router import RoutingFailure
@@ -17,7 +18,7 @@ from netlist2schematic.synthesis.channels import _prefer
 from netlist2schematic.synthesis.pockets import _sites, reserve
 from netlist2schematic.rendering import formal_svg, nearby_labels
 from netlist2schematic.rendering.sa_render import _wire_in_box
-from types import SimpleNamespace
+from netlist2schematic.synthesis.engine import Limits, Search
 from netlist2schematic.synthesis.geometry import pressure, relax
 from netlist2schematic.synthesis.plan import Circuit
 from netlist2schematic.synthesis.search import FAILURES, Frontier, merit
@@ -266,3 +267,42 @@ class UnifiedTests(unittest.TestCase):
             self.assertFalse(any(_wire_in_box(a, b, box, 2) for a, b in lines))
         self.assertFalse(list(reserve(circuit, row, slots, perf_counter()-1, {})))
         self.assertEqual(original, repr(routed[0]))
+
+    def test_failed_label_expansion_keeps_partial_tree_bound_to_its_frame(self):
+        circuit = self.circuit()
+        budget = Mock()
+        budget.allocate.side_effect = lambda phase, seconds, **opts: seconds
+        session = Search(circuit, budget, Limits(20, 3, 4, 5, 1.5, 2), Mock(), None,
+                         ("off", 0, "strict"))
+        session.complete_frame = object()
+        pose, other = object(), object()
+        witness = {"completed": {"wire-a": [], "wire-b": []}}
+        session.witnesses = [(other, {"completed": {"wire-z": []}}), (pose, witness)]
+        with patch.object(session, "_open", return_value=None) as spacing, patch.object(
+                run_flow, "_try_local_rescue", return_value=None) as rescue:
+            self.assertIsNone(session.rescue())
+        spacing.assert_called_once_with(session.complete_frame)
+        self.assertIs(rescue.call_args.args[0], pose)
+        self.assertIs(rescue.call_args.args[1], witness)
+        self.assertEqual(session.history[-1]["outcome"], "rejected")
+        self.assertEqual(rescue.call_count, 1)
+
+    def test_channel_reopening_requires_unrouted_projection_and_no_complete_guide(self):
+        self.path.write_text(DIFF, encoding="utf8")
+        c = self.circuit()
+        projections = Frontier(c)
+        projections.explore(perf_counter()+6)
+        self.assertTrue(c.incidence)
+        example = projections.shortlist[0]
+        for projected, solved, relaxed, expected in (
+                (False, False, True, False), (True, False, False, False),
+                (True, True, True, False), (True, False, True, True)):
+            with self.subTest(projected=projected, solved=solved, relaxed=relaxed):
+                search = Frontier(c)
+                if projected:
+                    search.unrouted.append(example.pose)
+                if solved:
+                    search.shortlist.append(example)
+                with patch("netlist2schematic.synthesis.search.sketch", return_value=None) as check:
+                    search.offer(example.pose, perf_counter()+1, relaxed=relaxed)
+                self.assertIs(check.call_args.kwargs["reopen"], expected)
