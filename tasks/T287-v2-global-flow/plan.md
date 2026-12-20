@@ -1,0 +1,100 @@
+# T287 — Global signal flow and functional groups in the V2 initial placement
+
+- Branch: `codex/T287-v2-global-flow`
+- Development base: `b636eba56ddd0c5ee6d927a9b7b91b0d1a363b6c` (T284)
+- Integration base: `d569f1b4e26e3999b84e703a9250ffcd2e21eb42` (T285)
+- Status: approved
+- Plan review: self-checked against placement, route selection and the editor
+
+## Goal
+
+Arrange complete signal paths and the functional groups they connect in
+complex schematics. Preserve the recognisable relationships within each
+stage. Reduce avoidable crossings, return paths, wire and visible corners
+without special rules for particular drawings. Measure the requested
+half-energy target against matched references with the same public
+scorer. Distinguish documented hand drawings from community, historic
+and unverified references. Report the gap when a target is missed.
+
+## Context
+
+- `placer-search.ts` lines 312–485 limits a large layout to at most six
+  routed primary starts. The first slots may all describe the same
+  order before and after local alignment.
+- `placer-macro-floorplan.ts` builds symmetric and shared-axis units.
+  Its pairwise links are weighted by fanout. They do not represent
+  the number of real signal trunks that cross each boundary.
+- `placer-functional.ts` lines 18–226 searches a strip and two rows.
+  Its current limits skip many large drawings. A later improvement
+  cannot generally undo an unfortunate order across a long stage.
+- `plan-v2.ts` lines 415–594 realizes and routes initial candidates,
+  then validates and ranks the results. Preserve the ordinary fallback,
+  connectivity, drawing checks and cancellation behaviour.
+
+## Scope
+
+- `packages/auto-layout/src/v2/placer-*.ts`, `parametric-placer.ts`,
+  `dc-spine-compaction.ts` and `functional-*.ts` for signal grouping,
+  order, pose, spacing and placement candidates.
+- `packages/auto-layout/src/v2/plan-v2.ts`, `route-span.ts` and
+  `topology*.ts` only for scheduling, comparing and projecting
+  initial placements through existing checked paths.
+- `packages/auto-layout/test/v2-global-flow*.test.ts`, the V2 section of
+  `docs/specs/auto-layout.md` and this plan and review.
+
+Leave fixed-device routing, V1, editor behaviour, labels, public
+scoring, limits, connectivity and acceptance thresholds unchanged.
+Separate the work from the other routing branches. Do not commit local
+inputs, drawings, scores, experiment runners, API keys or provider settings.
+
+The main branch picked up T283 and T285 during development. Refresh
+the base and compare the two sides with identical routing and polish.
+Keep the earlier placement-only measurements separate. The initial
+placement pass must remain independent of those routing changes.
+
+## Steps
+
+1. Measure reference provenance, flow, structure and geometry. Have
+   independent readers inspect a size-stratified sample of the development
+   fold before selecting the approach. Use synthetic circuits for tests.
+2. Generate candidates from the electrical graph and pin geometry only.
+   Keep matched stages and series stacks intact. Compare directed ordering,
+   track demand across column boundaries and the need for local feedback.
+   Bound memory and work, retain guaranteed candidates and avoid
+   duplicating a placement already tried.
+3. Check the initial placement boundary and complete V2 plans through
+   edit replay. Include negative controls, permutations and deadline or
+   cancellation paths. Evaluate the same editor execution as the frozen
+   panel. Never use provenance, case IDs, reference coordinates, ranking,
+   votes, data split, or family fingerprints in planner decisions.
+4. Compare all 256 cases and seeds 1 and 42, independently assess
+   changed drawings with swapped order and identical controls. Report
+   the default run, dev, validation, historical, complex and low 50 groups.
+   Check equivalent terminals, Gate 0, changes of refusal or fallback,
+   signal structure, local readability and elapsed time.
+
+## Acceptance
+
+Use Node 26 and pnpm 11.16.0. Run these in the T287 worktree.
+
+```sh
+pnpm --filter @icm/auto-layout... --filter @icm/render-svg... build
+pnpm test:local packages/auto-layout --maxWorkers=2
+pnpm test:local apps/editor/src/features/auto-layout --maxWorkers=2
+pnpm format:check
+pnpm docs:check
+pnpm engines:vendor:check
+pnpm agent-docs:generated:check
+pnpm components:check
+pnpm typecheck
+pnpm lint
+pnpm deadcode
+git diff --check
+pnpm test:slow --maxWorkers=2
+```
+
+Use the local V2-256-T281 runner with the fixed ID digest
+`4e8015ebc09c1b80e5f80c667c1d2d0c3d2dc9ad66e60201963593399dbdd789`.
+Recheck drawings under the same scorer and the time allowance of
+50% over early V2 on the full panel. No added refusal, fallback,
+electrical mismatch or invalid replay. Record tradeoffs and limitations.

@@ -46,18 +46,17 @@ import type {
 /** Split at stage boundaries, or between independent columns of a short stage. */
 function placementBands(ir: CompiledCircuitIR, state: TopologyState) {
   const ordered =
-    state.stageSections?.map(({ stageIndex, columns }) => {
+    state.stageSections?.map(({ stageIndex, columns, auxiliary }) => {
       const stage = ir.stages[stageIndex]!;
-      return {
-        stage:
-          columns.length === stage.columns.length
-            ? stage
-            : {
-                ...stage,
-                memberIds: columns.flatMap((i) => stage.columns[i]!.members),
-              },
-        columns,
+      if (columns.length === stage.columns.length) return { stage, columns };
+      const section = {
+        ...stage,
+        memberIds: columns.flatMap((i) => stage.columns[i]!.members),
       };
+      // Only the central section owns the pair constraints. Keep the
+      // compiled stage and all its column indices intact for other starts.
+      if (auxiliary) delete section.symmetry;
+      return { stage: section, columns };
     }) ??
     state.stageOrder.map((idx) => {
       const stage = ir.stages[idx]!;

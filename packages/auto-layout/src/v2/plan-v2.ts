@@ -34,6 +34,7 @@ import {
 import type { SymbolResolver } from "@icm/symbols";
 import { packBranchesV2 } from "./branch-packing.js";
 import { generateFunctionalCandidatesV2 } from "./placer-functional.js";
+import { flowFinalists, initialFlowLayouts } from "./placer-flow-starts.js";
 import { bestRoutedDrawingV2, improveRouteSpanV2 } from "./route-span.js";
 import { drawingEnergy, functionalEnergy } from "../drawing-guards.js";
 import { draftingBounds } from "../geometry.js";
@@ -131,6 +132,40 @@ function rankEmittedCandidatesV2(
     return { kind: "refused", result: firstRefusal.result };
   }
   return { kind: "failed", reasons: lastFailureReasons };
+}
+
+// A lower wiring estimate can come from splitting a divider or
+// displacing a tail. Compare the actual emitted drawings before one
+// of the new starts can displace a verified primary placement.
+function preservesSignalGroups(
+  before: EmitOutcomeV2,
+  incumbent: EmitOutcomeV2,
+  trial: EmitOutcomeV2,
+  resolver: SymbolResolver,
+) {
+  const current = functionalEnergy(incumbent.finalDocument, resolver);
+  const next = functionalEnergy(trial.finalDocument, resolver);
+  if (next.total >= current.total || compareEnergyV2(next, current) >= 0)
+    return false;
+  // Compare group defects to the same primary start on every trial.
+  // Both total scores must keep improving over the current winner.
+  const a = functionalEnergy(before.finalDocument, resolver).details,
+    b = next.details;
+  return (
+    b.crossings <= a.crossings &&
+    b.potentialInversions <= a.potentialInversions &&
+    b.transistorOrientationViolations <= a.transistorOrientationViolations &&
+    b.crowdedCrossings <= a.crowdedCrossings &&
+    b.enclosedSignalPorts <= a.enclosedSignalPorts &&
+    b.brokenStacks <= a.brokenStacks &&
+    b.splitDividers <= a.splitDividers &&
+    b.splitOutputColumns <= a.splitOutputColumns &&
+    b.symmetryViolations <= a.symmetryViolations &&
+    b.unalignedMirrorGates <= a.unalignedMirrorGates &&
+    b.reverseControls <= a.reverseControls &&
+    b.forwardFlowInversions <= a.forwardFlowInversions &&
+    b.tailOffset <= a.tailOffset
+  );
 }
 
 /** @internal */
@@ -622,13 +657,63 @@ export function planAutoLayoutV2(
           // validated drawing before optional trials can exhaust a deadline.
           if (allFixed || recovery) return passed(selected.outcome);
           if (retain(selected.outcome)) return passed(selected.outcome);
+          let initial = {
+            routed: layouts[selected.index]!,
+            outcome: selected.outcome,
+            energy: selected.energy,
+          };
+          // Keep the primary route budget, topology projections and
+          // recovery independent of this optional floorplan search.
+          if (canProject && !stopped()) {
+            const extra: RoutedLayoutV2[] = [];
+            for (const start of initialFlowLayouts(
+              ir,
+              options,
+              originals,
+              initial.routed.candidate,
+              branchPaths,
+            )) {
+              if (stopped()) break;
+              if (draftingConflict(start.placements)) continue;
+              const routed = routeLayoutV2(ir, start, resolver, options);
+              if (stopped()) break;
+              if (routed.unroutedNets.length || routed.envelopeBreaches)
+                continue;
+              extra.push(routed);
+            }
+            for (const routed of flowFinalists(ir, extra)) {
+              if (stopped()) break;
+              const trial = rankEmittedCandidatesV2(
+                [emitClearLayout(routed, stopped)],
+                resolver,
+              );
+              if (
+                trial.kind !== "passed" ||
+                stopped() ||
+                trial.energy.total >= initial.energy.total ||
+                compareEnergyV2(trial.energy, initial.energy) >= 0 ||
+                !preservesSignalGroups(
+                  selected.outcome,
+                  initial.outcome,
+                  trial.outcome,
+                  resolver,
+                )
+              )
+                continue;
+              initial = {
+                routed,
+                outcome: trial.outcome,
+                energy: trial.energy,
+              };
+            }
+            if (initial.outcome !== selected.outcome) {
+              originals.push(initial.routed.candidate);
+              if (retain(initial.outcome)) return passed(initial.outcome);
+            }
+          }
           const refined = refineRoutedLayoutV2(
             ir,
-            {
-              routed: layouts[selected.index]!,
-              outcome: selected.outcome,
-              energy: selected.energy,
-            },
+            initial,
             resolver,
             options,
             probes,
@@ -639,7 +724,7 @@ export function planAutoLayoutV2(
               : undefined,
           );
           const winner = finalDraftingConflict(refined.outcome)
-            ? selected.outcome
+            ? initial.outcome
             : refined.outcome;
           if ((options.search?.evaluations ?? 24) <= 0 || fixed.size)
             return passed(winner);
