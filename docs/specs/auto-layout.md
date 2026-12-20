@@ -2294,6 +2294,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Charge a physical signal tree once at each boundary that it crosses.
   Include the position of its outer contacts, forward and return
   paths, demand for through tracks and external terminal direction.
+  Follow each feedback arm through physically connected internal nets.
+  Count arms spanning the same two physical trees once. Do not infer
+  a return across a name alone or between ambiguous endpoints.
   Retain local endpoints of a feedback return even when their own
   signal trees do not cross a boundary. When one end is confined to
   a single column, charge only the extra span from that column to the
@@ -2309,7 +2312,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
 
   Place the pin contacts on the drawing grid. Preserve paired rows,
   intact stacks, parallel loads and clearance around feedback blocks.
-  Translate each recognized parallel passive group as one unit,
+  Apply feedback clearance only to the block spanning the same two trees.
+  Split parallel groups and match channel loads by both physical trees,
+  including separate local marker clusters. Translate each bank as one unit,
   preserving the relative positions even when no transistor spans
   its two nets. Do not turn individual members. For repeated feedback
   blocks, try turning the group together only when all arms span

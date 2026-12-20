@@ -6,7 +6,7 @@ import {
   twoTerminalNetPairKeyV2,
 } from "./motif-passives.js";
 import type { BiasColumns } from "./placer-flow-bias.js";
-import { passivePatterns } from "./placer-flow-passives.js";
+import { passivePatterns, physicalReturns } from "./placer-flow-passives.js";
 import { isTrueRailV2 } from "./placement-rails.js";
 import { poseOf } from "./placer-scoring.js";
 import { canSearchTopology, type Axis } from "./topology-graph.js";
@@ -123,6 +123,26 @@ function sensedDivider(
   return first === "supply" || second === "ground" ? [a, b] : [b, a];
 }
 
+// Use the same trees that the router will draw, including each local
+// marker cluster. Pin order does not distinguish parallel devices.
+function contactPairs(trees: Tree[]) {
+  const contacts = new Map<Body, Map<string, string>>();
+  for (const [i, tree] of trees.entries()) {
+    for (const { body, name } of tree.ends) {
+      const pins = contacts.get(body) ?? new Map<string, string>();
+      pins.set(name, String(i));
+      contacts.set(body, pins);
+    }
+  }
+  return (body: Body, names?: string[]) => {
+    const pins = contacts.get(body);
+    if (!pins) return;
+    return twoTerminalNetPairKeyV2(
+      names ? names.map((k) => pins.get(k)) : [...pins.values()],
+    );
+  };
+}
+
 // Derive rigid loads, horizontal chains and the outside lane of a
 // return once per start. Use the contact direction so custom passive
 // symbols can have either native orientation.
@@ -131,11 +151,24 @@ function groups(
   bodies: Body[],
   byId: Map<string, Body>,
   trees: Tree[],
+  logicalBanks: string[][],
 ) {
-  const key = (p: Body, pins: string[]) =>
-    twoTerminalNetPairKeyV2(
-      pins.map((k) => ir.logicalRoles.pinNet(p.device.id, k)),
-    );
+  const key = contactPairs(trees);
+  const banks: Body[][] = [];
+  for (const ids of logicalBanks) {
+    const arms = new Map<string, Body[]>();
+    for (const id of ids) {
+      const body = byId.get(id);
+      if (!body) continue;
+      const pair = key(body);
+      if (!pair) continue;
+      const row = arms.get(pair) ?? [];
+      row.push(body);
+      arms.set(pair, row);
+    }
+    for (const row of arms.values()) if (row.length > 1) banks.push(row);
+  }
+  const feedback = physicalReturns(ir);
   const hosts = new Map<string, Body[]>();
   const outside: [Body, Body][] = [];
   for (const p of bodies) {
@@ -144,11 +177,9 @@ function groups(
     if (pair) hosts.set(pair, [...(hosts.get(pair) ?? []), p]);
     if (p.device.kind !== "block") continue;
     const nets = new Set(
-      [...p.pose.pinOffsets.keys()].map((k) =>
-        ir.logicalRoles.pinNet(p.device.id, k),
-      ),
+      [...p.pose.pinOffsets.keys()].map((k) => ir.roles.pinNet(p.device.id, k)),
     );
-    for (const { memberIds, netA, netB } of ir.feedbackModules) {
+    for (const { memberIds, netA, netB } of feedback) {
       if (!nets.has(netA) || !nets.has(netB)) continue;
       for (const id of memberIds) {
         const q = byId.get(id);
@@ -163,16 +194,16 @@ function groups(
     if (p.device.kind !== "passive") continue;
     const pins = [...p.pose.pinOffsets.keys()];
     const pair = key(p, pins);
-    if (!pair) continue;
-    const host = hosts.get(pair);
+    const host = pair ? hosts.get(pair) : undefined;
     if (host?.length === 1 && host[0]) {
       p.paired = true;
       parallel.push([host[0], p]);
     }
     const first = pins[0]!;
     if (!p.pose.pinOffsets.get(first)?.outward.x) continue;
-    horizontal.add(p);
     const [a, b] = pins.map((k) => ir.logicalRoles.pinNet(p.device.id, k));
+    if (pins.length !== 2 || !a || !b || a === b) continue;
+    horizontal.add(p);
     if (isHorizontalSignalBridgeV2(ir, p.device, a, b)) p.horizontal = first;
   }
   // A feedback bridge can share the provisional row of a ladder. Keep
@@ -202,7 +233,7 @@ function groups(
     right.body.paired = true;
     rows.push([left.body, right.body]);
   }
-  return { parallel, rows, outside };
+  return { parallel, rows, outside, banks };
 }
 
 export function matchedDevices(ir: CompiledCircuitIR) {
@@ -304,8 +335,8 @@ export function contactPlan(
       if (divider) dividers.push(divider);
     }
   }
-  const related = groups(ir, bodies, byId, trees);
-  const banks = parallelPassiveGroupsV2(ir);
+  const logicalBanks = parallelPassiveGroupsV2(ir);
+  const related = groups(ir, bodies, byId, trees, logicalBanks);
   for (const [upper, lower] of dividers) {
     for (const end of [upper, lower]) {
       if (related.rows.some((row) => row.includes(end.body))) return;
@@ -314,7 +345,7 @@ export function contactPlan(
       if (body.pose.pinOffsets.get(name)?.outward.y !== down) {
         if (
           body.paired ||
-          banks.some((ids) => ids.includes(body.device.id)) ||
+          related.banks.some((row) => row.includes(body)) ||
           !ir.nonPolarPassiveIds.has(body.device.id)
         )
           return;
@@ -327,17 +358,16 @@ export function contactPlan(
       body.paired = true;
     }
   }
-  const patterns = passivePatterns(ir, trees, banks);
+  // A coordinated turn still requires a common owner for the whole
+  // logical group. Only physical pairs constrain independent moves.
+  const patterns = passivePatterns(ir, trees, logicalBanks);
   // A parallel bank need not have a channel across it. Link every
   // arm to the same anchor and exclude it from individual turns.
-  for (const ids of banks) {
-    let anchor: Body | undefined;
-    for (const id of ids) {
-      const member = byId.get(id);
-      if (!member) return;
+  for (const bank of related.banks) {
+    const anchor = bank[0]!;
+    for (const member of bank) {
       member.paired = true;
-      if (anchor) related.parallel.push([anchor, member]);
-      else anchor = member;
+      if (anchor !== member) related.parallel.push([anchor, member]);
     }
   }
   return {
