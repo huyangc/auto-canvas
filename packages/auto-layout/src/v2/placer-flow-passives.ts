@@ -68,6 +68,49 @@ function feedbackArm(arm: Body, ends: { name: string; tree: Tree }[]) {
   if (owners.length === 1) return owners[0];
 }
 
+// Match both physical trees. Signals with the same logical name
+// can belong to different stages. A gate on either tree does not
+// count as a channel endpoint.
+function railLoadRows(ir: CompiledCircuitIR, trees: Tree[]) {
+  const rails = new Map<Body, { key: string; signalPin?: string }>();
+  for (const [index, tree] of trees.entries()) {
+    if (!tree.rail) continue;
+    for (const { body, name } of tree.ends) {
+      const { id, channel, kind, polarity } = body.device;
+      if (channel && polarity && !ir.passSwitches.ids.has(id)) {
+        if (name !== channel.source && name !== channel.drain) continue;
+        const source = name === channel.source;
+        rails.set(body, {
+          key: [index, kind, polarity, source].join("/"),
+          signalPin: source ? channel.drain : channel.source,
+        });
+      } else if (ir.nonPolarPassiveIds.has(id)) {
+        rails.set(body, { key: index + "/passive" });
+      }
+    }
+  }
+  const rows: End[][] = [];
+  for (const tree of trees) {
+    if (tree.rail) continue;
+    const loads = new Map<string, End[]>();
+    for (const end of tree.ends) {
+      const rail = rails.get(end.body);
+      if (!rail || (rail.signalPin && rail.signalPin !== end.name)) continue;
+      const side = pin(end).outward.y;
+      if (!side) continue;
+      const key = rail.key + "/" + side;
+      const row = loads.get(key) ?? [];
+      row.push(end);
+      loads.set(key, row);
+    }
+    for (const row of loads.values()) {
+      if (row.length >= 2)
+        rows.push(row.sort((a, b) => a.body.home.x - b.body.home.x));
+    }
+  }
+  return rows;
+}
+
 export function passivePatterns(
   ir: CompiledCircuitIR,
   trees: Tree[],
@@ -137,13 +180,18 @@ export function passivePatterns(
     if (bridge) bridges.push(bridge);
   }
   // Face a return toward its block only if every parallel arm can
-  // participate. Check this before counting the remaining stages.
+  // participate on the same block. Identical logical net names can
+  // occur on separate physical trees at different blocks.
   for (const ids of banks) {
     const members = bridges.filter(({ arm }) => ids.includes(arm.device.id));
-    if (members.length !== ids.length)
+    const owner = members[0]?.input.body;
+    if (
+      members.length !== ids.length ||
+      members.some((arm) => arm.input.body !== owner)
+    )
       bridges = bridges.filter((b) => !members.includes(b));
   }
   // A single local return needs no coordination between stages.
   if (new Set(bridges.map((b) => b.input.body)).size < 2) bridges.length = 0;
-  return { shunts, bridges };
+  return { shunts, bridges, railLoads: railLoadRows(ir, trees) };
 }

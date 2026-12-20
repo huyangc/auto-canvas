@@ -151,6 +151,131 @@ it("preserves both divider arms when a capacitor taps the control net", () => {
   }
 });
 
+it.each(["channel", "passive", "stack"])(
+  "aligns parallel contacts without breaking an intact column (%s)",
+  (kind) => {
+    const active = kind === "channel";
+    const block = kind === "passive";
+    const { ir, seed, primary } = prepare(
+      namedPorts(
+        circuit(
+          {
+            supply: "vdd-port",
+            common: "ground",
+            drive: "port",
+            read: "port-filled",
+            amp: block ? "opamp" : "nmos",
+            feed: "resistor",
+            first: active ? "pmos" : "resistor",
+            second: active ? "pmos" : "inductor",
+          },
+          {
+            power: [
+              "supply.P",
+              "feed.1",
+              ...(active ? ["first.S", "second.S"] : ["first.1", "second.2"]),
+            ],
+            low: ["common.0", block ? "amp.IN-" : "amp.S"],
+            input: [
+              "drive.P",
+              block ? "amp.IN+" : "amp.G",
+              "feed.2",
+              ...(active ? ["first.G"] : []),
+            ],
+            out: [
+              block ? "amp.OUT" : "amp.D",
+              "read.P",
+              ...(active
+                ? ["first.D", "second.D", "second.G"]
+                : ["first.2", "second.1"]),
+            ],
+          },
+        ),
+        [
+          ["input", "input", "drive"],
+          ["out", "output", "read"],
+        ],
+      ),
+    );
+    const candidates = initialFlowLayouts(ir, options, primary, seed, []);
+    expect(candidates.length).toBeGreaterThan(0);
+    for (const { placements } of candidates) {
+      const pin = (id: string, name: string) => {
+        const device = ir.instances.get(id);
+        const at = placements.get(id);
+        if (!device || !at) throw Error("missing parallel device");
+        const offset = poseOf(device, at)?.pinOffsets.get(name);
+        if (!offset) throw Error("missing output contact");
+        return {
+          x: at.position.x + offset.contact.x,
+          y: at.position.y + offset.contact.y,
+          side: offset.outward.y,
+        };
+      };
+      const a = pin("first", active ? "D" : "2");
+      const b = pin("second", active ? "D" : "1");
+      if (kind === "stack") {
+        const drain = pin("amp", "D");
+        expect([a.x, b.x]).toEqual([drain.x, drain.x]);
+        expect(Math.max(a.y, b.y)).toBeLessThan(drain.y);
+      } else {
+        expect([a.y, a.side]).toEqual([b.y, b.side]);
+        expect(a.x).not.toBe(b.x);
+      }
+    }
+    // Neither a shared supply on its own nor a gate on the signal
+    // tree turns the input resistor into a parallel load.
+    const plan = contactPlan(ir, seed, undefined);
+    expect(
+      plan?.patterns.railLoads.map((row) =>
+        row.map((e) => e.body.device.id).sort(),
+      ),
+    ).toEqual([["first", "second"]]);
+  },
+);
+
+it.each([0, -1])(
+  "still aligns upright loads next to an arm facing %i",
+  (otherSide) => {
+    const { ir, seed } = prepare(
+      circuit(
+        {
+          g: "ground",
+          driver: "buffer",
+          a: "resistor",
+          b: "capacitor",
+          c: "inductor",
+        },
+        {
+          ground: ["g.0", "a.1", "b.1", "c.1"],
+          signal: ["driver.Y", "a.2", "b.2", "c.2"],
+          input: ["driver.A"],
+        },
+      ),
+    );
+    const placements = new Map(seed.placements);
+    for (const id of ["a", "b", "c"]) {
+      const side = id === "c" ? otherSide : 1;
+      const pose = ir.instances
+        .get(id)
+        ?.poses.find((p) => p.pinOffsets.get("2")?.outward.y === side);
+      const at = placements.get(id);
+      if (!pose || !at) throw Error("missing legal load pose");
+      placements.set(id, {
+        ...at,
+        rotation: pose.rotation,
+        mirror: pose.mirror,
+      });
+    }
+    const plan = contactPlan(ir, { ...seed, placements }, undefined);
+    expect(
+      plan?.patterns.railLoads.map((row) =>
+        row.map((e) => e.body.device.id).sort(),
+      ),
+    ).toEqual([["a", "b"]]);
+  },
+);
+
 it.each([2, 4])(
   "keeps %i parallel feedback arms together without a channel host",
   (count) => {
@@ -233,6 +358,53 @@ function feedbackChain(size: number) {
     [prior, "output", "read"],
   ]);
 }
+
+it("keeps same-name returns on separate physical stages out of a joint turn", () => {
+  const doc = circuit(
+    {
+      left: "opamp",
+      right: "opamp",
+      r: "resistor",
+      c: "capacitor",
+      one: "port",
+      two: "port",
+    },
+    {
+      a0: ["left.IN-", "r.1"],
+      b0: ["left.OUT", "r.2"],
+      b1: ["right.IN-", "c.2"],
+      a1: ["right.OUT", "c.1"],
+      plus: ["left.IN+", "one.P"],
+      minus: ["right.IN+", "two.P"],
+    },
+  );
+  // The same logical pair appears on the two separate local returns.
+  for (const netId of ["a0", "a1", "b0", "b1"]) {
+    const id = "label-" + netId;
+    doc.annotations.push({
+      id,
+      kind: "net-label",
+      netId,
+      binding: { kind: "net-name", netId },
+      anchor: { kind: "free", position: { x: 100, y: 50 } },
+      alignment: "middle",
+      rotation: 0,
+      locked: false,
+    });
+    doc.connectivityEvidence.push({
+      id: "claim-" + netId,
+      kind: "name-claim",
+      netId,
+      name: netId.slice(0, 1),
+      owner: { kind: "net-label", annotationId: id },
+      scope: "local",
+    });
+  }
+  const { ir, seed } = prepare(doc);
+  expect(parallelPassiveGroupsV2(ir)).toHaveLength(1);
+  const plan = contactPlan(ir, seed, undefined);
+  expect(plan?.patterns.bridges).toHaveLength(0);
+});
 
 it("does not turn part of a mixed bank into a repeated return", () => {
   const doc = feedbackChain(2);

@@ -84,7 +84,17 @@ function spacing(bodies: Body[], scale: number) {
     at.y = trial.y;
     return true;
   }
-  return { at, accept };
+  // A successful relaxation replaces coordinate arrays. Restore
+  // their original references and discard just the temporary edges.
+  function fits(batch: Rule[]) {
+    const { x, y } = at;
+    if (!accept(batch)) return false;
+    for (const { from } of batch) outgoing[from.index]!.pop();
+    at.x = x;
+    at.y = y;
+    return true;
+  }
+  return { at, accept, fits };
 }
 type Grid = ReturnType<typeof spacing>;
 
@@ -252,6 +262,26 @@ function preservePaths(
       ])
     )
       return false;
+  }
+  // Align signal contacts, so unequal symbol lengths can share the
+  // bus. Probe lateral clearance against required columns without
+  // fixing the left-to-right order for later connections.
+  for (const [first, ...rest] of plan.patterns.railLoads) {
+    if (!first) continue;
+    let prev = contact(first, ir.grid);
+    const rules: Rule[] = [];
+    const lateral: Rule[] = [];
+    for (const end of rest) {
+      const next = contact(end, ir.grid);
+      if (prev.axis !== "y" || next.axis !== "y" || prev.sign !== next.sign)
+        return false;
+      rules.push(
+        ...align("y", prev.body, next.body, prev.offset.y - next.offset.y),
+      );
+      lateral.push(separation(prev.body, next.body, "x", boxes));
+      prev = next;
+    }
+    if (grid.fits(lateral)) grid.accept(rules);
   }
   if (style.repeated) {
     let aligned = false;
