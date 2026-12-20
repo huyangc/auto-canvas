@@ -526,6 +526,7 @@ def build_scene(par, nets, placement, comp_index, options=None, deadline=None):
     custom = ({(record['component_id'], record['pin']): record for record in scene.power_connections}
               if scene.power_connections is not None else None)
     origins = []
+    recessed = {}
     for net, members in nets.items():
         symbol = par.power_marker_sym(net)
         points = []
@@ -560,11 +561,16 @@ def build_scene(par, nets, placement, comp_index, options=None, deadline=None):
                     continue
                 tip = (point[0], point[1] + (-par.STUB_LEN if symbol == 'vdd-port' else par.STUB_LEN))
                 direction = par.DIR_VEC[placement.pin_dir(component, pin_name)]
-                if sum((tip[k]-point[k])*direction[k] for k in (0, 1)) < -EPS:
+                inward = sum((tip[k]-point[k])*direction[k] for k in (0, 1)) < -EPS
+                inside = False
+                if direction[0] and options.protect_supply_caps:
+                    from netlist2schematic.routing.supply_ink import needs_outward_run
+                    inside = needs_outward_run(par, placement.comps[component], pin_name, recessed)
+                if inward or inside:
                     scene.power_stub_faults.append(dict(kind='power_stub_body', nets=[net],
                         point=point, component=component, pin=pin_name,
                         direction=list(direction), segment=(point, tip),
-                        reason='default_power_stub_reenters_own_component'))
+                        reason=('turn_inside_symbol' if inside else 'default_power_stub_reenters_own_component')))
                 fixed.append((point, tip))
                 origins.append((net, symbol, tip))
                 box = par.GEO_DOC[symbol]['orientations'][0]['viewBoxAABB']

@@ -3,6 +3,8 @@ from dataclasses import asdict
 import unittest
 
 from netlist2schematic.common.sa_saved import saved_routing_options
+from netlist2schematic.netlist.netlist_core import to_document
+from netlist2schematic.plugins.preflight.placement_preflight import repair_static_ports
 from netlist2schematic.plugins.composition.tracks import Tracks
 from netlist2schematic.plugins.passive_skeleton.terminal_slots import _access_conflicts
 from netlist2schematic.routing.directional_power import experimental_connections
@@ -10,13 +12,66 @@ from netlist2schematic.routing.orthogonal_router import route_scene
 from netlist2schematic.routing.routing_rules import (
     Pin, RoutingOptions, Scene, analyze_routes, build_scene, segment_hits_rect,
 )
-from netlist2schematic.routing.supply_ink import barriers, mark_gaps
+from netlist2schematic.routing.supply_ink import _recessed_contacts, barriers, mark_gaps
 from tests.test_directional_power import PAR, source_case
 
 
 class SupplyInkTests(unittest.TestCase):
     def setUp(self):
         self.opts = RoutingOptions(protect_supply_caps=True)
+
+    def test_only_actual_recesses_require_an_axial_departure(self):
+        pin = dict(name='probe', at=dict(x=20, y=0))
+        box = dict(x=-24, y=-10, width=48, height=20)
+        path = dict(kind='path', data='M0 0 Q 10 5 20 0')
+        symbol = dict(pins=[pin], viewBox=box, primitives=[path])
+        self.assertEqual(_recessed_contacts(symbol), {'probe'})
+        for part in (dict(path, bounds=dict(box, width=44)),
+                     dict(kind='line', **{'from':dict(x=0, y=0), 'to':pin['at']}),
+                     dict(kind='polygon', points=[dict(x=2, y=-4), dict(x=2, y=4)]),
+                     dict(kind='circle', center=dict(x=0, y=0), radius=20)):
+            self.assertFalse(_recessed_contacts(dict(symbol, primitives=[part])))
+        pin['at']['x'] = 24
+        self.assertFalse(_recessed_contacts(symbol))
+
+    def test_side_supply_on_recessed_pin_is_resolved_before_search(self):
+        for name, net in (('Lax', 'VSS'), ('Lalt', 'vdd'), ('Ltail', '0')):
+            for orient in (1, 3):
+                with self.subTest(net=net, orient=orient):
+                    pl, _, _, _ = source_case(orient=orient)
+                    pl.fixed.clear()
+                    data = to_document({name:dict(cls='PASSIVE', type='L', a='unknown', b=net)})
+                    pl.comps = data['components']
+                    idx, nets = {name:0}, data['nets']
+                    self.assertFalse(build_scene(PAR, nets, pl, idx).power_stub_faults)
+                    first = build_scene(PAR, nets, pl, idx, self.opts)
+                    self.assertEqual([e['reason'] for e in first.power_stub_faults], ['turn_inside_symbol'])
+                    result, audit = repair_static_ports(PAR, pl, pl.comps, nets, idx, self.opts)
+                    self.assertTrue(audit['applied'])
+                    self.assertEqual(result.pos_of(0), pl.pos_of(0))
+                    self.assertEqual(pl.orient[0], orient)
+                    scene = build_scene(PAR, nets, result, idx, self.opts)
+                    self.assertFalse(scene.power_stub_faults)
+                    self.assertFalse(analyze_routes(list(scene.fixed_segments.items()), scene)['violations'])
+                    for locked, cells in (({0}, {}), ({name}, {}), (set(), {0:pl.cell_of[0]})):
+                        pl.fixed, pl.fixed_cells = locked, cells
+                        fixed = build_scene(PAR, nets, pl, idx, self.opts)
+                        self.assertEqual(pl.orient[0], orient)
+                        self.assertEqual(len(fixed.power_connections), 1)
+                        a, b = fixed.power_connections[0]['segments'][0]
+                        self.assertEqual(a[1], b[1])
+                        self.assertNotEqual(a[0], b[0])
+                        self.assertFalse(analyze_routes(list(fixed.fixed_segments.items()), fixed)['violations'])
+
+    def test_ordinary_horizontal_pin_keeps_short_vertical_drop(self):
+        for orient in (1, 3):
+            pl, _, nets, index = source_case(rail='vss', orient=orient)
+            scene = build_scene(PAR, nets, pl, index, self.opts)
+            self.assertIsNone(scene.power_connections)
+            self.assertFalse(scene.power_stub_faults)
+            a, b = scene.fixed_segments['vss'][0]
+            self.assertEqual(a[0], b[0])
+            self.assertGreater(b[1], a[1])
 
     def test_provisional_guide_counts_only_newly_obstructed_runs(self):
         nets = ['control', 'power']

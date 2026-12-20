@@ -26,6 +26,7 @@ def experimental_connections(par, nets, placement, comp_index, options, *, enabl
     fixed = set(getattr(placement, 'fixed', ())) | set(getattr(placement, 'fixed_cells', {}))
     constrained = {'nmos', 'pmos', 'npn', 'pnp'}
     opposing = []
+    recessed = {}
     for net, members in nets.items():
         check_deadline(deadline, 'directional supply ports')
         symbol = par.power_marker_sym(net)
@@ -33,11 +34,15 @@ def experimental_connections(par, nets, placement, comp_index, options, *, enabl
             continue
         for cid, pin in members:
             i = comp_index[cid]
-            if placement.comps[i]['symbol'] not in constrained and i not in fixed:
+            if placement.comps[i]['symbol'] not in constrained and i not in fixed and cid not in fixed:
                 continue
             direction = tuple(par.DIR_VEC[placement.pin_dir(i, pin)])
             legacy_dy = -1 if symbol == 'vdd-port' else 1
-            if direction[1]*legacy_dy < 0:
+            if direction[0] and options.protect_supply_caps:
+                from netlist2schematic.routing.supply_ink import needs_outward_run
+                if needs_outward_run(par, placement.comps[i], pin, recessed):
+                    opposing.append((cid, pin))
+            elif direction[1]*legacy_dy < 0:
                 opposing.append((cid, pin))
     if not opposing:
         return None

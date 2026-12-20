@@ -8,6 +8,57 @@ a negative cap at the same contact on the editor canvas.
 """
 from bisect import bisect_left, bisect_right
 
+from netlist2schematic.common.sa_geometry import geometry_symbol
+
+
+def _recessed_contacts(symbol):
+    """Side contacts that must continue outward before turning to a rail.
+
+    Match the editor's visibleSymbolInkBounds in symbol coordinates. An
+    unbounded stroke path uses the view box, even if its last point is a
+    few units inside. For ordinary lines the unused padding stays free.
+    The set of strictly interior contacts is invariant under every allowed
+    rotation and reflection. Ignore pointer padding in both cases.
+    """
+    pins = symbol['pins']
+    points = [(p['at']['x'], p['at']['y']) for p in pins]
+    for item in symbol['primitives']:
+        kind = item['kind']
+        if kind == 'line':
+            points.extend((p['x'], p['y']) for p in (item['from'], item['to']))
+        elif kind in ('polyline', 'polygon'):
+            points.extend((p['x'], p['y']) for p in item['points'])
+        elif kind == 'circle':
+            x, y = item['center']['x'], item['center']['y']
+            r = item['radius']
+            points.extend(((x-r, y-r), (x+r, y+r)))
+        elif kind == 'path':
+            b = item.get('bounds')
+            if b is None:
+                if item.get('fillableBody'):
+                    # No certified curve bounds. Do not infer a recessed
+                    # contact from blank view-box space.
+                    continue
+                b = symbol['viewBox']
+                points = [(b['x'], b['y']), (b['x']+b['width'], b['y']+b['height'])]
+                break
+            points.extend(((b['x'], b['y']), (b['x']+b['width'], b['y']+b['height'])))
+    if not points:
+        return frozenset()
+    xs, ys = zip(*points)
+    left, right, top, bottom = min(xs), max(xs), min(ys), max(ys)
+    return frozenset(p['name'] for p in pins
+                     if left + .001 < p['at']['x'] < right - .001
+                     and top + .001 < p['at']['y'] < bottom - .001)
+
+
+def needs_outward_run(par, component, pin, cache):
+    """Keep geometry specific to this scene, including per-instance variants."""
+    key = geometry_symbol(component)
+    if key not in cache:
+        cache[key] = _recessed_contacts(par.effective_symbol(par.load_def(key)))
+    return pin in cache[key]
+
 
 def _rectangles(symbol):
     for part in symbol['primitives']:
