@@ -185,15 +185,21 @@ it.each([
   },
 );
 
-it.each([false, true])(
-  "stops at the first verified branch repair before a later trial (cancel=%s)",
-  (cancel) => {
+it.each([
+  [false, false],
+  [true, false],
+  [false, true],
+  [true, true],
+] as const)(
+  "stops at the first verified branch repair (cancel=%s, intermediate winner=%s)",
+  (cancel, intermediate) => {
     const { ir, seed, paths } = bank();
     const route = (y: number, x: number) =>
       routeLayoutV2(ir, seed(y, x), resolver, options);
     const guide = route(160, 320);
     // The ordinary winner stretches a two-step interval to seven.
     // Two valid alternatives remain, each shorter than the original.
+    const intact = route(160, 300);
     const long = route(210, 240);
     const repair = route(160, 240);
     const later = route(160, 220);
@@ -205,15 +211,20 @@ it.each([false, true])(
     const original = { final: start.finalDocument, result: start.result };
     let runs = 0;
     let resumed = false;
+    let restartX: number | undefined;
     const search = vi
       .spyOn(layoutSearch, "initialLayouts")
       .mockImplementation(function* (...args): layoutSearch.LayoutSearch {
         const goal = args[6];
         if (typeof goal !== "object" || goal.goal !== "supplies") return;
         if (++runs === 1) {
+          // An intermediate winner preserves the interval but is
+          // too long to displace the eventual provisional drawing.
+          if (intermediate) yield intact;
           yield long;
           return;
         }
+        restartX = args[1].parts.get("out")?.at.position.x;
         yield long; // Same rejected interval, already scored by the first pass.
         yield repair;
         resumed = true;
@@ -234,7 +245,10 @@ it.each([false, true])(
       );
       expect(runs).toBe(2);
       expect(resumed).toBe(false);
-      expect(emitted.mock.calls.map(([v]) => v)).toEqual([long, repair]);
+      expect(restartX).toBe(intermediate ? 300 : 320);
+      expect(emitted.mock.calls.map(([v]) => v)).toEqual(
+        intermediate ? [intact, long, repair] : [long, repair],
+      );
       expect(chosen.final).toEqual(fixed.finalDocument);
       const tx = replayEdits(ir.source, resolver, chosen.result.edits);
       if (!tx.ok) throw Error("Cannot replay repaired reference");
@@ -689,6 +703,8 @@ it.each([false, true])(
       shape: "line" | "vertex" | "tap" | "fork" | "end" | "elbow",
       reverse: boolean,
       gap = 1,
+      start = 8,
+      end = 24,
     ) => {
       const doc = circuit(
         {
@@ -718,8 +734,8 @@ it.each([false, true])(
             "b",
             shape === "elbow" ? place(8, -8) : place(shape === "end" ? 8 : 16),
           ],
-          ["c", place(8, gap)],
-          ["d", place(24, gap)],
+          ["c", place(start, gap)],
+          ["d", place(end, gap)],
           ["e", place(8, -8)],
         ]),
       );
@@ -772,6 +788,21 @@ it.each([false, true])(
       expect(space("fork", reverse)).toEqual(plain);
       expect(space("tap", reverse)).toEqual(plain);
       expect(space("vertex", reverse)).toEqual(plain);
+
+      // End alignment and overlap are independent. The split at 8
+      // still isn't a tip when the two runs end together at 16.
+      for (const gap of [1, 2]) {
+        const metric = gap === 1 ? "tips" : "closeTips";
+        const single = space("line", reverse, gap, 8, 16);
+        const staggered = space("line", reverse, gap, 4, 12);
+        expect(single[metric]).toBe(1);
+        expect(clearanceChange(staggered, single)).toBe("worse");
+        expect(clearanceChange(single, staggered)).toBe("better");
+        expect(space("line", reverse, gap, 0, 16)[metric]).toBe(2);
+        expect(space("line", reverse, gap, 0, 8)[metric]).toBe(1);
+        for (const split of ["vertex", "tap", "fork"] as const)
+          expect(space(split, reverse, gap, 8, 16)).toEqual(single);
+      }
 
       const adjacent = space("end", reverse);
       const close = space("end", reverse, 2);

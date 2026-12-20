@@ -70,6 +70,21 @@ function endsAt(g: Graph, track: Track, level: number) {
   return true;
 }
 
+// Count shared end levels once per pair, including parallel runs
+// with the same start or end. Only real ends qualify, so splitting
+// either run in two does not change the result.
+function alignedEnds(g: Graph, a: Track, b: Track) {
+  if (a.netId === b.netId) return 0;
+  const axis = a.vertical ? "y" : "x";
+  let count = 0;
+  for (const end of [a.a, a.b]) {
+    const level = end[axis];
+    if (level !== b.a[axis] && level !== b.b[axis]) continue;
+    if (endsAt(g, a, level) && endsAt(g, b, level)) count++;
+  }
+  return count;
+}
+
 // A turn pushed next to the end of an unrelated lead can obscure
 // the break between them, even without a positive parallel overlap.
 export function branchClearance(
@@ -89,15 +104,12 @@ export function branchClearance(
       taps++;
   }
   for (const { a, b, step, run } of closeParallels(state, reach, stop)) {
-    const wider = Math.abs(step) > ir.grid;
-    if (run > 0) {
-      if (wider) close += run;
-      else adjacent += run;
-    } else if (a.netId !== b.netId) {
-      const level = a.vertical ? Math.max(a.y, b.y) : Math.max(a.x, b.x);
-      if (!endsAt(g, a, level) || !endsAt(g, b, level)) continue;
-      if (wider) closeTips++;
-      else tips++;
+    if (Math.abs(step) > ir.grid) {
+      close += run;
+      closeTips += alignedEnds(g, a, b);
+    } else {
+      adjacent += run;
+      tips += alignedEnds(g, a, b);
     }
   }
   return {

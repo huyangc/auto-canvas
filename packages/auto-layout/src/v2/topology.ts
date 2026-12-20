@@ -597,6 +597,7 @@ function searchLayouts(
   if (stop()) return original;
   let best = original,
     bestGraph = prior,
+    lastIntact = prior,
     minimum = baseline;
 
   // A table of geometry trials is shared by the independent starts, but
@@ -714,6 +715,9 @@ function searchLayouts(
     if (preferred(next, minimum)) {
       best = alternative;
       bestGraph = graph;
+      // One start can verify several winners. A later winner can
+      // lose an interval before the next start sees the intact one.
+      if (choices && result.kept) lastIntact = graph;
       minimum = next;
       onWinner?.(best);
     }
@@ -895,15 +899,15 @@ function searchLayouts(
             goal: "tracks",
             start: { tracks: phase.tracks, target },
           });
-      let recovery = prior,
-        entry = 0;
+      let entry = 0;
       for (const [index, objective] of goals.entries()) {
         if (straight || stop()) break;
-        if (choices?.fits(bestGraph)) {
-          recovery = bestGraph;
-          entry = index;
-        }
+        const checkpoint = lastIntact;
+        const startsIntact = bestGraph === checkpoint;
         projectBranch(bestGraph, objective);
+        // Retry this goal if it started intact or recovered an intact
+        // winner along the way, including inside a compact retry.
+        if (startsIntact || lastIntact !== checkpoint) entry = index;
       }
       refineFinalist();
       if (!choices || stop()) return best;
@@ -925,7 +929,7 @@ function searchLayouts(
         comparison = "recovery";
         for (const objective of goals.slice(entry)) {
           if (stop()) return best;
-          projectBranch(recovery, objective, {
+          projectBranch(lastIntact, objective, {
             ...related,
             placement: (parts) =>
               choices.projection(parts) && related.placement(parts),

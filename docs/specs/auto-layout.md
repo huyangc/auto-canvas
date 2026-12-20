@@ -2768,8 +2768,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   once across the entire batch. Keep the final checks below. If the
   four starts lost an interval and no alternative qualifies, retry
   only the affected suffix once from the last intact placement. Keep
-  the original limits for each goal. Compare every verified recovery
-  trial with the provisional winner, including a compact retry. Stop
+  the original limits for each goal. An intact winner inside a
+  goal replaces the checkpoint as soon as it wins, even if that
+  same goal later loses the interval. Resume at the goal that
+  lost the interval. Compare every verified recovery trial with
+  the provisional winner, including a compact retry. Stop
   at the first qualified repair before requesting another trial.
 
   In the projected searches, account for a crossing within one grid
@@ -2852,9 +2855,12 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   on different nets and parallel overlap both one and two grid steps
   apart. For each measure separately, protect the one-step count or
   length first. When that stays the same, protect the two-step value.
-  Count the ends of straight runs. A collinear
-  vertex or a junction with a continuing conductor does not make a
-  new end. A turn without a straight continuation still ends a run.
+  Count the ends of straight runs independently of their overlap.
+  For distinct signals, count a shared end level once per pair.
+  Two parallel runs that begin and finish together share two
+  levels. A collinear vertex or a junction with a continuing
+  conductor does not make a new end. A turn without a straight
+  continuation still ends a run.
   Enforce these clearance checks on every completed replacement,
   including a simpler path. Rebuilding a path and
   widening a crowded landing can move the ends of a run, so these
