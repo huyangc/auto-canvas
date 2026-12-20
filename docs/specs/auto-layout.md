@@ -2755,11 +2755,19 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   attached markers and taps. Also try carrying the next matched tier
   on two distinct drain signals. Leave room between consecutive forks.
   A nearby crossing or parallel run can suggest moving a device on
-  that branch. Bound each expanded move to 12 anchors and count the
+  that branch. Try overlapping runs one grid step apart first.
+  After the usual branch shifts, try separating straight connections
+  between terminals on distinct nets when their runs overlap two
+  steps apart or their ends align one or two steps apart.
+  Bound each expanded move to 12 anchors and count the
   same displacements once regardless of which device initiated them.
   This start has at most three sweeps, 1,200 proposals per sweep and
   six emitted trials including span recovery. Check projected spacing
-  and potential gains before emitting. Even a drawing without bends
+  against the limits before the four starts as well as those of
+  their provisional winner. A pair with a direct local control must
+  stay within reach and face across the row. Verify the conductor
+  on the completed drawing. Check potential gains before emitting.
+  Even a drawing without bends
   or crossings can have crowded parallel drops. Allow this spacing
   start on such a drawing, including when the four earlier starts
   removed the last bend. If those starts saved a visible corner, a
@@ -2771,7 +2779,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   the original limits for each goal. An intact winner inside a
   goal replaces the checkpoint as soon as it wins, even if that
   same goal later loses the interval. Resume at the goal that
-  lost the interval. Compare every verified recovery trial with
+  lost the interval. If final refinement first loses an interval,
+  resume at the goal that supplied the finalist, even if the
+  intervening goals made no progress.
+  Compare every verified recovery trial with
   the provisional winner, including a compact retry. Stop
   at the first qualified repair before requesting another trial.
 

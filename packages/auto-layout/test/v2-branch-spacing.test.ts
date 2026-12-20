@@ -261,6 +261,109 @@ it.each([
   },
 );
 
+it("checks the original reference interval before spending a spacing trial", () => {
+  const { ir, seed, paths } = bank();
+  const stop = () => false;
+  const start = seed(160, 320);
+  function drawing(at: PlacementCandidateV2) {
+    const routed = routeLayoutV2(ir, at, resolver, options);
+    const sheet = emitAndPolishLayoutV2(ir, routed, resolver, options);
+    const graph =
+      sheet?.gate0.ok &&
+      feedback(ir, start, sheet.finalDocument, resolver, stop);
+    if (!graph) throw Error("Missing projection basis");
+    return graph;
+  }
+  const original = drawing(start);
+  // The track start saved wire but stretched the reference. Shortening
+  // another branch cannot by itself make this seven-step gap eligible.
+  const current = drawing(seed(210, 290));
+  const related = functionalRelations(ir, original, resolver, stop, "intent");
+  if (!related) throw Error("Missing branch relationship");
+  const projection = branchSpacing(ir, paths, original).projection;
+  expect(projection(current.parts)).toBe(false);
+  const trials = (fitsOriginal: typeof projection) => {
+    const goal = {
+      goal: "spacing" as const,
+      paths,
+      related,
+      savedTurn: false,
+      fitsOriginal,
+    };
+    return initialLayouts(ir, current, start, resolver, stop, undefined, goal);
+  };
+  const loose = trials(() => true).next();
+  if (loose.done) throw Error("Expected a provisional placement");
+  const parts = graphParts(ir, loose.value.candidate.placements);
+  expect(parts && projection(parts)).toBe(false);
+  const checked = trials(projection);
+  let step = checked.next();
+  while (!step.done) {
+    const projected = graphParts(ir, step.value.candidate.placements);
+    expect(projected && projection(projected)).toBe(true);
+    step = checked.next(false);
+  }
+});
+
+it.each(["supplies", "contacts", "junctions", "approaches"] as const)(
+  "retries %s if final refinement is what stretches the reference",
+  (source) => {
+    const { ir, seed, paths } = bank();
+    const route = (y: number, x: number) =>
+      routeLayoutV2(ir, seed(y, x), resolver, options);
+    const guide = route(160, 320);
+    const intact = route(160, 300);
+    const stretched = route(210, 240);
+    const repair = route(160, 240);
+    const emit = (v: typeof guide) =>
+      emitAndPolishLayoutV2(ir, v, resolver, options);
+    const draw = (v: typeof guide) => {
+      const outcome = emit(v);
+      if (!outcome?.gate0.ok) throw Error("Missing refinement fixture");
+      return { final: outcome.finalDocument, result: outcome.result };
+    };
+    const tracks = initialTracks(ir, [seed(160, 320)], options);
+    let recovery = false;
+    const retried: string[] = [];
+    const search = vi
+      .spyOn(layoutSearch, "initialLayouts")
+      .mockImplementation(function* (...args): layoutSearch.LayoutSearch {
+        const goal = args[6];
+        if (typeof goal !== "object") return;
+        if (goal.goal === "spacing") {
+          recovery = true;
+          return;
+        }
+        if (goal.goal !== "supplies" && goal.goal !== "tracks") return;
+        const name = goal.goal === "supplies" ? goal.goal : goal.start.target;
+        if (!recovery) {
+          if (name === source) yield intact;
+          return;
+        }
+        retried.push(name);
+        expect(args[1].parts.get("out")?.at.position.x).toBe(300);
+        if (name === source) yield repair;
+      });
+    try {
+      const chosen = finishIntentV2(
+        ir,
+        guide,
+        { columns: [], layouts: [], paths, tracks },
+        draw(guide),
+        resolver,
+        options,
+        emit,
+        () => draw(stretched),
+        () => false,
+      );
+      expect(retried).toEqual([source]);
+      expect(chosen.final).toEqual(draw(repair).final);
+    } finally {
+      search.mockRestore();
+    }
+  },
+);
+
 it("accepts an existing narrow gap and a long span and permits recovery", () => {
   const { ir, graph, paths } = bank();
   const keeps = branchSpacing(ir, paths, graph(260, 150)).keeps;
@@ -378,7 +481,13 @@ function crossedReference() {
   );
   if (!related) throw Error("Missing placement relationships");
   const first = (savedTurn: boolean) => {
-    const objective = { goal: "spacing" as const, paths, related, savedTurn };
+    const objective = {
+      goal: "spacing" as const,
+      paths,
+      related,
+      savedTurn,
+      fitsOriginal: branchSpacing(ir, paths, prior.graph).projection,
+    };
     const result = initialLayouts(
       ir,
       prior.graph,
@@ -501,6 +610,39 @@ it("rejects simpler drain paths that crowd a neighbouring branch", () => {
     );
   }
 });
+
+it.each([
+  [140, 100, true],
+  [130, 260, true],
+  [140, 260, true],
+  [150, 100, false],
+  [150, 260, false],
+] as const)(
+  "offers lateral separation of independent drain columns at (%i,%i) only within reach",
+  (x, y, expected) => {
+    const { ir, seed, paths, original, stop } = drainPair(x, y);
+    const graph = feedback(ir, seed, original.final, resolver, stop);
+    if (!graph) throw Error("Missing column graph");
+    const proposals = [
+      ...branchPlacements(ir, measure(ir, graph), paths, stop),
+    ];
+    const positions = graph.parts;
+    function horizontal(id: string) {
+      return proposals.some((move) =>
+        move.some(
+          (c) =>
+            "id" in c &&
+            c.id === id &&
+            c.at.position.x !== positions.get(id)?.at.position.x,
+        ),
+      );
+    }
+    // A transverse move carries the whole column. Shortening a
+    // vertical lead alone does not move it away from its neighbour.
+    for (const id of ["a", "b", "c", "d"])
+      expect(horizontal(id)).toBe(expected);
+  },
+);
 
 // Two independent straight drain connections. Both gate pairs face
 // outwards so the two inside leads can run one or two grid steps apart.
@@ -928,6 +1070,8 @@ it("does not turn a compact direct mirror into a long bias bus", () => {
   };
   expect(paths.some((p) => p.reference && p.axis === "x")).toBe(true);
   const clear = branchSpacing(ir, paths, graph(180));
+  expect(clear.projection(graph(200).parts)).toBe(true);
+  expect(clear.projection(graph(330).parts)).toBe(false);
   expect(clear.keeps(graph(200))).toBe(true);
   expect(clear.keeps(graph(330))).toBe(false);
   expect(branchSpacing(ir, paths, graph(330)).keeps(graph(330))).toBe(true);

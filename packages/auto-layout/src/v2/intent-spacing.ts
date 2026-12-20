@@ -342,19 +342,25 @@ export function branchSpacing(
       });
     else indirect.push(pair);
   }
-  // During recovery only the positions are known. A possible straight
+  // In projection only positions are known. A possible straight
   // control must still be traced through the actual taps after replay.
+  function control(parts: Parts, { a, b }: Pair, graph?: Graph) {
+    return graph
+      ? straightControl(graph, a.id, b.id)
+      : !!facingGates(parts, a.id, b.id);
+  }
   function extendsRow(parts: Parts, span: Interval, graph?: Graph) {
     const end = (id: string) => id === span.a.id || id === span.b.id;
     return indirect.some(
-      ({ a, b }) =>
-        (end(a.id) || end(b.id)) &&
-        (graph
-          ? straightControl(graph, a.id, b.id)
-          : !!facingGates(parts, a.id, b.id)),
+      (pair) =>
+        (end(pair.a.id) || end(pair.b.id)) && control(parts, pair, graph),
     );
   }
   function fits(parts: Parts, graph?: Graph) {
+    for (const { pair, short } of direct) {
+      if ((short && !local(parts, pair)) || !control(parts, pair, graph))
+        return false;
+    }
     for (const span of bounds) {
       const gap = separation(parts, span);
       if (
@@ -382,13 +388,6 @@ export function branchSpacing(
       return fits(parts);
     },
     keeps(next: Graph) {
-      for (const { pair, short } of direct) {
-        if (
-          !straightControl(next, pair.a.id, pair.b.id) ||
-          (short && !local(next.parts, pair))
-        )
-          return false;
-      }
       return fits(next.parts, next);
     },
     improves(next: Graph, direction: "widen" | "either" = "either") {

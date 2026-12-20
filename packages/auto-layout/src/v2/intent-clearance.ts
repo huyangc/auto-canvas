@@ -25,7 +25,7 @@ function fork(g: Graph, p: End) {
 // Iterate over each pair of parallel segments once, keeping signed
 // separation so a placement can move either end away from the other.
 export function* closeParallels(
-  { tracks }: Estimate,
+  { tracks }: Pick<Estimate, "tracks">,
   radius: number,
   stop: () => boolean,
 ) {
@@ -73,7 +73,7 @@ function endsAt(g: Graph, track: Track, level: number) {
 // Count shared end levels once per pair, including parallel runs
 // with the same start or end. Only real ends qualify, so splitting
 // either run in two does not change the result.
-function alignedEnds(g: Graph, a: Track, b: Track) {
+export function alignedEnds(g: Graph, a: Track, b: Track) {
   if (a.netId === b.netId) return 0;
   const axis = a.vertical ? "y" : "x";
   let count = 0;

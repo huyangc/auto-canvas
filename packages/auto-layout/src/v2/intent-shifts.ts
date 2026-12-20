@@ -1,4 +1,4 @@
-import { closeParallels } from "./intent-clearance.js";
+import { alignedEnds, closeParallels } from "./intent-clearance.js";
 import type { CompiledCircuitIR } from "./types.js";
 import type { Estimate, Track } from "./topology-cost.js";
 import {
@@ -81,6 +81,16 @@ function* adjust(paths: BranchPaths, g: Graph, grid: number): Generator<Shift> {
   }
 }
 
+function* spread(
+  id: string | undefined,
+  axis: Axis,
+  sign: number,
+  grid: number,
+): Generator<Shift> {
+  if (id === undefined) return;
+  for (const k of [1, 2, 3, 4]) yield { axis, id, distance: sign * grid * k };
+}
+
 function* crowded(
   state: Estimate,
   grid: number,
@@ -99,20 +109,12 @@ function* crowded(
       if (part && !marker(part)) return id;
     }
   }
-  function* spread(
-    id: string | undefined,
-    axis: Axis,
-    sign: number,
-  ): Generator<Shift> {
-    if (id === undefined) return;
-    for (const k of [1, 2, 3, 4]) yield { axis, id, distance: sign * grid * k };
-  }
   function* spreadLine(t: Track, sign: number) {
     const axis: Axis = t.vertical ? "x" : "y";
     for (const p of [t.lead.a, t.lead.b]) {
       if (!same(p, t.a) && !same(p, t.b)) continue;
-      if (!p.outward) yield* spread(device(p.id, axis), axis, sign);
-      else if (!p.outward[axis]) yield* spread(p.id, axis, sign);
+      if (!p.outward) yield* spread(device(p.id, axis), axis, sign, grid);
+      else if (!p.outward[axis]) yield* spread(p.id, axis, sign, grid);
     }
   }
 
@@ -148,7 +150,7 @@ function* crowded(
           Math.abs(delta) <= 2 * grid
         ) {
           yield* spreadLine(cross, sign);
-          yield* spread(id, axis, -sign);
+          yield* spread(id, axis, -sign, grid);
         }
         if (id === undefined) continue;
         for (const n of steps)
@@ -183,6 +185,37 @@ function* shorten(
   }
 }
 
+// A straight lead between two terminals can move as a column or row.
+// Try these after the more urgent shifts so a wider search for clearance
+// cannot displace an earlier opportunity to untangle a signal path.
+function* separateColumns(
+  state: Estimate,
+  grid: number,
+  stop: () => boolean,
+): Generator<Shift> {
+  const tracks = state.tracks.filter(
+    ({ lead }) => lead.line.length === 2 && lead.a.outward && lead.b.outward,
+  );
+  function* move(t: Track, sign: number) {
+    const axis: Axis = t.vertical ? "x" : "y";
+    for (const p of [t.lead.a, t.lead.b]) {
+      if (p.outward && !p.outward[axis]) yield* spread(p.id, axis, sign, grid);
+    }
+  }
+  for (const { a, b, step, run } of closeParallels(
+    { tracks },
+    2 * grid,
+    stop,
+  )) {
+    if (a.netId === b.netId) continue;
+    // The crowded pass has already tried adjacent runs with overlap.
+    if (run ? Math.abs(step) === grid : !alignedEnds(state.graph, a, b))
+      continue;
+    yield* move(a, Math.sign(step));
+    yield* move(b, -Math.sign(step));
+  }
+}
+
 function* plans(
   paths: BranchPaths,
   state: Estimate,
@@ -193,6 +226,7 @@ function* plans(
   yield* crowded(state, grid, stop);
   yield* adjust(paths, state.graph, grid);
   yield* shorten(paths, state.graph, grid);
+  yield* separateColumns(state, grid, stop);
 }
 
 // Propagate a displacement along a row or column. Keep a straight

@@ -78,7 +78,12 @@ export type BranchGoal =
       start: TrackStart;
       rejected?: WeakMap<Graph, Set<string>>;
     }
-  | { goal: "spacing"; paths: BranchPaths; savedTurn: boolean };
+  | {
+      goal: "spacing";
+      paths: BranchPaths;
+      savedTurn: boolean;
+      fitsOriginal: (parts: Graph["parts"]) => boolean;
+    };
 type Intent =
   | BranchGoal
   | { goal: "column"; columns: Columns }
@@ -564,6 +569,11 @@ export function* initialLayouts(
   function promising(next: Estimate) {
     if (!spacing) return true;
     if (next.bends > basis.bends && !search.restoresRow?.(next)) return false;
+    // A track start may already have lost a reference interval. Do
+    // not use a replay slot on a batch that still misses the original
+    // limits. A possible new straight control needs the wire check.
+    if (intent?.goal === "spacing" && !intent.fitsOriginal(next.graph.parts))
+      return false;
     if (!spacing.keeps(next.graph)) return false;
     // Rebuilding a path or widening a landing can shift run ends.
     // Check those on the final drawing. For compaction, also avoid

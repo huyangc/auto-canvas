@@ -125,6 +125,35 @@ planner never reads example names, reference positions or a fold.
   now use the intermediate placement and keep the repair. The other
   16 need no retry. No search cap changed.
 
+- Review of `5ac05b98` found that a spacing trial could spend a
+  replay slot on a position that only met the provisional limits.
+  Check the original intervals, facing gates and compact direct
+  reference width first. The projected placement may still establish
+  a new straight control. Trace its actual conductor after emission.
+  In 144 controlled searches, each offer was declined to inspect up
+  to six trials. Of those searches, 112 included ineligible positions
+  and 42 returned six such proposals. None of the updated proposals violated
+  these limits. On 64 row-recovery fixtures this filter skipped eight
+  ineligible first offers, found another proposal on four and kept
+  all 48 qualified repairs.
+- Final refinement can move a device after a goal has finished.
+  Remember which goal supplied the finalist. When refinement first
+  loses a landing, restart at that goal from the intact drawing.
+  A controlled sequence varied the goal, device family, reflection,
+  translation, input order and spacing across 256 layouts. Of 192
+  that needed a retry, 144 previously started too late. All 192
+  now retry the right goal and keep the repair. The other 64 need
+  no retry.
+- Two-step parallel drops and aligned ends could improve on replay
+  without a lateral move in the search. Trying the extra moves for all
+  nearby wires early added two turns and 450 wire units across 123
+  development drawings. Offer the new shifts after the
+  original moves, only on separate straight connections between
+  terminals. This retained all 123 development outputs exactly.
+  On 256 synthetic straight layouts, gains rose from 244 to 248.
+  Seven new tests and an additional compact-mirror assertion failed
+  on the previous code and passed with these changes.
+
 ## Fixed panel on Node 26
 
 The fixed 256 inputs and T281 scorer match T282 (`6b207fcc`).
@@ -143,29 +172,31 @@ after reranking each run.
 
 | Group       | Native | Better | Worse |  Energy | Crossings | Visible turns |  Wire | Near taps |
 | ----------- | -----: | -----: | ----: | ------: | --------: | ------------: | ----: | --------: |
-| Editor      |    250 |     50 |    23 | -0.108% |        -1 |            -6 | -2530 |        -8 |
+| Editor      |    250 |     51 |    21 | -0.109% |        -1 |            -6 | -2750 |        -8 |
 | Development |    123 |     39 |    12 | -0.195% |        -1 |            -7 | -1810 |        -6 |
-| Validation  |     29 |      4 |     9 |  0.015% |         0 |             1 |  -280 |        -1 |
+| Validation  |     29 |      5 |     7 |  0.009% |         0 |             1 |  -500 |        -1 |
 | Historical  |     98 |      7 |     2 | -0.021% |         0 |             0 |  -440 |        -1 |
-| Fixed 50    |     50 |     21 |     5 | -0.096% |        -1 |            -3 | -1690 |        -3 |
-| Seed 1      |    249 |     48 |    18 | -0.121% |        -1 |            -7 | -2990 |       -10 |
-| Seed 42     |    250 |     48 |    17 | -0.139% |        -1 |            -9 | -2760 |       -10 |
+| Fixed 50    |     50 |     21 |     4 | -0.096% |        -1 |            -3 | -1730 |        -3 |
+| Seed 1      |    249 |     48 |    17 | -0.121% |        -1 |            -7 | -3030 |       -10 |
+| Seed 42     |    250 |     48 |    16 | -0.139% |        -1 |            -9 | -2800 |       -10 |
 
 All modes kept the same four refusals. The editor and seed 42
 kept two fallbacks and seed 1 kept three. No integrity check
-failed. Of 249 common native cases, 33 improved in all runs and
-12 scored worse in all runs. The validation fold regressed by
-0.015% in editor mode. Its energy fell by 0.170% and 0.173% on
+failed. Of 249 common native cases, 34 improved in all runs and
+11 scored worse in all runs. The validation fold regressed by
+0.009% in editor mode. Its energy fell by 0.171% and 0.174% on
 the other two seeds.
 
 All 73 changed editor drawings moved functional devices and 67
-moved several. No crossing count rose. Three layouts lost turns
-and one gained a turn. Wire length fell on 39 and rose on 25
+moved several. One changed drawing tied on total energy. The other
+177 native drawings were unchanged. No crossing count rose.
+Three layouts lost turns
+and one gained a turn. Wire length fell on 40 and rose on 24
 by at most 40 units. The worst 50 gained little on the public score.
 On the 29 native validation drawings, the number of reference
 intervals under two steps fell from five to 0 and those over six
 fell from 28 to 24. Total excess fell from 177 to 153 steps.
-7 drawings gained clearance and none lost it.
+8 drawings gained clearance and none lost it.
 
 From `055fec07` to `8d24fcf7`, tracing through splits left all editor
 outputs unchanged. One validation drawing changed identically on
@@ -178,7 +209,7 @@ closer mirror in the new drawing. The other preferred the
 separation of the earlier bias group. Both tied all six controls.
 These judgements are separate from the editor results below.
 
-Compared with `3044470b`, three editor drawings changed. One also changed on both repeat seeds. This left three distinct comparisons. Two independent readers viewed them in opposite orders. Both preferred the revision with a longer straight section of the bias line. Both tied the other two comparisons and all six identical controls. These votes are separate from the T282 comparison.
+Compared with `5ac05b98`, two editor drawings changed. One of those changes also occurred on both repeat seeds. The two editor drawings used 40 and 180 fewer wire units, with the same numbers of crossings and turns. Two independent readers compared each distinct pair in opposite orders. Both rated the two changes and six identical controls as ties. These judgements are separate from the T282 comparison.
 
 Across all three comparisons, 17 structural terms including signal
 direction, stack continuity, mirror alignment, load placement and
@@ -211,8 +242,8 @@ control rows, those closer than four steps fell from 23 to 20.
 Parallel overlap one step apart on different nets fell from 6,159
 to 6,061 grid steps.
 
-Comparing the final drawings by branch clearance, 43 improved,
-206 tied and none regressed. This comparison includes same-net runs,
+Comparing the final drawings by branch clearance, 44 improved,
+205 tied and none regressed. This comparison includes same-net runs,
 prioritizes one-step separation and checks short links between
 forks, nearby crossings and aligned ends on different nets
 at one and two steps. Of 49 measurable drawings in the fixed 50, 23 improved by this check.
@@ -220,21 +251,21 @@ Their excess reference length fell from 404 to 369 grid steps.
 
 Two independent readers saw each changed pair and nine identical
 controls in opposite orders, without scores or version identities.
-Six model sessions handled the earlier complete set. After a fresh
-render, 69 changed pairs matched the earlier images and orientation
+The earlier readings were checked again. After a fresh render,
+71 changed pairs matched the earlier images and orientation
 by SHA-256 and retained both judgements. Two fresh sessions read
-the other 4 changed pairs and all nine controls. These judgements
+the other 2 changed pairs and all nine controls. These judgements
 concern traceability only.
 
-- Both chose T284 on 10 pairs, T282 on 1 and a tie on 42.
-  One chose T284 and one tied on 10 pairs. One chose T282
+- Both chose T284 on 10 pairs, T282 on 1 and a tie on 43.
+  One chose T284 and one tied on 9 pairs. One chose T282
   and one tied on 8 pairs. They chose opposite versions on 2. Both tied every identical control.
 - Of 26 changed in the fixed 50, 4 received two votes for
-  T284, 17 tied twice, 0 received two votes for T282 and 5
+  T284, 18 tied twice, 0 received two votes for T282 and 4
   had differing assessments.
-- Of the 23 score losses, 21 recovered at least one reference to
+- Of the 21 score losses, 20 recovered at least one reference to
   the two-to-six-step interval. 3 received two votes for T284,
-  12 received two votes for a tie and 8 had different votes.
+  12 received two votes for a tie and 6 had different votes.
   Both readers favoured bringing an 18-step reference down to five
   despite its extra turn. The shared control whose exits widened
   from two to five steps received one vote for T284 and one tie.
@@ -244,17 +275,19 @@ concern traceability only.
   making the gate connection easier to follow. Local clearance
   checks do not capture every long-range visual grouping.
 
-A separate follow-up examined all 109 remaining out-of-range
-references with 18 in-range controls. Readers saw a single drawing
-and a highlighted pair. We retained the first judgement for 124
-byte-identical views. Another session read the three changed views
-and four repeats. Only one repeat agreed with the first reading.
-We therefore reshuffled all 127 images and requested a full second
-reading in six independent sessions. The two rounds agreed on 118
-pairs. Repeat controls were counted only once per round.
+A separate follow-up examined the remaining references and 18
+in-range controls. Readers saw only the highlighted pair in the
+new drawing. Initially one of four repeat votes agreed with the
+first judgement. Six new sessions therefore completed an independent
+second reading. The latest render retained both readings only for
+identical PNGs of the same pair. Two additional readers evaluated
+the 4 changed images in independent orders with four
+repeat controls each. Of 127 final pairs, 119 had
+matching readings. The two readers reproduced seven of eight
+repeat judgements on vertical pairs.
 
-- Of 96 long links, both would keep 82, shorten five and widen
-  two. They differed on seven. All 44 links with both devices
+- Of 96 long links, both would keep 83, shorten five and widen
+  two. They differed on six. All 44 links with both devices
   tied into other horizontal groups received two votes to keep.
   All five suggestions to shorten could bring one device closer
   to an existing gate line or a neighbouring row. Both long
@@ -264,13 +297,12 @@ pairs. Repeat controls were counted only once per round.
   disagreed on two. Numerical separation alone is a poor reason
   to move a device out of an aligned group.
 
-Two initial groups of three readers each examined the same 75
-neighbouring pairs with gates or bases facing outwards on 48
-drawings. Each group received an independent shuffle with no scores,
-input identity or spacing values. The two readings for 72 unchanged
-pairs matched the final image hashes. Two new readers assessed the
-other three pairs plus four repeat controls each. They reproduced
-seven of eight earlier control votes. Both recommended more space
+Readers independently examined 75 neighbouring pairs with
+outward-facing gates or bases on 48 drawings. Earlier votes were
+retained on identical images. Two new sessions covered 2
+updated pairs with four repeat controls each in different orders.
+Seven of those eight repeats matched their earlier judgements.
+On close pairs, they agreed to widen the spacing
 on 10 of the 20 pairs closer than four steps. Both favoured retaining
 six and the other four had different opinions. Of the other 55,
 one drew two votes to widen, three drew two votes to shorten,
@@ -304,15 +336,15 @@ are excluded from the change.
 ## Timing and verification
 
 Five workers ran each live pairing. Aggregate planning time and
-thread CPU rose 1.28% and 1.25% against T282. The 95th
-percentile went from 25.04 to 26.12 seconds.
+thread CPU rose 2.48% and 2.04% against T282. The 95th
+percentile went from 25.02 to 27.49 seconds.
 No input took over 50% longer than T282.
 Other verification work ran during the T282 comparison.
 The comparison with early V2 at `133aada5` ran separately.
 Total planning time rose
-42.54% and thread CPU rose 42.54%. The 50% limit applies
-to the aggregate. 113 individual inputs exceeded a 50% increase
-and the original fixed worst 50 took 62.57% longer.
+43.65% and thread CPU rose 43.69%. The 50% limit applies
+to the aggregate. 115 individual inputs exceeded a 50% increase
+and the original fixed worst 50 took 61.77% longer.
 That group's energy fell 15.78% across all iterations.
 
 Both live comparisons ran the same T284 build and produced identical
@@ -329,15 +361,15 @@ endpoints. A single visible terminal can be an external interface.
 The spacing pass does not infer missing supply connections.
 
 The source and runtime manifest has SHA-256
-`ae04ebe5738a947a6c476727a07321d2931c3dc340dfa2ad0d43a3b25d3d3948`.
+`782adea31a90911328995896932963a5831f1465236eef24cbb66600d57f67e7`.
 The editor snapshot has SHA-256
-`9d0ac802d3c06b1737578309169dce8b06fc8890aec4db0237fb65ea68c7749e`.
+`21d5df4fda7e09ade1b16c0ba1dd515e12d4c8395bde7dcb72f1ca66e345d280`.
 
 Separate synthetic checks changed device names and order, polarity,
 fan-out, loading and device family. In two 128-input banks, 20
 and 23 improved with no score loss, added crossing, added turn or
 fallback. Five used up to 30 more units of wire. In 256 straight
-layouts, clearance improved in 244 and none gained a bend. Of
+layouts, clearance improved in 248 and none gained a bend. Of
 96 alternative parallel placements, all 64 crowded ones were
 rejected and all 32 clear ones passed. On 42 of 64 crossed
 reference fixtures a saved corner exposed an extra proposal
@@ -345,12 +377,12 @@ with fewer crossings and full-row recovery. The latter are checks
 of the placement phase on routed inputs.
 
 Node 26.7.0 and pnpm 11.16.0 passed the planned build and static
-checks, 2,329 auto-layout tests, 126 editor tests and all 100
-slow tests in 18 files. The two-worker slow run took 464.62 seconds.
+checks, 2,339 auto-layout tests, 126 editor tests and all 100
+slow tests in 18 files. The two-worker slow run took 481.29 seconds.
 The bridge cleanup assertion needed local process inspection after
 `ps` was denied in the sandbox. Lint reported 5,600 existing warnings
 and no new warnings on changed lines.
 On `8d24fcf7`, CI failed one existing notebook identity test. The
 server files are unchanged. The isolated file passed all 64 tests
 on Node 26. The test deadlines and assertions are unchanged.
-Both CI jobs passed on `3044470b`.
+Both CI jobs passed on `3044470b` and `5ac05b98`.
