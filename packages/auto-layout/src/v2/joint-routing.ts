@@ -19,16 +19,44 @@ export type Patch = {
   turns: number;
   saved: number;
   cost: number;
+  railCost?: number;
+  crowdedCost?: number;
+  parCost?: number;
 };
 export type Bundle = {
   patches: Patch[];
   drop: number;
   turns: number;
   saved: number;
+  crowdedDrop?: number;
+  parOk?: number;
+  fixed?: boolean;
+};
+
+export type CombineGuard = {
+  beforeRail: number;
+  beforeCrowded: number;
+  beforePar: number;
+  evalMutual: (
+    patch: Patch,
+    prior: Segment[],
+  ) => {
+    sig: number;
+    rail: number;
+    crowded: number;
+    par: number;
+  } | null;
 };
 
 export function bySavings(a: Bundle, b: Bundle) {
-  return b.drop - a.drop || b.turns - a.turns || b.saved - a.saved;
+  return (
+    (b.parOk ?? 1) - (a.parOk ?? 1) ||
+    b.drop - a.drop ||
+    (b.crowdedDrop ?? 0) - (a.crowdedDrop ?? 0) ||
+    b.turns - a.turns ||
+    b.saved - a.saved ||
+    Number(!!b.fixed) - Number(!!a.fixed)
+  );
 }
 
 // Try tracks near each pin and on the original grid channels. Keep
@@ -158,10 +186,28 @@ export function combinePaths(
   before: number,
   mode: "single" | "joint",
   stopped: () => boolean,
+  guard?: CombineGuard,
 ) {
-  type State = Bundle & { segments: Segment[] };
+  type State = Bundle & {
+    segments: Segment[];
+    rail: number;
+    crowded: number;
+    par: number;
+  };
   let states: State[] = [
-    { drop: before, turns: 0, saved: 0, segments: [], patches: [] },
+    {
+      drop: before,
+      turns: 0,
+      saved: 0,
+      segments: [],
+      patches: [],
+      rail: 0,
+      crowded: 0,
+      par: 0,
+      ...(guard
+        ? { crowdedDrop: guard.beforeCrowded, parOk: 1, fixed: true }
+        : {}),
+    },
   ];
   // Place rigid leads first. They are obstacles for every combination.
   choices.sort((a, b) => a.length - b.length);
@@ -190,15 +236,30 @@ export function combinePaths(
           path,
           run: { wire },
         } = patch;
-        const drop =
-          state.drop -
-          patch.cost -
-          projectedCrossings(path, wire, state.segments, mode);
+        let drop: number;
+        let rail = state.rail;
+        let crowded = state.crowded;
+        let par = state.par;
+        if (guard) {
+          const mut = guard.evalMutual(patch, state.segments);
+          if (!mut) continue;
+          rail += (patch.railCost ?? 0) + mut.rail;
+          if (rail > guard.beforeRail) continue;
+          const totalCross = patch.cost + mut.sig + mut.rail;
+          drop = state.drop - totalCross;
+          crowded += (patch.crowdedCost ?? 0) + mut.crowded;
+          par += (patch.parCost ?? 0) + mut.par;
+        } else {
+          drop =
+            state.drop -
+            patch.cost -
+            projectedCrossings(path, wire, state.segments, mode);
+        }
         if (drop < 0 || (!drop && turns + turnsLeft === 0)) continue;
         const segments = state.segments.slice();
-        for (let i = 1; i < path.length; i++) {
-          const from = path[i - 1],
-            to = path[i];
+        for (let k = 1; k < path.length; k++) {
+          const from = path[k - 1],
+            to = path[k];
           if (from && to) segments.push({ from, to, wire });
         }
         next.push({
@@ -207,11 +268,21 @@ export function combinePaths(
           turns,
           saved,
           segments,
+          rail,
+          crowded,
+          par,
+          ...(guard
+            ? {
+                crowdedDrop: guard.beforeCrowded - crowded,
+                parOk: Number(par <= guard.beforePar),
+                fixed: true,
+              }
+            : {}),
         });
       }
     }
     if (!next.length) return [];
-    states = next.sort(bySavings).slice(0, 12);
+    states = next.sort((a, b) => bySavings(a, b) || a.par - b.par).slice(0, 12);
   }
   return states
     .filter((s) => s.saved >= 0 && s.turns >= 0 && (s.drop || s.turns))

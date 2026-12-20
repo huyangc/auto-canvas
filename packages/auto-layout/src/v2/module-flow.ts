@@ -39,6 +39,7 @@ import {
   combinePaths,
   bySavings,
 } from "./joint-routing.js";
+import { fixedRoutingCandidates } from "./fixed-routing.js";
 type Proposal = Bundle & { prefix: SchematicEdit[] };
 const owner = (e: RouteEndpoint) =>
   e.kind === "terminal" ? e.instanceId : e.junctionId;
@@ -342,8 +343,8 @@ function split(groups: string[][], members: Set<string>) {
   );
 }
 
-// Crossed boundary leads can also trade tracks without relocating the
-// devices. Both routes must be editable, even when one is kept intact.
+// Legacy pre-topology crossed-lead swap preserved so pre-topology wire
+// trims do not tighten topology's wire-length floor before polishFixed.
 function crossedPairs(
   incident: Map<string, Run[]>,
   segments: Segment[],
@@ -353,8 +354,6 @@ function crossedPairs(
   reserveReplay: () => boolean,
 ) {
   const changes: Proposal[] = [];
-  // Each pair can expand two sets of paths before the module search.
-  // Bound those expansions separately from downstream replay limits.
   let pairsLeft = 32;
   const runs = [...new Set([...incident.values()].flat())].filter(
     (r) => r.crossings && r.shape.centerline.length >= 3,
@@ -401,7 +400,6 @@ function crossedPairs(
         () => reserveReplay() || stopped(),
       );
       if (!accepted) return reserveReplay() ? changes : undefined;
-      // The shared prefix identifies retries of this specific pair.
       const prefix: SchematicEdit[] = [];
       for (const { patches, drop, turns, saved } of accepted)
         changes.push({ prefix, patches, drop, turns, saved });
@@ -415,10 +413,10 @@ export function moduleFlowCandidatesV2(
   doc: SchematicDocument,
   resolver: SymbolResolver,
   stopped: () => boolean,
-  mode: "single" | "joint" | "orient" = "single",
+  mode: "single" | "joint" | "joint-groups" | "orient" | "fixed" = "single",
   deadline?: number,
 ) {
-  const joint = mode === "joint";
+  const joint = mode === "joint" || mode === "joint-groups" || mode === "fixed";
   // Stop expanding early enough to replay the best completed bundles.
   // Hard cancellation still discards unfinished work immediately.
   const reserveReplay = () =>
@@ -558,10 +556,26 @@ export function moduleFlowCandidatesV2(
           segments,
         );
   const seen = new Set<string>();
-  const changes = joint
-    ? crossedPairs(incident, segments, boxes, grid, stopped, reserveReplay)
-    : [];
+  const changes =
+    mode === "joint" || mode === "fixed"
+      ? fixedRoutingCandidates(
+          ir,
+          doc,
+          resolver,
+          editable,
+          held,
+          incident,
+          boxes,
+          points,
+          stopped,
+          reserveReplay,
+        )
+      : mode === "joint-groups"
+        ? crossedPairs(incident, segments, boxes, grid, stopped, reserveReplay)
+        : [];
   if (!changes) return empty;
+  if (mode === "fixed") return rankedRoutes(changes, stopped);
+  const patchMode = joint ? "joint" : "single";
   const instances = new Set(doc.instances.map((i) => i.id));
   let trials = 0;
   search: for (const ids of groups(ir, incident)) {
@@ -630,7 +644,7 @@ export function moduleFlowCandidatesV2(
           grid,
           stationary,
           fixed,
-          mode,
+          patchMode,
           reserveReplay,
         );
         if (reserveReplay()) break search;
@@ -641,7 +655,7 @@ export function moduleFlowCandidatesV2(
       const accepted = combinePaths(
         choices,
         before,
-        mode,
+        patchMode,
         () => reserveReplay() || stopped(),
       );
       if (!accepted) {
@@ -671,28 +685,38 @@ function rankedRoutes(changes: Proposal[], stopped: () => boolean) {
   // Keep high-value crossings first but reserve probes for independent
   // shortcuts. A crowded track can generate many blocked proposals.
   changes.sort(bySavings);
+  type BuiltProposal = Proposal & { routes: RouteBranch[] };
   // Many corridors can share a displacement. Probe the best one at
   // each position before spending more replays on the same move.
-  const seenMoves = new Set<SchematicEdit[]>();
-  const first: Proposal[] = [],
-    rest: Proposal[] = [];
+  const seenMoves = new Set<SchematicEdit[] | string>();
+  const first: BuiltProposal[] = [],
+    rest: BuiltProposal[] = [];
   for (const change of changes) {
-    if (seenMoves.has(change.prefix)) rest.push(change);
+    const routes: RouteBranch[] = [];
+    let ok = true;
+    for (const { run, path } of change.patches) {
+      const patch = redraw(run.wire, run.shape, path);
+      if (!patch) {
+        ok = false;
+        break;
+      }
+      routes.push(patch.route);
+    }
+    if (!ok || !routes.length) continue;
+    const built: BuiltProposal = { ...change, routes };
+    const key = change.prefix.length
+      ? JSON.stringify(change.prefix)
+      : change.prefix;
+    if (seenMoves.has(key)) rest.push(built);
     else {
-      seenMoves.add(change.prefix);
-      first.push(change);
+      seenMoves.add(key);
+      first.push(built);
     }
   }
   const proposals: { routes: RouteBranch[]; prefix: SchematicEdit[] }[] = [];
-  const take = (c?: Proposal) => {
+  const take = (c?: BuiltProposal) => {
     if (!c) return;
-    const routes: RouteBranch[] = [];
-    for (const { run, path } of c.patches) {
-      const patch = redraw(run.wire, run.shape, path);
-      if (!patch) return;
-      routes.push(patch.route);
-    }
-    proposals.push({ prefix: c.prefix, routes });
+    proposals.push({ prefix: c.prefix, routes: c.routes });
   };
   for (const tier of [first, rest]) {
     const crossings = tier.filter((c) => c.drop > 0),
