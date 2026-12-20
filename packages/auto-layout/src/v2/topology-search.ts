@@ -69,7 +69,7 @@ type Proposal = {
   move: Action;
   signature: string;
   gain: number;
-  standalone: boolean;
+  standalone: "path" | "clearance" | undefined;
 };
 export type BranchGoal =
   | { goal: "supplies" }
@@ -247,22 +247,29 @@ function bestMove(
   return best && { next: best, gain };
 }
 
-// Keep independent alternatives that already save a crossing, a turn
-// or wire without adding clearance or port penalties. A batch can
-// still combine moves that need to recover space from a neighbour.
-function improvesAlone(before: Estimate, after: Estimate, reserve = 0) {
-  return (
+// A batch may recover space from a neighbour. An individual move
+// must already preserve the placement and port limits on its own.
+function standaloneGain(
+  before: Estimate,
+  after: Estimate,
+  reserve: number,
+): Proposal["standalone"] {
+  if (
     after.crossings <= before.crossings &&
     after.wire <= before.wire + reserve &&
     after.bends <= before.bends &&
     after.contact <= before.contact + 1e-6 &&
     after.tight <= before.tight &&
     after.closed <= before.closed &&
-    after.interior <= before.interior &&
-    (after.crossings < before.crossings ||
+    after.interior <= before.interior
+  ) {
+    return after.crossings < before.crossings ||
       after.bends < before.bends ||
-      after.wire < before.wire)
-  );
+      after.wire < before.wire
+      ? "path"
+      : "clearance";
+  }
+  return undefined;
 }
 
 function* functionalMoves(
@@ -378,9 +385,9 @@ function proposals(search: Search, state: Estimate, limit: number) {
     if (!trial) rejected?.add(m.signature);
     if (trial) {
       const standalone =
-        !!search.relations &&
-        search.mode === "explore" &&
-        improvesAlone(state, trial.next, search.intent ? ir.grid * 4 : 0);
+        search.relations && search.mode === "explore"
+          ? standaloneGain(state, trial.next, search.intent ? ir.grid * 4 : 0)
+          : undefined;
       out.push({ ...m, gain: trial.gain, standalone });
     }
   }
@@ -566,7 +573,7 @@ export function* initialLayouts(
   // The extra start only earns a full replay for a placement that
   // could improve a branch, clearance or a signal path.
   let initialClearance: ReturnType<typeof branchClearance> | undefined;
-  function promising(next: Estimate) {
+  function promising(next: Estimate, clearanceOnly: boolean) {
     if (!spacing) return true;
     if (next.bends > basis.bends && !search.restoresRow?.(next)) return false;
     // A track start may already have lost a reference interval. Do
@@ -579,9 +586,10 @@ export function* initialLayouts(
     // Check those on the final drawing. For compaction, also avoid
     // spending trials on a predicted loss of clearance.
     if (
-      next.bends < basis.bends ||
-      next.crossings < basis.crossings ||
-      spacing.improves(next.graph, "widen")
+      !clearanceOnly &&
+      (next.bends < basis.bends ||
+        next.crossings < basis.crossings ||
+        spacing.improves(next.graph, "widen"))
     )
       return true;
     initialClearance ??= branchClearance(ir, basis, stop);
@@ -591,6 +599,7 @@ export function* initialLayouts(
       branchClearance(ir, next, stop),
     );
     if (stop() || change === "worse") return false;
+    if (clearanceOnly) return change === "better";
     return (
       change === "better" ||
       spacing.improves(next.graph) ||
@@ -602,15 +611,22 @@ export function* initialLayouts(
 
   // Split rejected batches so that a crowded label at one end cannot
   // veto an independent improvement at the opposite end.
-  function* verify({ batch, state }: ReturnType<typeof combine>): LayoutSearch {
+  function* verify(
+    { batch, state }: ReturnType<typeof combine>,
+    retry?: Proposal["standalone"],
+  ): LayoutSearch {
     if (!batch.length || stop()) return;
     const placements = devicePositions(state.graph);
     if (stop()) return;
     const signature = signatureOf({ ...seed, placements }, state.graph);
     if (!seen.has(signature)) {
-      seen.add(signature);
       if (stop()) return;
-      if (promising(state)) {
+      const eligible = promising(state, retry === "clearance");
+      // A shift that already failed the spacing checks cannot produce
+      // a drawing. Keep that slot for a later standalone alternative.
+      if (spacing && retry && !eligible) return;
+      seen.add(signature);
+      if (eligible) {
         const candidate = candidateForGraph(ir, seed, state.graph, placements);
         if (stop()) return;
         const proposal = assemble(ir, candidate, state.graph, resolver, stop);
@@ -650,11 +666,16 @@ export function* initialLayouts(
     if (sweep === 0 && start === best && relations && mode === "explore") {
       const retry = new Set<string>();
       let remaining = 6;
-      for (const offer of offers.slice(0, 64)) {
+      // Keep the path-saving alternatives first. Only spend spare
+      // trials on shifts that measurably separate nearby conductors.
+      const first = offers.slice(0, 64);
+      const singles = first.filter((p) => p.standalone === "path");
+      if (spacing)
+        singles.push(...first.filter((p) => p.standalone === "clearance"));
+      for (const offer of singles) {
         if (stop()) return;
-        if (!offer.standalone) continue;
         const prior = seen.size;
-        yield* verify(combine(search, start, [offer], retry));
+        yield* verify(combine(search, start, [offer], retry), offer.standalone);
         if (start !== best) break;
         if (seen.size > prior && --remaining === 0) break;
       }

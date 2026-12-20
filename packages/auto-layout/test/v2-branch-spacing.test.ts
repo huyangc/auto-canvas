@@ -549,11 +549,10 @@ it("uses a saved corner to recover a full reference row and avoid a crossing", (
   ).toBe(true);
 });
 
-function drainPair(x: number, y: number, lower = x) {
-  const doc = circuit(
-    { a: "pmos", b: "nmos", c: "pmos", d: "nmos" },
-    { left: ["a.D", "b.D"], right: ["c.D", "d.D"] },
-  );
+function twoColumns(
+  doc: ReturnType<typeof circuit>,
+  placements: PlacementCandidateV2["placements"],
+) {
   const ir = compileCircuitV2(doc, resolver, options);
   if ("error" in ir) throw Error(ir.error.message);
   const seed: PlacementCandidateV2 = {
@@ -561,12 +560,7 @@ function drainPair(x: number, y: number, lower = x) {
     addedMarkers: [],
     reservedLabelBoxes: [],
     proxyEnergy: 0,
-    placements: new Map([
-      ["a", placement(100, 100)],
-      ["b", placement(100, 300)],
-      ["c", placement(x, y, "horizontal")],
-      ["d", placement(lower, y + 200, "horizontal")],
-    ]),
+    placements,
   };
   const guide = routeLayoutV2(ir, seed, resolver, options);
   const stop = () => false;
@@ -575,10 +569,99 @@ function drainPair(x: number, y: number, lower = x) {
   const emit = (layout: typeof guide) =>
     emitAndPolishLayoutV2(ir, layout, resolver, options);
   const emitted = emit(guide);
-  if (!emitted?.gate0.ok) throw Error("Missing drain input");
+  if (!emitted?.gate0.ok) throw Error("Missing column input");
   const original = { final: emitted.finalDocument, result: emitted.result };
   return { doc, ir, seed, guide, tracks, paths, emit, original, stop };
 }
+
+function drainPair(x: number, y: number, lower = x) {
+  return twoColumns(
+    circuit(
+      { a: "pmos", b: "nmos", c: "pmos", d: "nmos" },
+      { left: ["a.D", "b.D"], right: ["c.D", "d.D"] },
+    ),
+    new Map([
+      ["a", placement(100, 100)],
+      ["b", placement(100, 300)],
+      ["c", placement(x, y, "horizontal")],
+      ["d", placement(lower, y + 200, "horizontal")],
+    ]),
+  );
+}
+
+function passiveColumns(x: number, y: number) {
+  return twoColumns(
+    circuit(
+      { a: "resistor", b: "resistor", c: "resistor", d: "resistor" },
+      { left: ["a.2", "b.1"], right: ["c.2", "d.1"] },
+    ),
+    new Map([
+      ["a", placement(100, 100)],
+      ["b", placement(100, 300)],
+      ["c", placement(x, y)],
+      ["d", placement(x, y + 200)],
+    ]),
+  );
+}
+
+// A failed projection can use up a standalone position before the
+// two capacitor ends get a chance to shift apart. Both columns keep
+// their original length in a pure clearance move.
+function capacitiveEnds(x: number, y: number) {
+  return twoColumns(
+    circuit(
+      { a: "resistor", b: "capacitor", c: "capacitor", d: "resistor" },
+      { left: ["a.2", "b.1"], right: ["c.2", "d.1"] },
+    ),
+    new Map([
+      ["a", placement(100, 100)],
+      ["b", placement(100, 220)],
+      ["c", placement(x, y)],
+      ["d", placement(x, y + 180)],
+    ]),
+  );
+}
+
+it("retries a pure clearance gain when the first batch cannot separate two ends", () => {
+  // The shorter left column ends level with the top of the right lead.
+  // Its first shifts compete for one landing. A sideways shift of a
+  // single column preserves both lead lengths and frees the two ends.
+  const { ir, seed, paths, stop, original } = twoColumns(
+    circuit(
+      { a: "pmos", b: "nmos", c: "pmos", d: "nmos" },
+      { left: ["a.D", "b.D"], right: ["c.D", "d.D"] },
+    ),
+    new Map([
+      ["a", placement(100, 100)],
+      ["b", placement(100, 180)],
+      ["c", placement(130, 140, "horizontal")],
+      ["d", placement(130, 260, "horizontal")],
+    ]),
+  );
+  const graph = feedback(ir, seed, original.final, resolver, stop);
+  if (!graph) throw Error("Missing starting columns");
+  const related = functionalRelations(ir, graph, resolver, stop, "intent");
+  if (!related) throw Error("Missing placement relationships");
+  const before = measure(ir, graph);
+  expect(branchClearance(ir, before, stop).tips).toBe(1);
+  const trial = initialLayouts(ir, graph, seed, resolver, stop, undefined, {
+    goal: "spacing",
+    paths,
+    related,
+    savedTurn: false,
+    fitsOriginal: branchSpacing(ir, paths, graph).projection,
+  }).next();
+  if (trial.done) throw Error("No separate placement for the aligned ends");
+  const next = guideGraph(ir, trial.value);
+  if (!next) throw Error("Missing column retry");
+  const after = measure(ir, next);
+  expect([after.wire, after.bends, after.crossings]).toEqual([
+    before.wire,
+    0,
+    0,
+  ]);
+  expect(branchClearance(ir, after, stop).tips).toBe(0);
+});
 
 it("rejects simpler drain paths that crowd a neighbouring branch", () => {
   const { ir, paths, original, seed, stop } = drainPair(160, 100, 200);
@@ -612,20 +695,24 @@ it("rejects simpler drain paths that crowd a neighbouring branch", () => {
 });
 
 it.each([
-  [140, 100, true],
-  [130, 260, true],
-  [140, 260, true],
-  [150, 100, false],
-  [150, 260, false],
+  [140, 100, true, drainPair],
+  [130, 260, true, drainPair],
+  [140, 260, true, drainPair],
+  [150, 100, false, drainPair],
+  [150, 260, false, drainPair],
+  [120, 100, true, passiveColumns],
+  [130, 100, false, passiveColumns],
+  [120, 270, false, passiveColumns],
 ] as const)(
-  "offers lateral separation of independent drain columns at (%i,%i) only within reach",
-  (x, y, expected) => {
-    const { ir, seed, paths, original, stop } = drainPair(x, y);
+  "offers lateral separation of independent columns at (%i,%i) only within reach",
+  (x, y, expected, columns) => {
+    const { ir, seed, paths, original, stop } = columns(x, y);
     const graph = feedback(ir, seed, original.final, resolver, stop);
     if (!graph) throw Error("Missing column graph");
     const proposals = [
       ...branchPlacements(ir, measure(ir, graph), paths, stop),
     ];
+    if (!paths.length && !expected) expect(proposals).toHaveLength(0);
     const positions = graph.parts;
     function horizontal(id: string) {
       return proposals.some((move) =>
@@ -644,18 +731,22 @@ it.each([
   },
 );
 
-// Two independent straight drain connections. Both gate pairs face
-// outwards so the two inside leads can run one or two grid steps apart.
+// Two straight terminal connections. Where present, the transistor
+// gates face outwards so the inside leads can run close together.
 it.each([
-  ["adjacent", 130, 100],
-  ["close", 140, 100],
-  ["tips", 130, 260],
-  ["closeTips", 140, 260],
+  ["adjacent", 130, 100, drainPair],
+  ["close", 140, 100, drainPair],
+  ["tips", 130, 260, drainPair],
+  ["closeTips", 140, 260, drainPair],
+  ["close", 120, 100, passiveColumns],
+  ["closeTips", 120, 260, passiveColumns],
+  ["closeTips", 120, 180, capacitiveEnds],
 ] as const)(
-  "improves %s clearance without a bend or a crossing",
-  (metric, x, y) => {
+  "improves %s clearance without a bend or a crossing at (%i,%i)",
+  (metric, x, y, columns) => {
     const { doc, ir, seed, guide, tracks, paths, emit, original, stop } =
-      drainPair(x, y);
+      columns(x, y);
+    if (columns !== drainPair) expect(paths).toHaveLength(0);
     const analyze = (doc: typeof original.final) => {
       const graph = feedback(ir, seed, doc, resolver, stop);
       if (!graph) throw Error("Missing straight branch");

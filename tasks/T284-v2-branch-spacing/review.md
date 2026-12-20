@@ -154,6 +154,30 @@ planner never reads example names, reference positions or a fold.
   Seven new tests and an additional compact-mirror assertion failed
   on the previous code and passed with these changes.
 
+- On `b2b57112`, two independent straight terminal connections could
+  remain close in the absence of a channel pair. With no such pair,
+  start only at the actual terminals of nearby straight connections
+  on distinct nets. Try translating the line or shortening leads at
+  the identified devices. No rail or channel role is inferred.
+- A failed batch could also hide an alternative on one of the same
+  devices that separated aligned wire ends. Giving those shifts equal
+  priority in the individual retries displaced a useful solution on
+  the development split. Wire length and two-step parallel overlap
+  each rose by 20 units. Keep the path-saving moves first. Use
+  remaining trials for measurable clearance gains. Do not spend
+  those trials on placements that already failed projection.
+  The six-trial replay limit remains in force.
+- Three new regressions failed on that head. A fourth failed on the
+  first revision because rejected projections used up the individual
+  retries. All four passed with this change. Three additional tests
+  cover lateral moves with no channel pairs and disjoint controls.
+  In 192 controlled starts, declining each offer to inspect up to
+  six trials kept the previous proposals in order. Sixteen starts
+  gained offers including eight previously missed. The extra offers
+  added no wire, turns or crossings. On the 144 original-interval
+  checks, 52 searches gained proposals. All 572 offers were eligible,
+  up from 420. Both observations are about search opportunities.
+
 ## Fixed panel on Node 26
 
 The fixed 256 inputs and T281 scorer match T282 (`6b207fcc`).
@@ -177,7 +201,7 @@ after reranking each run.
 | Validation  |     29 |      5 |     7 |  0.009% |         0 |             1 |  -500 |        -1 |
 | Historical  |     98 |      7 |     2 | -0.021% |         0 |             0 |  -440 |        -1 |
 | Fixed 50    |     50 |     21 |     4 | -0.096% |        -1 |            -3 | -1730 |        -3 |
-| Seed 1      |    249 |     48 |    17 | -0.121% |        -1 |            -7 | -3030 |       -10 |
+| Seed 1      |    249 |     49 |    17 | -0.121% |        -1 |            -7 | -3040 |       -10 |
 | Seed 42     |    250 |     48 |    16 | -0.139% |        -1 |            -9 | -2800 |       -10 |
 
 All modes kept the same four refusals. The editor and seed 42
@@ -198,6 +222,16 @@ intervals under two steps fell from five to 0 and those over six
 fell from 28 to 24. Total excess fell from 177 to 153 steps.
 8 drawings gained clearance and none lost it.
 
+The gains are concentrated in CircuitGenome, which contributes
+575 of the 651 measured reference links and 37 of the 44 editor
+clearance gains. It accounts for the net reduction in editor
+crossings and turns. Excluding it leaves 157 native editor drawings,
+with 11 score gains, eight losses and 138 ties. Energy fell 0.032%,
+seven gained clearance and none lost it. Tight reference links fell
+from 12 to one, but 15 long links remained. Excluding each input
+source in turn left a small reduction in total energy on all three
+runs. This is a sensitivity check on the existing panel.
+
 From `055fec07` to `8d24fcf7`, tracing through splits left all editor
 outputs unchanged. One validation drawing changed identically on
 seeds 1 and 42. One reference gap grew from one to two steps, and
@@ -209,7 +243,9 @@ closer mirror in the new drawing. The other preferred the
 separation of the earlier bias group. Both tied all six controls.
 These judgements are separate from the editor results below.
 
-Compared with `5ac05b98`, two editor drawings changed. One of those changes also occurred on both repeat seeds. The two editor drawings used 40 and 180 fewer wire units, with the same numbers of crossings and turns. Two independent readers compared each distinct pair in opposite orders. Both rated the two changes and six identical controls as ties. These judgements are separate from the T282 comparison.
+From `5ac05b98` to `b2b57112`, two editor drawings changed. One of those changes also occurred on both repeat seeds. The two editor drawings used 40 and 180 fewer wire units, with the same numbers of crossings and turns. Two independent readers compared each distinct pair in opposite orders. Both rated the two changes and six identical controls as ties. These judgements are separate from the T282 comparison.
+
+Against `b2b57112`, the editor and seed 42 drawings were identical. One seed 1 drawing changed. The third transistor column and its ground moved left one step. Wire length dropped by 10 units, energy by 0.25 and two-step overlap by one grid step. The feedback tap also moved closer to a crossing. Two independent readers saw the pair in opposite orders. One saw a tie and the other slightly preferred the previous arrangement for its wider separation at the feedback tap. Both rated four identical controls as ties. This observation is separate from the comparison with T282.
 
 Across all three comparisons, 17 structural terms including signal
 direction, stack continuity, mirror alignment, load placement and
@@ -229,7 +265,7 @@ protected supply drops across the entire sample. None were lost.
 | Run     | Reference links | Under 2 |    Over 6 |    Excess | Alignments | Drops |
 | ------- | --------------: | ------: | --------: | --------: | ---------: | ----: |
 | Editor  |             651 | 45 → 13 |  103 → 96 | 807 → 749 |       1212 |  1367 |
-| Seed 1  |             649 | 37 → 15 | 114 → 109 | 908 → 866 |       1146 |  1360 |
+| Seed 1  |             649 | 37 → 15 | 114 → 109 | 908 → 866 |       1149 |  1360 |
 | Seed 42 |             652 | 39 → 17 | 113 → 108 | 912 → 871 |       1154 |  1359 |
 
 In editor mode, drawings with at least one gap outside the interval
@@ -336,15 +372,15 @@ are excluded from the change.
 ## Timing and verification
 
 Five workers ran each live pairing. Aggregate planning time and
-thread CPU rose 2.48% and 2.04% against T282. The 95th
-percentile went from 25.02 to 27.49 seconds.
+thread CPU rose 2.63% and 2.18% against T282. The 95th
+percentile went from 24.76 to 26.04 seconds.
 No input took over 50% longer than T282.
 Other verification work ran during the T282 comparison.
 The comparison with early V2 at `133aada5` ran separately.
 Total planning time rose
-43.65% and thread CPU rose 43.69%. The 50% limit applies
-to the aggregate. 115 individual inputs exceeded a 50% increase
-and the original fixed worst 50 took 61.77% longer.
+42.55% and thread CPU rose 42.61%. The 50% limit applies
+to the aggregate. 114 individual inputs exceeded a 50% increase
+and the original fixed worst 50 took 62.20% longer.
 That group's energy fell 15.78% across all iterations.
 
 Both live comparisons ran the same T284 build and produced identical
@@ -361,28 +397,51 @@ endpoints. A single visible terminal can be an external interface.
 The spacing pass does not infer missing supply connections.
 
 The source and runtime manifest has SHA-256
-`782adea31a90911328995896932963a5831f1465236eef24cbb66600d57f67e7`.
+`934c5de42d539ad731503c729fe88021515d8f6c703b99e3d097f382ae1b8ae7`.
 The editor snapshot has SHA-256
 `21d5df4fda7e09ade1b16c0ba1dd515e12d4c8395bde7dcb72f1ca66e345d280`.
 
 Separate synthetic checks changed device names and order, polarity,
-fan-out, loading and device family. In two 128-input banks, 20
+fan-out, loading and device family. In two 128-input banks, 21
 and 23 improved with no score loss, added crossing, added turn or
 fallback. Five used up to 30 more units of wire. In 256 straight
-layouts, clearance improved in 248 and none gained a bend. Of
+layouts, all 256 improved clearance and none gained a bend. Of
 96 alternative parallel placements, all 64 crowded ones were
 rejected and all 32 clear ones passed. On 42 of 64 crossed
 reference fixtures a saved corner exposed an extra proposal
 with fewer crossings and full-row recovery. The latter are checks
 of the placement phase on routed inputs.
 
+Separate straight connections on passive devices were also checked
+without a transistor pair. On 96 resistor layouts all 96 reduced
+overlap or separated nearby wire ends. Two readers independently
+compared one example per length and relative alignment, with side
+order reversed. Both preferred the new placement on ten, the original
+on one, and split on one. In the counterexample, compaction placed
+two resistors from different branches too close together.
+
+A separate sweep crossed four directions, both net orders, all
+four pairings of resistors and capacitors, three lengths, two
+offsets and four geometries. The fixtures select legal poses by
+terminal direction because symmetric symbols can have equivalent
+mirrored poses. Of 576 close pairs, clearance improved on 552
+and tied on 24. All 192 distant controls were unchanged. No new
+crossing, turn or score regression appeared. Counting only eligible
+individual retry projections accounted for 72 of the gains without
+changing wire length. Two readers saw eight of those gains with
+opposite A/B ordering. Both preferred the new placement on seven
+and disagreed on one. Four identical controls across the two visual
+checks all tied twice. These synthetic experiments use the
+placement phase on routed inputs. They are separate from the 256
+real inputs.
+
 Node 26.7.0 and pnpm 11.16.0 passed the planned build and static
-checks, 2,339 auto-layout tests, 126 editor tests and all 100
-slow tests in 18 files. The two-worker slow run took 481.29 seconds.
+checks, 2,346 auto-layout tests, 126 editor tests and all 100
+slow tests in 18 files. The two-worker slow run took 464.34 seconds.
 The bridge cleanup assertion needed local process inspection after
 `ps` was denied in the sandbox. Lint reported 5,600 existing warnings
 and no new warnings on changed lines.
 On `8d24fcf7`, CI failed one existing notebook identity test. The
 server files are unchanged. The isolated file passed all 64 tests
 on Node 26. The test deadlines and assertions are unchanged.
-Both CI jobs passed on `3044470b` and `5ac05b98`.
+Both CI jobs passed on `3044470b`, `5ac05b98` and `b2b57112`.

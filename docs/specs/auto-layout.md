@@ -2759,10 +2759,17 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   After the usual branch shifts, try separating straight connections
   between terminals on distinct nets when their runs overlap two
   steps apart or their ends align one or two steps apart.
+  Even without a channel pair, try shifting these straight connections
+  or shortening the leads at their terminals. Include overlapping runs
+  one step apart. Leave unrelated devices out of the starting set.
   Bound each expanded move to 12 anchors and count the
   same displacements once regardless of which device initiated them.
   This start has at most three sweeps, 1,200 proposals per sweep and
-  six emitted trials including span recovery. Check projected spacing
+  six emitted trials including span recovery. When a batch fails, try
+  individual moves that save crossings, turns or wire first. Allow
+  spare retries for moves that measurably improve clearance on their
+  own under the same wire and placement limits. A failed spacing
+  projection does not use up an individual retry. Check projected spacing
   against the limits before the four starts as well as those of
   their provisional winner. A pair with a direct local control must
   stay within reach and face across the row. Verify the conductor
