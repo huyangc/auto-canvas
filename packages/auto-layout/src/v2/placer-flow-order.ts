@@ -20,6 +20,10 @@ interface Tap {
   peers: number;
 }
 
+type TapEnd =
+  | (Extent & { tap: Tap })
+  | { peers: number; extendLeft: number; extendRight: number };
+
 const returnDemand = 2 / 3;
 // Charge only the cuts separating a tap from every possible contact.
 export function crossesTap({ local, peers }: Tap, placed: number) {
@@ -117,7 +121,7 @@ export function signalSpans(
   });
   const returns: number[] = [];
   const taps: Tap[] = [];
-  const tapEnds = units.map((): (Extent & { tap: Tap })[] => []);
+  const tapEnds = units.map((): TapEnd[] => []);
   for (const { netA, netB } of ir.feedbackModules) {
     const first = endpoints.get(netA),
       second = endpoints.get(netB);
@@ -126,15 +130,32 @@ export function signalSpans(
       b = second.mask;
     const localA = (a & (a - 1)) === 0;
     const localB = (b & (b - 1)) === 0;
-    // A single-column end can use a contact in its own column for free.
-    if (!localA && !localB) returns.push(a | b);
-    else if (!(a & b)) {
-      const tap = localA ? { local: a, peers: b } : { local: b, peers: a };
-      taps.push(tap);
-      for (const end of [first, second])
-        for (const [i, extent] of end.pins)
-          tapEnds[i]!.push({ tap, ...offset(i, extent) });
+    if (!localA && !localB) {
+      returns.push(a | b);
+      continue;
     }
+    // Two ends confined to the same column cannot affect its order.
+    if (a === b) continue;
+    const local = localA ? first : second;
+    const trunk = localA ? second : first;
+    const tap = { local: local.mask, peers: trunk.mask };
+    if (a & b) {
+      // The tap shares a column with the trunk. It can still project
+      // past the outer contact when this column is first or last.
+      for (const [i, pin] of local.pins) {
+        const peer = trunk.pins.get(i)!;
+        const extendLeft = Math.max(0, peer.left - pin.right);
+        const extendRight = Math.max(0, pin.left - peer.right);
+        if (!extendLeft && !extendRight) continue;
+        taps.push(tap);
+        tapEnds[i]!.push({ peers: tap.peers, extendLeft, extendRight });
+      }
+      continue;
+    }
+    taps.push(tap);
+    for (const end of [first, second])
+      for (const [i, extent] of end.pins)
+        tapEnds[i]!.push({ tap, ...offset(i, extent) });
   }
   return { spans, widths, tracks, returns, taps, tapEnds };
 }
@@ -230,7 +251,15 @@ function orderColumns(
         // A tap extension starts or stops at the facing contact. At
         // a terminal column it does not pass through unrelated bodies.
         if (taps.length)
-          for (const { tap, left, right } of tapEnds[i]!) {
+          for (const end of tapEnds[i]!) {
+            if ("peers" in end) {
+              if (!(prefix.mask & end.peers))
+                delta += returnDemand * end.extendLeft;
+              if (!(remaining & end.peers))
+                delta += returnDemand * end.extendRight;
+              continue;
+            }
+            const { tap, left, right } = end;
             if (crossesTap(tap, prefix.mask)) {
               through -= returnDemand;
               delta += returnDemand * (left - width / 2);

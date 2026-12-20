@@ -18,6 +18,7 @@ import {
   stripShortlist,
 } from "../src/v2/placer-flow-starts.js";
 import { placementSignatureV2 } from "../src/v2/placer-small-exact.js";
+import { poseOf } from "../src/v2/placer-scoring.js";
 import { circuit } from "./document-fixture.js";
 import { cascade, namedPorts } from "./v2-search-fixtures.js";
 
@@ -316,8 +317,8 @@ function signalColumn(id: string, width = 80) {
   };
 }
 
-it("faces the nearest contacts across a return between two wide columns", () => {
-  const { ir, seed } = prepare(
+function wideReturn() {
+  return prepare(
     circuit(
       {
         driver: "opamp",
@@ -339,6 +340,51 @@ it("faces the nearest contacts across a return between two wide columns", () => 
       },
     ),
   );
+}
+
+it("charges an extension within the end column of a trunk", () => {
+  const { ir, seed } = wideReturn();
+  const loop = { ...ir, flowPairs: [], nets: new Map(ir.nets) };
+  loop.nets.delete("input");
+  loop.nets.delete("read");
+  // The trunk contact lies at x=0, one step nearer the left edge
+  // than the right. The feedback tap in the same column is at x=7.
+  const position = (id: string, x: number) => {
+    const at = seed.placements.get(id),
+      device = ir.instances.get(id);
+    const pin = at && device && poseOf(device, at)?.pinOffsets.get("OUT");
+    if (!at || !pin) throw Error("missing contact");
+    seed.placements.set(id, {
+      ...at,
+      position: { ...at.position, x: x * ir.grid - pin.contact.x },
+    });
+  };
+  position("driver", 14);
+  position("buffer", 0);
+  position("middle", -6);
+  const stack = {
+    ...signalColumn("driver"),
+    members: ["driver", "middle", "buffer"],
+  };
+  const units = [stack, signalColumn("sink"), signalColumn("drive")];
+  const map = new Map(
+    units.flatMap((u, i) => u.members.map((id) => [id, i] as const)),
+  );
+  const [trunk, shortReturn] = signalOrdersV2(
+    loop,
+    units,
+    map,
+    seed,
+    () => false,
+  );
+  // With the sink to the right the tap needs no extension. Without
+  // the tap the shorter trunk has the sink to the left.
+  expect(trunk).toEqual([2, 1, 0]);
+  expect(shortReturn).toEqual([2, 0, 1]);
+});
+
+it("faces the nearest contacts across a return between two wide columns", () => {
+  const { ir, seed } = wideReturn();
   // Isolate the feedback cut. Both columns have identical width and
   // live demand. The driver input faces left, the buffer output right.
   const loop = { ...ir, flowPairs: [], nets: new Map(ir.nets) };
