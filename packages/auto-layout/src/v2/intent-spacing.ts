@@ -367,21 +367,17 @@ export function branchSpacing(
       }
       return true;
     },
-    improves(next: Graph) {
+    improves(next: Graph, direction: "widen" | "either" = "either") {
       return bounds.some((span) => {
+        if (span.axis === "y" && !span.reference) return false;
         const gap = separation(next.parts, span);
         if (gap === undefined) return false;
         const d = span.b[span.axis] - span.a[span.axis];
-        if (span.axis === "x")
-          return (
-            (d < dropRoom * ir.grid && gap > d) ||
-            (span.reference && d > localControl * ir.grid && gap < d)
-          );
-        return (
-          Number.isFinite(span.max) &&
-          ((d > rowPitch * ir.grid && gap < d) ||
-            (d < leadRoom * ir.grid && gap > d))
-        );
+        const room = span.axis === "x" ? dropRoom : leadRoom;
+        if (d < room * ir.grid && gap > d) return true;
+        if (direction === "widen" || !span.reference) return false;
+        const reach = span.axis === "x" ? localControl : rowPitch;
+        return d > reach * ir.grid && gap < d;
       });
     },
     recoversRow(before: Graph, after: Graph) {

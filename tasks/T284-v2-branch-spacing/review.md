@@ -1,175 +1,193 @@
 # T284 review
 
-## PR 290 revision
+## V2 initial placement
 
-The review of `24c78a88` found two ways to miss a repair and an
-incomplete test for a spacing improvement. All four additional tests
-failed on that commit. Fixing the first two points left two tests
-failing. The final comparison passed all 19 branch-spacing tests.
+The two primary layouts supply terminal identities and relative
+distances before routing. On a physical control net, detect a local
+reference only when a diode-connected device drives another device
+of its family and polarity. Keep separate drops on a shared control
+row distinguishable. For a change in a vertical branch, try moving
+the row, the conducting column and the next matched tier with their
+taps and dedicated supply leads. Check the result again on the
+emitted drawing.
 
-- A long original reference can stay, but its starting length cannot
-  redefine a row. When considering the cost of a corner, compare the
-  excess over six grid steps before and after on the same link. A move
-  from 18 to 12 recovers a whole row. A move from 11 to two recovers
-  only five excess steps.
-- Keep the spacing search available even when there is no crossing
-  or bend. Leave the early exit for ordinary placement searches.
-- Compare aligned tips and parallel overlap at both distances during
-  projection and on the emitted drawing. An improvement at two steps
-  can break a tie, but cannot hide worse overlap at one step.
+The initial spacing search has three sweeps of at most 1,200 offers
+and six emitted trials in total. If an earlier placement lost an
+interval and no alternative qualifies, the affected suffix may run
+once more with its own original limits. A rejected or interrupted
+repair leaves the verified drawing available. V1, the fixed-device
+router, public scoring and the input panel are unchanged. The
+planner never reads example names, reference positions or a fold.
 
-An extra sweep with two straight drain or collector connections
-varied the device family, order, reflection, length and offset. In
-each group of 64, the intended clearance improved in 60 adjacent
-pairs, 64 pairs two steps apart and 52 pairs with aligned tips.
-No tested clearance became worse. All 192 layouts stayed straight
-and passed replay and integrity checks. These are synthetic checks of
-the placement phase on routed drawings, separate from the panel.
+## Revisions on PR 290
 
-## Initial placement and replay
+- On `24c78a88`, a long initial gap could redefine a full row,
+  a straight drawing could exit before the spacing search, and
+  better alignment of wire ends or less overlap two steps apart
+  could be missed. Four new tests failed. They passed after measuring
+  actual excess over six grid steps, keeping the straight spacing
+  start and checking both distances in projection and replay.
+- On `e581abc6`, a simpler path could still displace a drawing with
+  clearer branch separation. A four-device test reproduced the loss.
+  All verified replacements must now pass the clearance comparison.
+  A change that only improves spacing must also preserve matched
+  tiers and demonstrate a local benefit.
+- Another test on that head used a five-device current reference
+  crossing an unrelated control bus. An earlier start had to save a
+  corner for the spacing projection to be allowed to use it. With
+  that allowance, the search can remove the crossing while recovering
+  a full row. The emitted drawing still has to fit the original
+  corner ceiling. This test failed before the projection fix.
+- The first revision with both fixes took 50.56% more aggregate
+  planning time than early V2. To recover budget, reuse symmetry
+  within a single plan and compilation, score and measure label
+  boxes only for placements that need emission, and skip failed
+  track offers only on the same graph under the same constraints.
+  Repeated offers still consume their original slots. Recheck
+  accepted moves against the current batch. A regression test checks
+  the first proposal of each track start on two graphs. Alternating
+  the three builds across 123 development examples reduced thread
+  CPU in this phase by
+  4.02% compared with the version before these speed changes.
+  A separate comparison varied MOS and BJT reference layouts,
+  reflection, input order and spacing on 64 synthetic graphs.
+  It compared three signal starts with both acceptance outcomes.
+  All 384 candidate streams matched before and after the changes,
+  including the order and geometry of 1,347 emitted proposals.
 
-The new search derives relative pin positions from the first two
-placements before routing. It projects them onto actual pins after
-the ordinary supply and track starts. A proposal moves devices with
-their aligned branches, taps and local markers. The existing route
-builder and the public score are unchanged. No case names, target
-coordinates, panel membership or reference drawings enter the search.
+## Fixed panel on Node 26
 
-I rejected an earlier version that allowed a compact control row to
-split. On that exploratory version both readers preferred the old
-drawing on 12 pairs and the new one on 8. Preserving a row's height
-alone also let a short mirror become a long bias bus. The final
-comparison follows the conductor through taps, checks the spacing
-again after the move, and also protects the original control row
-when a second tier moves. Separate physical trees that share a
-logical name supply no evidence of a local pair.
+The fixed 256 inputs and T281 scorer match T282 (`6b207fcc`).
+Both editor planners ran live in alternating order. Seeds 1 and
+42 used verified T282 snapshots. The editor comparison with early
+V2 used both planners live. Each seed and editor run reproduced the
+same plans, edits, drawings, terminal checks and scores before and
+after the speed changes. The two final editor runs produced identical
+T284 snapshots. Replaying both sides verified every status and score.
 
-The additional start has three sweeps of at most 1,200 proposals
-and at most six emitted trials in total. If the ordinary starts
-lose an interval and no replacement qualifies, a retry can revisit
-the remaining starts once, with their original individual limits.
-Reusing the verified graph avoids rebuilding it after each winner.
-A rejected or interrupted repair leaves the verified winner in place.
-
-## Paired validation on Node 26
-
-Compared with T282 at `6b207fcc` using the same T281 scorer and the
-fixed 256 inputs in each mode. Both editor planners ran live in
-alternating order. The two extra seeds used verified T282 snapshots.
-Independent replay reproduced the statuses, drawing hashes and scores
-on both sides. I checked the plan and edit hashes against the captured
-runs. Both live editor runs produced identical T284 snapshots.
-
-The table counts paired native V2 drawings. Better and worse refer to
-lower and higher energy. Wire is in canvas units. Near taps counts
-crossings close to visible junctions. The fixed group is the 50
-highest-energy T282 drawings. Reselecting the worst 50 kept the
-same members in each comparison.
+The table counts paired native V2 outputs. Lower energy is better.
+Changes are T284 minus T282, wire length is in canvas units and
+near taps counts crossings near visible junctions. Fixed 50 uses
+the 50 highest-energy T282 drawings. The membership was unchanged
+after reranking each run.
 
 | Group       | Native | Better | Worse |  Energy | Crossings | Visible turns |  Wire | Near taps |
 | ----------- | -----: | -----: | ----: | ------: | --------: | ------------: | ----: | --------: |
-| Editor      |    250 |     47 |    22 | -0.126% |        -1 |            -9 | -1890 |        -8 |
-| Development |    123 |     36 |    12 | -0.219% |        -1 |            -9 | -1320 |        -6 |
-| Validation  |     29 |      4 |     8 | -0.023% |         0 |             0 |  -130 |        -1 |
+| Editor      |    250 |     51 |    22 | -0.108% |        -1 |            -6 | -2530 |        -8 |
+| Development |    123 |     40 |    12 | -0.196% |        -1 |            -7 | -1890 |        -6 |
+| Validation  |     29 |      4 |     8 |  0.015% |         0 |             1 |  -200 |        -1 |
 | Historical  |     98 |      7 |     2 | -0.021% |         0 |             0 |  -440 |        -1 |
-| Fixed 50    |     50 |     19 |     4 | -0.106% |        -1 |            -4 | -1340 |        -3 |
-| Seed 1      |    249 |     40 |    17 | -0.120% |        -1 |            -7 | -2960 |       -10 |
-| Seed 42     |    250 |     41 |    16 | -0.139% |        -1 |            -9 | -2860 |       -10 |
+| Fixed 50    |     50 |     22 |     4 | -0.096% |        -1 |            -3 | -1660 |        -3 |
+| Seed 1      |    249 |     47 |    17 | -0.117% |        -1 |            -7 | -2800 |        -9 |
+| Seed 42     |    250 |     47 |    16 | -0.135% |        -1 |            -9 | -2570 |        -9 |
 
-All three comparisons retained every status and had no integrity
-failure. There were four refusals in each mode, two fallbacks in
-editor mode and seed 42, and three for seed 1. Of 249 common native
-cases, 28 improved on every run and 11 scored worse on every run.
-In the editor run 26 layouts used more wire, at most 40 extra units.
-One layout used an additional visible corner. No layout increased
-its crossings. All 69 changed editor drawings moved devices. Of
-these, 64 moved more than one functional device. Compared with
-the first PR head, eight more drawings improved. The remaining
-editor results matched the previous drawings exactly.
+All modes kept the same four refusals. The editor and seed 42
+kept two fallbacks and seed 1 kept three. No integrity check
+failed. Of 249 common native cases, 33 improved in all runs and
+11 scored worse in all runs. The validation fold regressed by
+0.015% in editor mode. Its energy fell by 0.136% and 0.139% on
+the other two seeds.
+
+All 73 changed editor drawings moved functional devices and 67
+moved several. No crossing count rose. Three layouts lost turns
+and one gained a turn. Wire length fell on 41 and rose on 24
+by at most 40 units. The worst 50 gained little on the public score.
 
 ## Reading the schematics
 
-Measure the same two facing channel terminals before and after each
-move. Count a reference where a diode-connected device also drives
-another control of the same kind and polarity on that physical tree.
-A gap under two grid steps can leave too little room for the contact.
-A gap over six spans more than a device row. Excess sums only the
-portion beyond six. One unchanged drawing in each run could not be
-reconstructed for this diagnostic.
+Compare the same two terminals on each side of the trial. Excess
+sums the vertical distances above six grid steps. One unchanged
+native drawing in each run lacked a reconstructed graph. The last
+two columns count original alignments in changed drawings and
+protected supply drops across the entire sample. None were lost.
 
-| Run     | Reference links | Under 2 |    Over 6 |    Excess | Preserved alignments | Dedicated drops |
-| ------- | --------------: | ------: | --------: | --------: | -------------------: | --------------: |
-| Editor  |             651 | 45 → 14 |  103 → 96 | 807 → 750 |                 1092 |            1367 |
-| Seed 1  |             649 | 37 → 16 | 114 → 109 | 908 → 869 |                  953 |            1360 |
-| Seed 42 |             652 | 39 → 18 | 113 → 108 | 912 → 874 |                  975 |            1359 |
+| Run     | Reference links | Under 2 |    Over 6 |    Excess | Alignments | Drops |
+| ------- | --------------: | ------: | --------: | --------: | ---------: | ----: |
+| Editor  |             651 | 45 → 14 |  103 → 96 | 807 → 749 |       1197 |  1367 |
+| Seed 1  |             649 | 37 → 17 | 114 → 109 | 908 → 877 |       1095 |  1360 |
+| Seed 42 |             652 | 39 → 19 | 113 → 108 | 912 → 882 |       1103 |  1359 |
 
-Alignments are counted on changed drawings. No measured alignment
-or protected supply lead was lost. The number of editor drawings
-with at least one reference outside the interval fell from 84 to 64.
-Of the 96 remaining long links, 88 have at least one endpoint in a
-horizontal group with another transistor. A long link can preserve
-a useful tier. Eight links returned to within six steps. One went
-from three to eleven while two others shortened in the same drawing.
-Of 994 adjacent pairs of distinct drops on a common control row, the
-number closer than four grid steps fell from 23 to 21. Parallel
-overlap one grid apart on different nets fell from 6,159 to 6,085
-grid steps.
+In editor mode, drawings with at least one gap outside the interval
+fell from 84 to 64. Eight long links returned to range. One went
+from three to eleven steps while two other references in that drawing
+shortened. Of 96 remaining long links, 88 have at least one endpoint
+in another horizontal transistor group. Pulling them closer can
+split a useful row. Of 994 distinct neighbouring drops on common
+control rows, those closer than four steps fell from 23 to 21.
+Parallel overlap one step apart on different nets fell from 6,159
+to 6,065 grid steps.
 
-Eight independent visual model sessions gave two readings per pair
-on all 69 changed editor drawings and nine identical controls. The
-readers saw opposite orders without scores or version labels.
-I retained the readings for 61 pairs from the first review after checking both
-ordered PNG hashes for each. Two new readers compared the remaining
-eight pairs and nine controls. All 156 image hashes match.
+Comparing the final drawings by branch clearance, 43 improved,
+206 tied and none regressed. This comparison includes same-net runs,
+prioritizes one-step separation and checks short links between
+forks, nearby crossings and aligned ends on different nets. Of
+49 measurable drawings in the fixed 50, 24 improved by this check.
+Their excess reference length fell from 404 to 369 grid steps.
 
-- Both preferred the new version on six pairs and the old version
-  on none. Both tied on 50 pairs. Ten pairs had one vote for the new
-  version and one tie, one had a vote for the old version and a tie,
-  and two split evenly between versions. Both tied on every control.
-- A straighter bias line saves two turns and 170 units of wire but adds
-  two grid steps of adjacent parallel overlap. On other drawings
-  a shorter tail moves the ground symbol closer to a supply run, and
-  input devices can be harder to distinguish when unrelated neighbours
-  occupy the same row.
-- Among the 22 energy regressions, six were preferred by at least
-  one reader, and 16 were ties for both. Both readers preferred
-  the reference shortened from 18 to five steps despite its extra
-  turn and higher energy. The earlier crowded pair widened from two
-  to five steps. One reader preferred it and one tied.
+Six fresh visual model sessions read the 73 changed pairs and nine
+identical controls. Two readers saw each pair in opposite orders,
+with scores and identities hidden. The 164 ordered images were
+checked by SHA-256. These opinions concern traceability only.
 
-The visual assessments describe traceability. They do not establish
-electrical performance. The panel is a deduplicated subset and no
-claim is made about the other inputs.
+- Both chose T284 on nine pairs, T282 on one and a tie on 42.
+  One chose T284 and one tied on eleven pairs. One chose T282
+  and one tied on eight pairs. Two pairs split evenly. Both
+  tied every identical control.
+- Of 26 changed in the fixed 50, three received two votes for
+  T284, 17 tied twice and six had differing assessments.
+- Of the 22 score losses, 20 recovered at least one reference to
+  the two-to-six-step interval. Two had both votes for T284,
+  twelve had both votes for a tie and eight had different votes.
+  Both readers favoured bringing an 18-step reference down to five
+  despite its extra turn. The shared control whose exits widened
+  from two to five steps received one vote for T284 and one tie.
+- Both readers preferred T282 on a two-stage amplifier. The new
+  drawing saved 130 wire units at the same turn and crossing counts.
+  The older drawing separated two long horizontal paths earlier,
+  making the gate connection easier to follow. Local clearance
+  checks do not capture every long-range visual grouping.
 
-## Runtime and checks
+A separate follow-up examined all 110 remaining out-of-range
+references with 18 in-range controls. Six other model sessions
+saw only the final sheet and a highlighted pair, with one reading
+per link. Of 96 long links, readers would keep 85, shorten seven
+and widen four. Of 14 short links they would keep 13. The remaining
+short link and six controls drew requests for more room. Proposals
+to shorten a branch usually aligned a gate with a bias run or
+a neighbouring transistor row. The numeric interval alone is a
+poor guide to whether to move an entire group.
 
-Five workers ran the paired editor timings. The sum of planning
-times rose 2.52% against T282 and thread CPU rose 2.50%. P95 went
-from 23.68 s to 24.26 s. No individual planning time rose over 50%.
-In a separate live pairing with the original V2 at `133aada5`,
-the aggregate increases were 49.31% and 48.65% respectively.
-The 50% allowance applies to the whole panel. In the historical
-comparison 123 individual times rose over 50% and the original
-worst 50 took 66.20% longer. The energy reduction for that fixed
-group was 15.79% across all iterations.
+## Timing and verification
+
+Five workers ran each live pairing. Aggregate planning time and
+thread CPU rose 1.76% and 1.68% against T282. The 95th
+percentile went from 21.21 to 21.93 seconds. No input took over
+50% longer than T282.
+Comparing with early V2 at `133aada5`, total planning time rose
+42.87% and thread CPU rose 42.95%. The 50% limit applies
+to the aggregate. 117 individual inputs exceeded a 50% increase
+and the original fixed worst 50 took 59.73% longer.
+That group's energy fell 15.78% across all iterations.
 
 The source and runtime manifest has SHA-256
-`7f8a27bb2730432900e3763603cca3f8d6a3ad22bede144f68aa80fffa890fc0`.
+`4f0f14021cbb7c80310de8317e9a9ea8ac49cc9fc8b59e9089b5bf7db5eb9e7d`.
 The editor snapshot has SHA-256
-`cbb9a535b8399c2e5f30a0b0b70cc211c3234c3fe5a7c06e560c4eb6062a0a06`.
+`0f2b3d8a3b0356583f7fde6cc012c6f419185b2c800813f9f8c7efcc04039b0a`.
 
-A separate sweep of 128 generated branch circuits gave 24 score
-improvements and 104 ties, with four fewer turns and 980 less wire.
-A second set of 128 changed order, naming, polarity and device family
-at seed 7. Of 64 MOS layouts, 14 improved. Of 64 BJT layouts,
-12 improved. The others tied. The total wire length fell by 940.
-Neither sweep added a crossing, a turn or a refusal. Four individual
-examples used up to 30 more units of wire across the two sweeps.
+Separate synthetic checks changed device names and order, polarity,
+fan-out, loading and device family. In two 128-input banks, 23
+and 26 improved with no score loss, added crossing, added turn or
+fallback. Four used up to 30 more units of wire. In 192 straight
+layouts, clearance improved in 180 and none gained a bend. Of
+96 alternative parallel placements, all 64 crowded ones were
+rejected and all 32 clear ones passed. On 42 of 64 crossed
+reference fixtures a saved corner exposed an extra proposal
+with fewer crossings and full-row recovery. The latter are checks
+of the placement phase on routed inputs.
 
-Node 26.7.0 and pnpm 11.16.0 passed the plan's build, static
-checks, 2,315 auto-layout tests and 126 editor tests. Lint reported
-5,600 existing warnings and no new warnings on the changed lines.
-On the first head the sandbox denied `ps` in the bridge worker
-cleanup test. Both heads passed the full slow suite with process
-inspection available. The revised version passed all 100 tests in
-18 files in 384.25 seconds with two workers.
+Node 26.7.0 and pnpm 11.16.0 passed the planned build and static
+checks, 2,318 auto-layout tests, 126 editor tests and all 100
+slow tests in 18 files. The two-worker slow run took 396.20 seconds.
+The bridge cleanup assertion needed local process inspection after
+`ps` was denied in the sandbox. Lint reported 5,600 existing warnings
+and no new warnings on changed lines.

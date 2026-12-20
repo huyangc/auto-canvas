@@ -76,7 +76,7 @@ export function branchClearance(
 
 type Clearance = ReturnType<typeof branchClearance>;
 
-// Compare a pure spacing change in both projection and replay. A
+// Compare branch clearance in both projection and replay. A
 // shorter run one step apart can become a longer run two steps apart.
 export function clearanceChange(before: Clearance, after: Clearance) {
   if (

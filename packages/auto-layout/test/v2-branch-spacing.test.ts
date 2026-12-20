@@ -15,9 +15,13 @@ import {
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
 import { branchPlacements } from "../src/v2/intent-shifts.js";
 import { measure } from "../src/v2/topology-cost.js";
+import { initialLayouts } from "../src/v2/topology-search.js";
+import { functionalRelations } from "../src/v2/functional-relations.js";
+import { branchChoices } from "../src/v2/intent-choices.js";
 import { branchClearance } from "../src/v2/intent-clearance.js";
 import { routeLayoutV2 } from "../src/v2/pathfinder-router.js";
 import {
+  type Graph,
   connect,
   graphParts,
   guideGraph,
@@ -119,6 +123,182 @@ it("measures recovery against a row even if the original reference was already l
   expect(span.recoversRow(spaced(11), spaced(2))).toBe(false);
   expect(span.recoversRow(spaced(18), spaced(13))).toBe(false);
   expect(span.keeps(spaced(19))).toBe(false);
+  expect(span.improves(spaced(6))).toBe(true);
+  expect(span.improves(spaced(6), "widen")).toBe(false);
+  const narrow = branchSpacing(ir, paths, spaced(1));
+  expect(narrow.improves(spaced(2), "widen")).toBe(true);
+});
+
+it("reuses failed track offers only for the same graph and keeps the trial order", () => {
+  const { ir, seed } = bank();
+  const rejected = new WeakMap<Graph, Set<string>>();
+  for (const y of [160, 220]) {
+    const start = seed(y);
+    const g = guideGraph(ir, routeLayoutV2(ir, start, resolver, options));
+    const stop = () => false;
+    if (!g) throw Error("Missing signal graph");
+    const related = functionalRelations(ir, g, resolver, stop, "intent");
+    if (!related) throw Error("Missing signal relationships");
+    const tracks = initialTracks(ir, [start], options);
+    expect(rejected.has(g)).toBe(false);
+    const first = (
+      target: "contacts" | "junctions" | "approaches",
+      reuse: boolean,
+    ) => {
+      const trials = initialLayouts(ir, g, start, resolver, stop, undefined, {
+        goal: "tracks",
+        start: { tracks, target },
+        related,
+        ...(reuse ? { rejected } : {}),
+      });
+      return trials.next().value;
+    };
+    for (const target of [
+      "contacts",
+      "junctions",
+      "approaches",
+      "contacts",
+    ] as const) {
+      const expected = first(target, false);
+      expect(expected).toBeDefined();
+      expect(first(target, true)).toEqual(expected);
+      expect(rejected.get(g)?.size).toBeGreaterThan(0);
+    }
+  }
+});
+
+it("uses a saved corner to recover a full reference row and avoid a crossing", () => {
+  // The diode and mirror share a gate below an unrelated control
+  // bus. Moving the reference above the bus can remove the crossing,
+  // but the shared gate then has one additional turn.
+  const doc = circuit(
+    { up: "pmos", diode: "nmos", mirror: "nmos", left: "pmos", right: "nmos" },
+    {
+      ref: ["up.D", "diode.D", "diode.G", "mirror.G"],
+      line: ["left.G", "right.G", "up.G"],
+    },
+  );
+  const ir = compileCircuitV2(doc, resolver, options);
+  if ("error" in ir) throw Error(ir.error.message);
+  const seed: PlacementCandidateV2 = {
+    tag: "reference",
+    addedMarkers: [],
+    reservedLabelBoxes: [],
+    proxyEnergy: 0,
+    placements: new Map([
+      ["up", placement(100, 100)],
+      ["diode", placement(100, 340)],
+      ["mirror", placement(0, 340, "horizontal")],
+      ["left", placement(-90, 260, "horizontal")],
+      ["right", placement(310, 260)],
+    ]),
+  };
+  const stop = () => false;
+  const emit = (layout: ReturnType<typeof routeLayoutV2>) => {
+    const e = emitAndPolishLayoutV2(ir, layout, resolver, options);
+    if (!e?.gate0.ok) throw Error("Missing reference layout");
+    const tx = replayEdits(doc, resolver, e.result.edits);
+    if (!tx.ok) throw Error("Failed to replay the reference layout");
+    const graph = feedback(ir, seed, tx.document, resolver, stop);
+    if (!graph) throw Error("Missing reference graph");
+    return measure(ir, graph);
+  };
+  const prior = emit(routeLayoutV2(ir, seed, resolver, options));
+  expect([prior.crossings, prior.bends]).toEqual([1, 3]);
+  const related = functionalRelations(
+    ir,
+    prior.graph,
+    resolver,
+    stop,
+    "intent",
+  );
+  if (!related) throw Error("Missing placement relationships");
+  const paths = initialBranchPaths(ir, initialTracks(ir, [seed], options), [
+    seed,
+  ]);
+  const first = (savedTurn: boolean) => {
+    const objective = { goal: "spacing" as const, paths, related, savedTurn };
+    const result = initialLayouts(
+      ir,
+      prior.graph,
+      seed,
+      resolver,
+      stop,
+      undefined,
+      objective,
+    ).next();
+    if (result.done) throw Error("No spacing proposal");
+    return emit(result.value);
+  };
+  const limited = first(false);
+  expect(limited.bends).toBeLessThanOrEqual(prior.bends);
+  const saved = first(true);
+  expect([saved.crossings, saved.bends]).toEqual([0, 4]);
+  expect(
+    branchSpacing(ir, paths, prior.graph).recoversRow(prior.graph, saved.graph),
+  ).toBe(true);
+});
+
+function drainPair(x: number, y: number, lower = x) {
+  const doc = circuit(
+    { a: "pmos", b: "nmos", c: "pmos", d: "nmos" },
+    { left: ["a.D", "b.D"], right: ["c.D", "d.D"] },
+  );
+  const ir = compileCircuitV2(doc, resolver, options);
+  if ("error" in ir) throw Error(ir.error.message);
+  const seed: PlacementCandidateV2 = {
+    tag: "straight",
+    addedMarkers: [],
+    reservedLabelBoxes: [],
+    proxyEnergy: 0,
+    placements: new Map([
+      ["a", placement(100, 100)],
+      ["b", placement(100, 300)],
+      ["c", placement(x, y, "horizontal")],
+      ["d", placement(lower, y + 200, "horizontal")],
+    ]),
+  };
+  const guide = routeLayoutV2(ir, seed, resolver, options);
+  const stop = () => false;
+  const tracks = initialTracks(ir, [seed], options);
+  const paths = initialBranchPaths(ir, tracks, [seed]);
+  const emit = (layout: typeof guide) =>
+    emitAndPolishLayoutV2(ir, layout, resolver, options);
+  const emitted = emit(guide);
+  if (!emitted?.gate0.ok) throw Error("Missing drain input");
+  const original = { final: emitted.finalDocument, result: emitted.result };
+  return { doc, ir, seed, guide, tracks, paths, emit, original, stop };
+}
+
+it("rejects simpler drain paths that crowd a neighbouring branch", () => {
+  const { ir, paths, original, seed, stop } = drainPair(160, 100, 200);
+  const graph = (drawing: typeof original) => {
+    const g = feedback(ir, seed, drawing.final, resolver, stop);
+    if (!g) throw Error("Missing drain paths");
+    return g;
+  };
+  const before = graph(original);
+  const incumbent = measure(ir, before);
+  expect(incumbent.bends).toBe(2);
+  expect(branchClearance(ir, incumbent, stop).adjacent).toBe(0);
+  // All three straighten the right branch. Only the last preserves
+  // both distances to the left one.
+  const choices = branchChoices(ir, paths, original, before, resolver);
+  for (const x of [130, 140, 150]) {
+    const { original: straight } = drainPair(x, 100);
+    const next = graph(straight);
+    const state = measure(ir, next);
+    expect(state.bends).toBe(0);
+    const space = branchClearance(ir, state, stop);
+    expect([space.adjacent, space.close]).toEqual([
+      x === 130 ? 160 : 0,
+      x === 140 ? 160 : 0,
+    ]);
+    expect(choices.record(straight, next)).toBe(true);
+    expect(choices.choose(original, before, stop)).toBe(
+      x === 150 ? straight : original,
+    );
+  }
 });
 
 // Two independent straight drain connections. Both gate pairs face
@@ -130,33 +310,8 @@ it.each([
 ] as const)(
   "improves %s clearance without a bend or a crossing",
   (metric, x, y) => {
-    const doc = circuit(
-      { a: "pmos", b: "nmos", c: "pmos", d: "nmos" },
-      { left: ["a.D", "b.D"], right: ["c.D", "d.D"] },
-    );
-    const ir = compileCircuitV2(doc, resolver, options);
-    if ("error" in ir) throw Error(ir.error.message);
-    const seed: PlacementCandidateV2 = {
-      tag: "straight",
-      addedMarkers: [],
-      reservedLabelBoxes: [],
-      proxyEnergy: 0,
-      placements: new Map([
-        ["a", placement(100, 100)],
-        ["b", placement(100, 300)],
-        ["c", placement(x, y, "horizontal")],
-        ["d", placement(x, y + 200, "horizontal")],
-      ]),
-    };
-    const guide = routeLayoutV2(ir, seed, resolver, options);
-    const stop = () => false;
-    const tracks = initialTracks(ir, [seed], options);
-    const paths = initialBranchPaths(ir, tracks, [seed]);
-    const emit = (layout: typeof guide) =>
-      emitAndPolishLayoutV2(ir, layout, resolver, options);
-    const emitted = emit(guide);
-    if (!emitted?.gate0.ok) throw Error("Missing straight input");
-    const original = { final: emitted.finalDocument, result: emitted.result };
+    const { doc, ir, seed, guide, tracks, paths, emit, original, stop } =
+      drainPair(x, y);
     const analyze = (doc: typeof original.final) => {
       const graph = feedback(ir, seed, doc, resolver, stop);
       if (!graph) throw Error("Missing straight branch");

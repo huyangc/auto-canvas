@@ -2720,7 +2720,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   and set of device displacements once, even when multiple approach
   distances or different signals propose it. Keep its highest rank,
   breaking ties in generation order. Apply the sweep limit again
-  to the expanded moves.
+  to the expanded moves. On the same graph and under the same
+  constraints, signal starts can skip a move that already failed
+  projection. Charge it to each start as usual. Recheck every
+  accepted move against the current batch. Do not share these
+  rejections with the spacing start or a recovery attempt.
 
   Before routing either primary placement, retain relative contact
   distances for the eligible signal tracks. Two channels of the same
@@ -2752,10 +2756,14 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   and potential gains before emitting. Even a drawing without bends
   or crossings can have crowded parallel drops. Allow this spacing
   start on such a drawing, including when the four earlier starts
-  removed the last bend. If the four starts lost an interval and
-  no alternative qualifies, retry only the affected
-  suffix once from the last intact placement. Keep the original
-  limits for each goal and stop at the first qualified repair.
+  removed the last bend. If those starts saved a visible corner, a
+  spacing proposal that recovers a full row of excess reference
+  length may restore one bend within the same wire limit. Count it
+  once across the entire batch. Keep the final checks below. If the
+  four starts lost an interval and no alternative qualifies, retry
+  only the affected suffix once from the last intact placement. Keep
+  the original limits for each goal and stop at the first qualified
+  repair.
 
   In the projected searches, account for a crossing within one grid
   step of a branching point on either participating lead. Count the
@@ -2831,12 +2839,17 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   keep it unless a qualified drawing scores better. Otherwise rank
   the qualified repairs on the same energy and keep the provisional
   winner if none qualify. Do not introduce another one-grid link
-  between forks. For a pure spacing change, preserve matched tiers
-  and require a measurable improvement in the reference or nearby
-  conductors. Check crossings near a branch, aligned ends on
+  between forks. Check crossings near a branch, aligned ends on
   different nets and parallel overlap, giving priority to runs one
-  grid step apart. Separating aligned ends or reducing overlap two
-  steps apart can each qualify when the closer runs are preserved.
+  grid step apart. Enforce these clearance checks on every completed
+  replacement, including a simpler path. Rebuilding a path and
+  widening a crowded landing can move the ends of a run, so these
+  proposals can proceed to the full drawing for comparison. Check
+  other compaction proposals in projection as well. For a pure
+  spacing change, preserve matched tiers and require a measurable
+  improvement in the reference or nearby conductors. Separating
+  aligned ends or reducing overlap two steps apart can each qualify
+  when the closer runs are preserved.
   These comparisons do not change the public score.
 
 - **V2 functional energy.** Keep the ordinary wiring metric for
