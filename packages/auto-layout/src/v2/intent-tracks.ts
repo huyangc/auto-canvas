@@ -132,7 +132,11 @@ export function initialTracks(
 
 // Move conducting columns and matching rows as units. Only couple a
 // dimension that is already aligned, leaving the other one free.
-export function alignedBranches(ir: CompiledCircuitIR, g: Graph) {
+export function alignedBranches(
+  ir: CompiledCircuitIR,
+  g: Graph,
+  includeControlRows = false,
+) {
   const held = {
     x: new Map<string, Set<string>>(),
     y: new Map<string, Set<string>>(),
@@ -165,6 +169,32 @@ export function alignedBranches(ir: CompiledCircuitIR, g: Graph) {
       const p = g.parts.get(a),
         q = g.parts.get(b);
       if (p && q && p.at.position.y === q.at.position.y) tie("y", a, b);
+    }
+  if (includeControlRows)
+    for (const { memberIds } of ir.mirrorGroups) {
+      const rows = new Map<string, string>();
+      for (const id of memberIds) {
+        const p = g.parts.get(id);
+        const q = p?.instance.channel
+          ? p.pins.get(p.instance.channel.gate)
+          : undefined;
+        if (!q || !q.outward.x || ir.passSwitches.ids.has(id)) continue;
+        const net = ir.roles.pinNet(id, q.name);
+        if (
+          net === undefined ||
+          ir.nets.get(net)?.policy === "local-port-clusters"
+        )
+          continue;
+        const key = JSON.stringify([
+          net,
+          p?.instance.kind,
+          p?.instance.polarity,
+          q.y,
+        ]);
+        const prev = rows.get(key);
+        if (prev !== undefined) tie("y", prev, id);
+        else rows.set(key, id);
+      }
     }
   // At the standard two-grid seat the marker and host can travel
   // together. Moving either end alone would shorten or bend the stub.

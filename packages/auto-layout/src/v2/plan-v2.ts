@@ -1,3 +1,4 @@
+import { initialBranchPaths } from "./intent-spacing.js";
 import { initialTracks } from "./intent-tracks.js";
 import { initialColumns } from "./intent-columns.js";
 import {
@@ -470,6 +471,7 @@ export function planAutoLayoutV2(
         const trackPlans = fixed.size
           ? []
           : initialTracks(compiled, primary, options);
+        const branchPaths = initialBranchPaths(compiled, trackPlans, primary);
         routeCandidates(primary);
         const primaryRouteCount = routedList.length;
 
@@ -555,6 +557,7 @@ export function planAutoLayoutV2(
                 stopped,
                 columnPlans,
                 trackPlans,
+                branchPaths,
               )
             : undefined;
           // Stage 4: Emit transaction edits, polish labels, and score with Energy v2 + Gate 0

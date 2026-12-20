@@ -1,0 +1,524 @@
+import { createEmptyProject } from "@icm/model";
+import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
+import { expect, it } from "vitest";
+import { placement } from "../src/geometry.js";
+import { initialTracks } from "../src/v2/intent-tracks.js";
+import {
+  initialBranchPaths,
+  branchSpacing,
+  companionRows,
+} from "../src/v2/intent-spacing.js";
+import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
+import { branchPlacements } from "../src/v2/intent-shifts.js";
+import { measure } from "../src/v2/topology-cost.js";
+import { branchClearance } from "../src/v2/intent-clearance.js";
+import { routeLayoutV2 } from "../src/v2/pathfinder-router.js";
+import { connect, graphParts, guideGraph } from "../src/v2/topology-graph.js";
+import type { PlacementCandidateV2 } from "../src/v2/types.js";
+import { circuit } from "./document-fixture.js";
+
+const resolver = createProjectSymbolResolver(
+  createEmptyProject("branch", "Branch"),
+  builtInSymbols,
+);
+const options = { search: { seed: 42, evaluations: 4 } };
+
+function bank(shared = true, extra = false) {
+  const doc = circuit(
+    {
+      up: "pmos",
+      drive: "nmos",
+      out: "pmos",
+      supply: "vdd-port",
+      ground: "ground",
+      ...(extra ? { tap: "nmos" } : {}),
+    },
+    {
+      top: ["up.S", "out.S", "supply.P"],
+      reference: [
+        "up.D",
+        "drive.D",
+        "up.G",
+        ...(shared ? ["out.G"] : []),
+        ...(extra ? ["tap.D"] : []),
+      ],
+      ...(shared ? {} : { external: ["out.G"] }),
+      output: ["out.D"],
+      input: ["drive.G", ...(extra ? ["tap.G"] : [])],
+      ...(extra ? { base: ["tap.S"] } : {}),
+      low: ["ground.0", "drive.S"],
+    },
+  );
+  const ir = compileCircuitV2(doc, resolver, options);
+  if ("error" in ir) throw new Error(ir.error.message);
+  function seed(y = 160, x = 200, dx = 0, dy = 0): PlacementCandidateV2 {
+    return {
+      tag: "start",
+      addedMarkers: [],
+      reservedLabelBoxes: [],
+      proxyEnergy: 0,
+      placements: new Map([
+        ["up", placement(100 + dx, 100 + dy)],
+        ["drive", placement(100 + dx, y + dy)],
+        ["out", placement(x + dx, 100 + dy, "horizontal")],
+        ["supply", placement(110 + dx, 30 + dy)],
+        ["ground", placement(110 + dx, y + 60 + dy)],
+        ...(extra ? [["tap", placement(x + 120 + dx, y + dy)] as const] : []),
+      ]),
+    };
+  }
+  const graph = (...coords: Parameters<typeof seed>) => {
+    const p = graphParts(ir, seed(...coords).placements);
+    if (!p) throw new Error("Missing part");
+    const g = connect(ir, p, []);
+    if (!g) throw new Error("Missing graph");
+    return g;
+  };
+  const paths = initialBranchPaths(ir, initialTracks(ir, [seed()], options), [
+    seed(),
+  ]);
+  return { ir, graph, seed, paths };
+}
+
+it("separates the two driven columns and keeps the reference branch local after translation", () => {
+  const { ir, graph, paths } = bank();
+  const keeps = branchSpacing(ir, paths, graph()).keeps;
+  expect(keeps(graph(160, 200, 120, -40))).toBe(true);
+  expect(keeps(graph(160, 160))).toBe(true);
+  expect(keeps(graph(160, 140))).toBe(false);
+  expect(keeps(graph(310))).toBe(false);
+  expect(keeps(graph(150))).toBe(false);
+});
+
+it("accepts an existing narrow gap and a long span and permits recovery", () => {
+  const { ir, graph, paths } = bank();
+  const keeps = branchSpacing(ir, paths, graph(260, 150)).keeps;
+  expect(keeps(graph(260, 150))).toBe(true);
+  expect(keeps(graph(160, 240))).toBe(true);
+  expect(keeps(graph(260, 140))).toBe(false);
+  expect(keeps(graph(280, 210))).toBe(false);
+});
+
+it("does not infer a common control from a shared supply", () => {
+  const { ir, graph, paths } = bank(false);
+  const keeps = branchSpacing(ir, paths, graph()).keeps;
+  expect(keeps(graph(160, 140))).toBe(true);
+  expect(keeps(graph(310))).toBe(true);
+});
+it("does not shorten an ambiguous multi-branch drain as a two-device reference", () => {
+  const { ir, paths, graph } = bank(true, true);
+  expect(branchSpacing(ir, paths, graph()).keeps(graph(320))).toBe(true);
+});
+
+it("offers both anchors on a translated primary layout with the return attached", () => {
+  const { ir, paths, seed } = bank();
+  const before = structuredClone(paths);
+  const stop = () => false;
+  const projected = routeLayoutV2(
+    ir,
+    seed(300, 240, 40, 20),
+    resolver,
+    options,
+  );
+  expect(projected.unroutedNets).toEqual([]);
+  const g = guideGraph(ir, projected);
+  if (!g) throw new Error("Missing projected branch");
+  const state = measure(ir, g);
+  const moves = [...branchPlacements(ir, state, paths, stop)];
+  const pos = (m: (typeof moves)[number], id: string) => {
+    const c = m.find((x) => "id" in x && x.id === id);
+    return c && "id" in c ? c.at.position : undefined;
+  };
+  expect(
+    moves.some(
+      (m) => pos(m, "drive")?.y === 180 && pos(m, "ground")?.y === 240,
+    ),
+  ).toBe(true);
+  expect(
+    moves.some((m) => pos(m, "up")?.y === 260 && pos(m, "out")?.y === 260),
+  ).toBe(true);
+  expect([...branchPlacements(ir, state, paths, stop)]).toEqual(moves);
+  expect([...branchPlacements(ir, state, paths, () => true)]).toEqual([]);
+  expect(moves.every((m) => m.length <= 12)).toBe(true);
+  expect(g.parts.get("drive")?.at.position.y).toBe(320);
+  expect(paths).toEqual(before);
+});
+
+it("requires a continuous control through the taps before extending a column", () => {
+  const doc = circuit(
+    {
+      up: "pmos",
+      drive: "nmos",
+      copy: "pmos",
+      peer: "nmos",
+      input: "port",
+      supply: "vdd-port",
+      ground: "ground",
+    },
+    {
+      top: ["supply.P", "up.S", "copy.S"],
+      bias: ["up.D", "up.G", "copy.G", "drive.D"],
+      control: ["input.P", "drive.G", "peer.G"],
+      zero: ["drive.S", "peer.S", "ground.0"],
+      a: ["peer.D"],
+      b: ["copy.D"],
+    },
+  );
+  const ir = compileCircuitV2(doc, resolver, options);
+  if ("error" in ir) throw new Error(ir.error.message);
+  function seed(y: number): PlacementCandidateV2 {
+    return {
+      tag: "original",
+      addedMarkers: [],
+      reservedLabelBoxes: [],
+      proxyEnergy: 0,
+      placements: new Map([
+        ["up", placement(100, 100)],
+        ["drive", placement(120, y, "horizontal")],
+        ["copy", placement(250, 100)],
+        ["peer", placement(380, 340)],
+        ["supply", placement(110, 20)],
+        ["ground", placement(110, 420)],
+        ["input", placement(230, 250)],
+      ]),
+    };
+  }
+  const paths = initialBranchPaths(
+    ir,
+    initialTracks(ir, [seed(160)], options),
+    [seed(160)],
+  );
+  const graph = (y: number, detour = false) => {
+    const p = graphParts(ir, seed(y).placements);
+    const left = p?.get("drive")?.pins.get("G"),
+      right = p?.get("peer")?.pins.get("G"),
+      input = p?.get("input")?.pins.get("P");
+    if (!p || !left || !right || !input) throw new Error("Missing control");
+    const tap = { x: input.x, y: detour ? y + 30 : y };
+    const line = (pin: typeof left) =>
+      pin.y === tap.y ? [pin, tap] : [pin, { x: pin.x, y: tap.y }, tap];
+    const g = connect(ir, p, [
+      {
+        netId: "control",
+        junctions: [tap],
+        octilinear: [],
+        polylines: [line(left), line(right), [input, tap]],
+      },
+    ]);
+    if (!g) throw new Error("Missing control tree");
+    return g;
+  };
+  const limits = branchSpacing(ir, paths, graph(160));
+  expect(limits.keeps(graph(340))).toBe(true);
+  expect(limits.keeps(graph(340, true))).toBe(false);
+  expect(limits.keeps(graph(320))).toBe(false);
+  expect(branchSpacing(ir, paths, graph(340)).keeps(graph(340, true))).toBe(
+    false,
+  );
+  expect(limits.recoversRow(graph(340, true), graph(160))).toBe(true);
+});
+
+it("keeps a dedicated interval for each starting pose before routing", () => {
+  const { ir, seed } = bank();
+  const primary = [seed(160, 140), seed(310, 260, -60, 40), seed(180, 340)];
+  const paths = initialBranchPaths(
+    ir,
+    initialTracks(ir, primary, options),
+    primary,
+  );
+  expect(paths.find((t) => t.axis === "y" && t.reference)?.spans).toEqual([
+    2 * ir.grid,
+    6 * ir.grid,
+  ]);
+  expect(paths.find((t) => t.axis === "x" && t.reference)?.spans).toEqual([
+    4 * ir.grid,
+    14 * ir.grid,
+  ]);
+});
+
+it("distinguishes consecutive forks from a harmless straight vertex", () => {
+  const doc = circuit(
+    { a: "resistor", b: "resistor", upper: "resistor", lower: "resistor" },
+    { shared: ["a.1", "b.1", "upper.2", "lower.1"] },
+  );
+  const ir = compileCircuitV2(doc, resolver, options);
+  if ("error" in ir) throw new Error(ir.error.message);
+  const space = (n: number, split = false) => {
+    const dx = n * ir.grid;
+    const parts = graphParts(
+      ir,
+      new Map([
+        ["a", placement(10, 90)],
+        ["b", placement(240, 90)],
+        ["upper", placement(100, 0)],
+        ["lower", placement(100 + dx, 200)],
+      ]),
+    );
+    if (!parts) throw Error("Missing passive branches");
+    const pin = (id: string, name = "1") => {
+      const p = parts?.get(id)?.pins.get(name);
+      if (!p) throw Error("Missing contact");
+      return p;
+    };
+    const a = pin("a"),
+      b = pin("b"),
+      upper = pin("upper", "2"),
+      lower = pin("lower");
+    const first = { x: upper.x, y: a.y },
+      last = { x: lower.x, y: b.y };
+    const vertex = { x: first.x + ir.grid, y: a.y };
+    const graph = connect(ir, parts, [
+      {
+        netId: "shared",
+        octilinear: [],
+        junctions: split ? [first, vertex, last] : [first, last],
+        polylines: [
+          [a, first],
+          [upper, first],
+          ...(split
+            ? [
+                [first, vertex],
+                [vertex, last],
+              ]
+            : [[first, last]]),
+          [lower, last],
+          [last, b],
+        ],
+      },
+    ]);
+    if (!graph) throw Error("Missing passive connection");
+    return branchClearance(ir, graph, () => false);
+  };
+  expect(space(1).taps).toBe(1);
+  expect(space(2).taps).toBe(0);
+  expect(space(2, true).taps).toBe(0);
+});
+
+it("does not turn a compact direct mirror into a long bias bus", () => {
+  const doc = circuit(
+    { a: "nmos", b: "nmos", supply: "vdd-port", g: "ground" },
+    {
+      mirror: ["a.D", "a.G", "b.G"],
+      output: ["b.D", "supply.P"],
+      low: ["g.0", "a.S", "b.S"],
+    },
+  );
+  const ir = compileCircuitV2(doc, resolver, options);
+  if ("error" in ir) throw new Error(ir.error.message);
+  const seed = (x: number): PlacementCandidateV2 => ({
+    tag: "direct",
+    addedMarkers: [],
+    reservedLabelBoxes: [],
+    proxyEnergy: 0,
+    placements: new Map([
+      ["a", placement(100, 100, "horizontal")],
+      ["b", placement(x, 100)],
+      ["supply", placement(x + 10, 40)],
+      ["g", placement(90, 180)],
+    ]),
+  });
+  const primary = [seed(180)];
+  const paths = initialBranchPaths(
+    ir,
+    initialTracks(ir, primary, options),
+    primary,
+  );
+  const graph = (x: number) => {
+    const p = graphParts(ir, seed(x).placements);
+    const a = p?.get("a")?.pins.get("G"),
+      b = p?.get("b")?.pins.get("G");
+    const ref = p?.get("a")?.pins.get("D");
+    if (!p || !a || !b || !ref) throw Error("Missing mirror pins");
+    const tap = { x: a.x + ir.grid, y: a.y };
+    const g = connect(ir, p, [
+      {
+        netId: "mirror",
+        octilinear: [],
+        junctions: [tap],
+        polylines: [
+          [a, tap],
+          [tap, b],
+          [ref, { x: tap.x, y: ref.y }, tap],
+        ],
+      },
+    ]);
+    if (!g) throw Error("Missing mirror");
+    return g;
+  };
+  expect(paths.some((p) => p.reference && p.axis === "x")).toBe(true);
+  const clear = branchSpacing(ir, paths, graph(180));
+  expect(clear.keeps(graph(200))).toBe(true);
+  expect(clear.keeps(graph(330))).toBe(false);
+  expect(branchSpacing(ir, paths, graph(330)).keeps(graph(330))).toBe(true);
+});
+
+it("keeps like-named controls on separate physical trees independent", () => {
+  const doc = circuit(
+    {
+      a: "nmos",
+      b: "nmos",
+      seal: "resistor",
+      sink: "resistor",
+      supply: "vdd-port",
+      g: "ground",
+    },
+    {
+      left: ["a.D", "a.G", "seal.1"],
+      right: ["b.G", "sink.1"],
+      top: ["b.D", "supply.P", "seal.2"],
+      low: ["g.0", "a.S", "b.S", "sink.2"],
+    },
+  );
+  for (const netId of ["left", "right"]) {
+    const id = "name-" + netId;
+    doc.annotations.push({
+      id,
+      kind: "net-label",
+      netId,
+      binding: { kind: "net-name", netId },
+      anchor: { kind: "free", position: { x: 100, y: 50 } },
+      alignment: "middle",
+      rotation: 0,
+      locked: false,
+    });
+    doc.connectivityEvidence.push({
+      id: "claim-" + netId,
+      kind: "name-claim",
+      netId,
+      name: "bias",
+      owner: { kind: "net-label", annotationId: id },
+      scope: "local",
+    });
+  }
+  const ir = compileCircuitV2(doc, resolver, options);
+  if ("error" in ir) throw new Error(ir.error.message);
+  const left = ir.nets.get("left"),
+    right = ir.nets.get("right");
+  if (!left || !right) throw new Error("Missing physical tree");
+  expect(left.logicalNetId).toBe(right.logicalNetId);
+  const seed: PlacementCandidateV2 = {
+    tag: "two",
+    addedMarkers: [],
+    proxyEnergy: 0,
+    reservedLabelBoxes: [],
+    placements: new Map([
+      ["seal", placement(60, 70)],
+      ["sink", placement(260, 120)],
+      ["a", placement(100, 100)],
+      ["b", placement(200, 100)],
+      ["supply", placement(210, 20)],
+      ["g", placement(110, 190)],
+    ]),
+  };
+  const tracks = initialTracks(ir, [seed], options);
+  expect(new Set(tracks.map((t) => t.netId))).toEqual(
+    new Set(["left", "right"]),
+  );
+  expect(initialBranchPaths(ir, tracks, [seed])).toEqual([]);
+});
+
+it("does not generate optional starts in fixed, quick, timed or cancelled searches", () => {
+  const { ir, seed, paths } = bank();
+  expect(paths.length).toBeGreaterThan(0);
+  for (const opts of [
+    { fixedInstanceIds: new Set(["up"]) },
+    { search: { ...options.search, evaluations: 1 } },
+    { search: { ...options.search, signal: AbortSignal.abort() } },
+    { search: { ...options.search, deadline: Infinity } },
+  ]) {
+    expect(
+      initialBranchPaths(ir, initialTracks(ir, [seed()], opts), [seed()]),
+    ).toEqual([]);
+  }
+  expect(
+    initialBranchPaths(ir, initialTracks(ir, [seed()], options), []),
+  ).toEqual([]);
+});
+
+// Both polarities can source a matched bank. The neighbours on its two
+// separate drains have independent controls. Their association is entirely
+// through the two unambiguous series connections.
+it.each([
+  ["pmos", "nmos", "D", "G", "S"],
+  ["nmos", "pmos", "D", "G", "S"],
+  ["pnp", "npn", "C", "B", "E"],
+  ["npn", "pnp", "C", "B", "E"],
+] as const)(
+  "keeps the paired %s branches aligned through independent %s legs",
+  (driver, leg, drain, gate, source) => {
+    function tier(ambiguous: boolean, stagger = 0, flip = false) {
+      const pType = driver.startsWith("p");
+      const doc = circuit(
+        {
+          first: driver,
+          second: driver,
+          l: leg,
+          r: leg,
+          high: "vdd-port",
+          low: "ground",
+          ...(ambiguous ? { third: leg } : {}),
+        },
+        {
+          fixed: [
+            "first." + source,
+            "second." + source,
+            pType ? "high.P" : "low.0",
+          ],
+          return: [
+            "l." + source,
+            "r." + source,
+            pType ? "low.0" : "high.P",
+            ...(ambiguous ? ["third." + source] : []),
+          ],
+          a: [
+            "first." + drain,
+            "first." + gate,
+            "second." + gate,
+            "l." + drain,
+          ],
+          b: [
+            "second." + drain,
+            "r." + drain,
+            ...(ambiguous ? ["third." + drain] : []),
+          ],
+          left: ["l." + gate],
+          right: ["r." + gate, ...(ambiguous ? ["third." + gate] : [])],
+        },
+      );
+      const ir = compileCircuitV2(doc, resolver, options);
+      if ("error" in ir) throw Error(ir.error.message);
+      const x = flip ? 230 : 100,
+        w = flip ? 100 : 230;
+      const y = pType ? 100 : 220,
+        v = 320 - y;
+      const seed: PlacementCandidateV2 = {
+        tag: "column",
+        addedMarkers: [],
+        reservedLabelBoxes: [],
+        proxyEnergy: 0,
+        placements: new Map([
+          ["first", placement(x, y)],
+          ["second", placement(w, y)],
+          ["l", placement(x, v)],
+          ["r", placement(w, v + stagger)],
+          ["high", placement(110, 10)],
+          ["low", placement(240, 310)],
+          ...(ambiguous ? [["third", placement(400, v)] as const] : []),
+        ]),
+      };
+      const paths = initialBranchPaths(ir, initialTracks(ir, [seed], options), [
+        seed,
+      ]);
+      const parts = graphParts(ir, seed.placements);
+      if (!parts) throw Error("Missing tier");
+      const peers = [...companionRows(ir, paths, parts)];
+      return peers.some(
+        ([a, b]) => [a.id, b.id].includes("l") && [a.id, b.id].includes("r"),
+      );
+    }
+    expect(tier(false)).toBe(true);
+    expect(tier(false, 0, true)).toBe(true);
+    expect(tier(true)).toBe(false);
+    expect(tier(false, 10)).toBe(false);
+  },
+);
