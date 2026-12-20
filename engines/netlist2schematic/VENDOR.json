@@ -1260,8 +1260,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "8c26ff57cf326b93e4c0c4a1741a69c7d6219db0af302aad7baa50c1c6da559d",
-        "task": "RSI-layout-round5; RSI-selection-taps; T274; T277",
+        "sha256": "17dc10e744e591a96ab4d51b2bd4cb7e5fc095c195825b5e165cd3024a8d538a",
+        "task": "RSI-layout-round5; RSI-selection-taps; T274; T277; T285",
         "added": true
       }
     },
@@ -1779,8 +1779,8 @@
       "sha256": "62785bfe4cac0b1960083ec4b490a098456b1ed89e3def7c8c01c400041b6d1a",
       "upstreamBlob": "3f46f67ec0321adc55ca6f828b2fd65f99327ea7",
       "local": {
-        "sha256": "2885a0852afbe93a5388e4d7ade92f17cc8945aa282b775f9173f74659d93a53",
-        "task": "T244; RSI-eval100; RSI-eval100-round3; RSI-local-axis"
+        "sha256": "3e3433e252b28a031d277fa619bdfcf1fc6b9073e83fa805404ffe35b98baf9e",
+        "task": "T244; RSI-eval100; RSI-eval100-round3; RSI-local-axis; T285"
       }
     },
     "netlist2schematic/plugins/passive_skeleton/endpoint_taps.py": {
@@ -2207,8 +2207,8 @@
       "sha256": "f3e3475ed421293da1e6f15d7128eda70049a793cace05661a5a07011ddec837",
       "upstreamBlob": "e805dbd0985e9168535cd493c84527468e0cac7b",
       "local": {
-        "sha256": "09ef7bc8ae50c3cd89324f764ac4060286c4af7920cfaf6b70503e470531179c",
-        "task": "RSI-eval100-round3; Routing-reliability-20261212; T277"
+        "sha256": "317945c19ed5ae2f20e1a304214cc089b8ab1fb3c5a334222a103d8aaf86e14a",
+        "task": "RSI-eval100-round3; Routing-reliability-20261212; T277; T285"
       }
     },
     "netlist2schematic/rendering/presentation.py": {
@@ -4177,7 +4177,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "4ee6f9ae2e0fd4188ef81b884b70505189c8f59e683404c88536f752f1bf8973",
+        "sha256": "7b83d08dad630e5d46544cb0139e679da15e9c962820dd75bab542e4a952a9f5",
         "task": "T274; T281; T285",
         "added": true
       }
@@ -4339,7 +4339,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "6dfc3d823de8cd40f4f61f1712e5ecbfa22d868af656a34f2cf654e405825973",
+        "sha256": "211d3a90a14ef736f09e732838c1a6860ebad280a92600d78c81c12351aabce0",
         "task": "T274; T285",
         "added": true
       }
@@ -4933,7 +4933,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "134a7469fcffbdf449f8c84270debd8d06c42981f5a32c783f3e417147b5d106",
+        "sha256": "3a0fe261a2780200b7293ace5853d0d65884f5527094cb8263c6dfeb21c43bb8",
         "task": "T285",
         "added": true
       }
@@ -4942,7 +4942,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "c1ccfbfdbe796fbeb2000120a383e6d83f1a7d0c7a9b584baf4195a08dbbe421",
+        "sha256": "102c25bd2476c1b681bf388d131f0f16aac5acb2377f88bf7f0385d3a33fbb7b",
         "task": "T285",
         "added": true
       }
@@ -4951,7 +4951,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "ff4ed2d234bd63ea021c5c090d5b34065c5354e3b1bcb596e64a48fff77464c7",
+        "sha256": "777a0a1e225171f7e2f6b3fc7edefde4269755fd6a79a20a7e08d8faf2779dab",
         "task": "T285",
         "added": true
       }
@@ -4960,7 +4960,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "34ed0b5d54c356c052d4521aec4747f183118267f514b3f5d97f34337f867d11",
+        "sha256": "832b26812d7e808e6aaefcfa3a3252d41fc49f62e8a0d9ff7c3bb280897b7bdb",
         "task": "T285",
         "added": true
       }
@@ -4969,7 +4969,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "bb2f544c629cb2baae21e2ff10558798daea296b8c9faa78c08026af638afd9b",
+        "sha256": "092fd7772b78cb3342acaf6578062608e2d78e9ef2a87b3cb0872bcbe7d9487d",
         "task": "T285",
         "added": true
       }
@@ -4978,11 +4978,29 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "40c12b3e3a17d8a84efca42949457b1c45f40c671223093aece2377708f2beae",
+        "sha256": "9ad7e39ce29b0fb08e75e41c901639c1c27c1b2489a1d59cf0de2d2558f15c98",
+        "task": "T285",
+        "added": true
+      }
+    },
+    "netlist2schematic/synthesis/channels.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "2408e7e33912fd5d9dc498aa62dc0e9a840e845e1e1e9e5188675179429a0fcb",
+        "task": "T285",
+        "added": true
+      }
+    },
+    "netlist2schematic/synthesis/pockets.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "d0d76f9fb5340876819eb5f83e804c8a504858524e1ce584ece52f5db7e3eea6",
         "task": "T285",
         "added": true
       }
     }
   },
-  "localChangesSha256": "39e6adb4b649227a371ff96c38480f36adad28c1a6553bd8cde0c370793c0768"
+  "localChangesSha256": "fc864b9c2c2dcc7dd3ac84dd402aa261744ed3c007aa8ceb0e5022b837b295e8"
 }

@@ -9,11 +9,13 @@ from netlist2schematic.routing.orthogonal_router import RoutingFailure
 from netlist2schematic.routing.routing_rules import RoutingOptions
 from netlist2schematic.routing.sa_routing import final_route
 
+from .channels import allocate
 from .delivery import SLOT, VERSION, context, package, polish, verify
 from .frames import open_channels
 from .geometry import pressure, relax
 from .plan import Circuit
-from .search import FAILURES, Frontier
+from .pockets import reserve
+from .search import FAILURES, Frontier, assessment
 
 
 @dataclass(frozen=True)
@@ -46,6 +48,7 @@ class Search:
         self.history = []
         self.report = dict(version=VERSION, search=self.frontier.stats, attempts=self.history)
         self.witnesses = []
+        self.complete_frame = None
         self.normal_end = perf_counter() + budget.allocate(
             "unified_generation", limits.normal, reserve=limits.reserve)
 
@@ -56,13 +59,50 @@ class Search:
         self.check()
         row = package(self.c, state, routed)
         stamp.update(router=routed[2]["router"], metrics=routed[1])
+        blocked = {}
         completed = polish(self.c, row, self.present, self.budget, self.limits.reserve,
-                           *self.cleanup, stamp)
+                           *self.cleanup, stamp, blocked)
+        if not completed and blocked:
+            note = stamp["name_channels"] = {}
+            deadline = perf_counter() + min(2., self.budget.remaining(self.limits.reserve))
+            for wires in reserve(self.c, row, blocked, deadline, note):
+                self.check()
+                adjusted = package(self.c, state, wires)
+                if self.present(adjusted)["status"] != "valid":
+                    continue
+                completed = polish(self.c, adjusted, self.present, self.budget,
+                                   self.limits.reserve, *self.cleanup, stamp)
+                if completed:
+                    stamp.update(router=wires[2]["router"], metrics=wires[1])
+                    break
         stamp["outcome"] = "eligible" if completed else "presentation_failed"
+        if not completed and self.complete_frame is None:
+            # A complete electrical witness is preferable to a partial tree
+            # when a name cannot fit near its owner. Keep its exact frame.
+            self.complete_frame = state
         return completed
 
+    def refine(self, draft, deadline):
+        """Bound extra exploration across the whole request, not per pose."""
+        log = self.frontier.stats
+        spent = sum(x["seconds"] for x in log.get("track_allocation", ()))
+        share = min(.88, max(0., 1.3 - spent))
+        if share < .04:
+            return draft
+        return allocate(self.c, draft, min(deadline, perf_counter() + share), log)
+
     def confirm(self):
-        for draft in self.frontier.shortlist:
+        drafts = self.frontier.shortlist
+        refined = set()
+        while drafts and self.remaining():
+            draft = drafts.pop(0)
+            improved = (self.refine(draft, self.normal_end)
+                        if id(draft.pose) not in refined else draft)
+            refined.add(id(draft.pose))
+            if improved is not draft:
+                # Failed checks must retain access to the same, untouched plan.
+                drafts.insert(0, draft)
+                draft = improved
             if not self.remaining():
                 break
             stamp = dict(step="verify_sketch", geometry=draft.pose.family, score=draft.score)
@@ -71,6 +111,8 @@ class Search:
                 routed = verify(self.c, draft, self.normal_end)
             except FAILURES as exc:
                 stamp.update(outcome="rejected", **_error(exc))
+                if len(self.frontier.unrouted) < 3:
+                    self.frontier.unrouted.append(draft.pose)
                 continue
             finished = self.finish(context(self.c, draft.pose), routed, stamp)
             if finished:
@@ -93,6 +135,17 @@ class Search:
             return None
         finally:
             stamp["seconds"] = round(perf_counter() - started, 6)
+        if perf_counter() + .09 < deadline:
+            try:
+                guide = assessment(c, pose, *routed[:2], deadline)
+                better = self.refine(guide, deadline)
+                if better is not guide:
+                    improved = verify(c, better, deadline)
+                    placed = self.finish(state, improved, stamp)
+                    if placed:
+                        return placed
+            except FAILURES as exc:
+                stamp["track_stop"] = _error(exc)
         return self.finish(state, routed, stamp)
 
     def rescue(self):
@@ -104,9 +157,12 @@ class Search:
         # The most advanced checkpoint is bound to exactly one pose.
         ordered = sorted(self.witnesses,
                          key=lambda x: -len((x[1] or {}).get("completed", {})))
+        if self.complete_frame is not None and limits.spacing:
+            ordered.insert(0, (self.complete_frame, None))
         if not ordered:
             return None
         state, checkpoint = ordered[0]
+        self.check()
         if checkpoint and limits.rescue:
             seconds = self.budget.allocate("interface_rescue", limits.rescue, reserve=limits.reserve)
             if seconds > 0:
@@ -122,7 +178,8 @@ class Search:
         if limits.spacing and _spacing_allowed(state, self.c.options, limits.scale):
             seconds = self.budget.allocate("open_channels", limits.spacing, reserve=limits.reserve)
             if seconds > 0:
-                stamp = dict(step="open_channels", scale=limits.scale)
+                stamp = dict(step="open_channels", scale=limits.scale,
+                             complete_frame=state is self.complete_frame)
                 self.history.append(stamp)
                 try:
                     result = retry_spacing(state, routing_options=self.c.options, scale=limits.scale,
@@ -151,6 +208,19 @@ class Search:
                             seed=seed, steps=steps,
                             layout_budget=layout_budget, preflight=preflight, wide=wide)
             spent = steps
+        # Congested compact frames can trap long transverse trees. Try
+        # opening their channels before spending the detailed routing budget.
+        if (not wide and relaxed and frontier.shortlist and self.remaining() > 2.
+                and self.limits.repair > 0):
+            lead = frontier.shortlist[0]
+            bends = lead.metrics["bends"]
+            if ((lead.detail.get("over", 0) > 18 * self.c.options.cross_clearance
+                 and bends >= len(self.c.comps))
+                    or lead.metrics["crossings"] > max(2, len(self.c.comps) * .33)):
+                relax(frontier, perf_counter() + min(10., self.remaining() * .35),
+                      seed=seed, steps=steps, layout_budget=layout_budget,
+                      preflight=preflight, wide=True)
+                spent += steps
         frontier.stats["ranked"] = [
             dict(geometry=item.pose.family, metrics=item.metrics, cost=item.score,
                  branch_error=item.detail.get("penalty"), outside=item.detail.get("over"))
@@ -172,7 +242,13 @@ class Search:
             chosen = self.detail(pose, perf_counter() + .47 * self.remaining())
             if chosen:
                 return chosen
-        if self.limits.repair > 0:
+        tried = frontier.stats.get("relaxations", ())
+        repair_pitch = "compact" if wide else "open"
+        # Avoid repeating the same completed frame under another name. A
+        # rejected attachment can still release its hard packing constraint.
+        changed = (not any(r.get("pitch") == repair_pitch and "geometry" in r for r in tried)
+                   or any(r.get("insertion") for r in tried))
+        if self.limits.repair > 0 and changed:
             seconds = self.budget.allocate("frame_repair", self.limits.repair,
                                            reserve=self.limits.reserve)
             if seconds > .1:
@@ -203,6 +279,7 @@ def synthesize(source, par, *, cell, options, iterations, seed, budget, limits, 
     check_source()
     elapsed = round(perf_counter() - started, 6)
     record = dict(candidate_id=SLOT, elapsed_seconds=elapsed, stages=session.history)
+    session.report["elapsed_seconds"] = elapsed
     pipeline = dict(version=VERSION, candidate_order=[SLOT], primary_candidates=[SLOT],
                     automatic_bus=False, reference_fallback_only=False,
                     reference_fallback_used=False, candidates=[record], elapsed_seconds=elapsed,

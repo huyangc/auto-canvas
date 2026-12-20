@@ -113,16 +113,14 @@ def frame(circuit, wide, seed, steps, deadline, layout_budget, preflight, report
     check_deadline(deadline, "frame_start")
     pitch = 1 if wide else 2
     report.update(pitch="open" if wide else "compact", steps=steps)
-    modular = c.modules["applicable"]
-    if modular and report.get("release_modules"):
-        modular = False
+    modular = c.modules["applicable"] and not report.get("release_modules")
     if modular:
         failures = []
-        packed, status = packing.create_candidate(
+        packed, status = packing.pack_frame(
             c.devices, c.comps, c.nets, c.index, c.levels, c.attachment, c.structures,
             seed, pitch, c.modules, c.options, iterations=steps, deadline=deadline,
             columns=True, branch_layout="auto", packing_failures=failures,
-            layout_budget=layout_budget, axis_pairs=c.axes)
+            layout_budget=layout_budget, axis_pairs=c.axes, unified=True)
         if packed is None:
             report["insertion"] = status.get("stop_reason", "incomplete")
             if not failures:
@@ -131,7 +129,6 @@ def frame(circuit, wide, seed, steps, deadline, layout_budget, preflight, report
             packed = failures[0]["resume"](deadline)
             report["resumed"] = True
         pl, _, _, _, data = packed
-        data.pop("candidate_id", None)
     else:
         pl, data = _flexible(c, seed, pitch, steps, deadline)
 

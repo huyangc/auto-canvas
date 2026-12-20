@@ -160,8 +160,8 @@ class Frontier:
             return
         wide = bool(m.gates) and broad(m, build(m, c.arms))
         start = perf_counter()
-        stop = min(deadline, start + (6.0 if wide else 4.0))
-        columns = min(stop, start + (0.52 if wide else 1.7 if m.gates else 3.5))
+        stop = min(deadline, start + (8. if wide else 6.))
+        columns = min(stop, start + (1.35 if wide else 2.3 if m.gates else 3.5))
         self.stats["incidence"] = "oriented"
         try:
             self._columns(columns)
@@ -181,7 +181,8 @@ class Frontier:
     def _columns(self, deadline):
         c = self.circuit
         stats = {}
-        phases = search.column_poses(c.par, c.incidence, c.nets, c.index, c.options, deadline, stats)
+        phases = search.column_poses(c.par, c.incidence, c.nets, c.index, c.options, deadline,
+                                     stats, shape_limit=168 if c.incidence.gates else 240)
         self.stats["column_shapes"] = stats["shapes"]
         self.stats["feasible_columns"] = stats["feasible"]
         for _, pl, scene, _ in (phases or [])[:18]:
@@ -203,7 +204,7 @@ class Frontier:
         c = self.circuit
         stats = {}
         ordered = alternatives.port_poses(c.par, c.incidence, c.nets, c.index, c.arms,
-                                           c.options, deadline, stats)
+                                           c.options, deadline, stats, bounded=True)
         self.stats["interface_shapes"] = sum(v["shapes"] for v in stats.values())
         best = float("inf")
         completed = 0

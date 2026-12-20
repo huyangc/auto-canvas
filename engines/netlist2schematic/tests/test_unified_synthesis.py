@@ -12,7 +12,12 @@ from netlist2schematic.flow import run_flow
 from netlist2schematic.routing.orthogonal_router import RoutingFailure
 from netlist2schematic.routing.routing_rules import RoutingOptions
 from netlist2schematic.routing.sa_routing import validate_final_routes
-from netlist2schematic.synthesis.delivery import VERSION, SLOT, package, verify
+from netlist2schematic.synthesis.delivery import VERSION, SLOT, context, package, verify
+from netlist2schematic.synthesis.channels import _prefer
+from netlist2schematic.synthesis.pockets import _sites, reserve
+from netlist2schematic.rendering import formal_svg, nearby_labels
+from netlist2schematic.rendering.sa_render import _wire_in_box
+from types import SimpleNamespace
 from netlist2schematic.synthesis.geometry import pressure, relax
 from netlist2schematic.synthesis.plan import Circuit
 from netlist2schematic.synthesis.search import FAILURES, Frontier, merit
@@ -184,3 +189,80 @@ class UnifiedTests(unittest.TestCase):
         for key in straight:
             self.assertGreater(merit(None, {**straight, key: straight[key] + 1}),
                                merit(None, straight))
+
+    def test_replacing_one_long_return_cannot_export_a_worse_perimeter(self):
+        def mark(cost, over, side=0, rails=0, length=600, bends=3, cross=2):
+            return SimpleNamespace(score=cost,
+                detail=dict(over=over, side=side, blocked_rails=rails),
+                metrics=dict(wirelength=length, bends=bends, crossings=cross))
+
+        base = mark(1200, 320)
+        self.assertTrue(_prefer(base, mark(1000, 0, cross=3), 12))
+        for case in (mark(900, 0, 215), mark(900, 50, rails=1), mark(1100, 299),
+                     mark(1100, 0, length=730), mark(1100, 0, bends=7), mark(850, 0, cross=5)):
+            self.assertFalse(_prefer(base, case, 12))
+
+    def test_label_reservations_exclude_fixed_leads_other_slots_and_guides(self):
+        line = ((10, 10), (100, 10))
+        scene = SimpleNamespace(fixed_segments={"a": [((10, 10), (28, 10))]},
+                                pins={"a": [0, 1]})
+        ink = [("a", [line])]
+        a, b = (4, 0, 19, 22), (50, 0, 75, 22)
+        end = perf_counter() + 3
+        self.assertEqual(_sites({"p": [a]}, scene, ink, set(), end), [])
+        self.assertEqual(_sites({"p": [b]}, scene, ink, {"a"}, end), [])
+        self.assertEqual(_sites({"p": [b], "q": [b]}, scene, ink, set(), end), [])
+        self.assertEqual(_sites({"p": [a, b]}, scene, ink, set(), end), [({"a"}, (b,))])
+
+    def test_failed_label_feedback_is_limited_to_actual_wire_obstacles(self):
+        name = "R519"
+        box = (0, 0, 28, 28)
+        records = [dict(kind="component", component=name, text=name, owner_box=box,
+                        anchor=(14, 14), candidates=[])]
+        ink = [((-200, y), (200, y)) for y in range(-140, 141, 5)]
+        def labels(wires, obstacles):
+            return nearby_labels.assign(records, {name: box}, obstacles, wires,
+                                        formal_svg.text_bounds, formal_svg._extended_candidates,
+                                        font_size=formal_svg.FONT_SIZE)
+        with self.assertRaises(nearby_labels.LabelAssignmentError) as error:
+            labels(ink, [box])
+        blocked = error.exception.wire_slots[name]
+        self.assertLessEqual(len(blocked), 96)
+        self.assertTrue(blocked)
+        for rect in blocked:
+            self.assertTrue(any(_wire_in_box(a, b, rect, 2) for a, b in ink))
+        with self.assertRaises(nearby_labels.LabelAssignmentError) as error:
+            labels([], [(-200, -200, 200, 200)])
+        self.assertFalse(getattr(error.exception, "wire_slots", None))
+        self.assertTrue(labels([], [box])[0])
+
+    def test_reclaiming_name_space_moves_only_the_intersecting_wire(self):
+        self.path.write_text(DIFF, encoding="utf8")
+        circuit = self.circuit()
+        plan = Frontier(circuit)
+        end = perf_counter() + 10
+        plan.explore(end)
+        draft = plan.shortlist[0]
+        routed = verify(circuit, draft, end)
+        row = package(circuit, context(circuit, draft.pose), routed)
+        before = dict(routed[0])
+        original = repr(routed[0])
+        # Pick the middle of a free horizontal tail segment, without
+        # depending on left/right order or absolute layout coordinates.
+        spans = [(abs(a[0] - b[0]), (a[0] + b[0]) / 2, a[1])
+                 for a, b in before["common"] if a[1] == b[1]]
+        length, x, y = max(spans)
+        self.assertGreater(length, 40)
+        box = (x-13, y-10, x+13, y+10)
+        slots = {"name": [box]}
+        note = {}
+        got = next(reserve(circuit, row, slots, end, note))
+        self.assertTrue(got[2]["valid"])
+        self.assertEqual(note["nets"], ["common"])
+        self.assertEqual(set(before), set(dict(got[0])))
+        for name, lines in got[0]:
+            if name != "common":
+                self.assertEqual(set(lines), set(before[name]))
+            self.assertFalse(any(_wire_in_box(a, b, box, 2) for a, b in lines))
+        self.assertFalse(list(reserve(circuit, row, slots, perf_counter()-1, {})))
+        self.assertEqual(original, repr(routed[0]))

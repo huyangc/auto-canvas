@@ -29,6 +29,8 @@ def pressure(frontier):
         reasons.append("structure_pressure")
     if detail.get("over", 0) > 120 or detail.get("trace", {}).get("worst", 0) > 210:
         reasons.append("perimeter")
+    if metrics["crossings"] > max(2, n * .3):
+        reasons.append("crowding")
     if metrics["wirelength"] > 230 * n or metrics["bends"] > 1.44 * n:
         reasons.append("wiring_pressure")
     if (c.incidence and len(c.incidence.gates) * 2 <= n

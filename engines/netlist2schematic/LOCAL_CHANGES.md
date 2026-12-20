@@ -4,15 +4,20 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 
 | Task | File | Change |
 | --- | --- | --- |
+| T285 | `netlist2schematic/flow/presentation_eligibility.py` | Allow the search to inspect placement-specific wire conflicts from a failed formal export. |
 | T285 | `netlist2schematic/flow/run_flow.py` | Dispatch default new layouts to unified synthesis and retain explicit reproduction and saved-coordinate modes. |
 | T285 | `netlist2schematic/plugins/composition/alternatives.py` | Expose the port-geometry inventory before any signal routing. |
 | T285 | `netlist2schematic/plugins/composition/search.py` | Factor unrouted column ordering and contraction from the historical routed search. |
+| T285 | `netlist2schematic/plugins/passive_skeleton/candidates.py` | Share a geometry-only frame packer without fabricating candidate identities for unified runs. |
+| T285 | `netlist2schematic/rendering/nearby_labels.py` | Report wire-obstructed label rectangles only when no compliant assignment exists, without weakening slot guards. |
 | T285 | `netlist2schematic/synthesis/__init__.py` | Shared synthesis program for new structured drawings. |
+| T285 | `netlist2schematic/synthesis/channels.py` | Refine congested terminal tracks while the electrical plan is still provisional, with local rollback and bounded memory. |
 | T285 | `netlist2schematic/synthesis/delivery.py` | Remove unverified guide state at the final validation boundary and preserve the formal drawing, channel and web identity contracts. |
 | T285 | `netlist2schematic/synthesis/engine.py` | Allocate a single search and release one verified drawing. Keep operator-level recovery within the request deadline. |
 | T285 | `netlist2schematic/synthesis/frames.py` | Place ambiguous and congested sections from branch tiers, realistic port access and resumable module packing. |
 | T285 | `netlist2schematic/synthesis/geometry.py` | Use branch integrity, attachment evidence, terminal congestion and wire estimates to decide where to spend relaxation effort. |
 | T285 | `netlist2schematic/synthesis/plan.py` | Build one request-local inventory of actual terminals, electrical levels and layout relations. |
+| T285 | `netlist2schematic/synthesis/pockets.py` | Reserve local text space in the actual routing board and reverify changes at the original terminals. |
 | T285 | `netlist2schematic/synthesis/search.py` | Score geometry orders with disposable channel sketches and retain a bounded frontier under a shared deadline. |
 | T285 | `tests/test_aesthetic_flow.py` | Explicitly replay the paired-candidate budget diagnostic contract. |
 | T285 | `tests/test_branch_defaults.py` | Exercise legacy branch-policy resolution on the explicit paired entry point. |

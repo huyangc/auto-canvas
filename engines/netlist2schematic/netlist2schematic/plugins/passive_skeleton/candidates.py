@@ -95,9 +95,9 @@ def _control_sources(par,core, comps, index, plan):
     return current,actions
 
 
-def create_candidate(devices, comps, nets, index, levels, att, structs, seed, variant,
+def pack_frame(devices, comps, nets, index, levels, att, structs, seed, variant,
                      plan, options, *, iterations=0, deadline=None, columns=True, branch_layout='off', packing_failures=None,
-                     layout_budget=None, axis_pairs=()):
+                     layout_budget=None, axis_pairs=(), unified=False):
     """Return a complete static-legal layout or an explicit fallback report.
 
     Only the geometric estimator sees the auxiliary edges. Exported components,
@@ -283,7 +283,7 @@ def create_candidate(devices, comps, nets, index, levels, att, structs, seed, va
             structs=deepcopy(structs),sym_pairs=context['sym_pairs'],energy=energy,optimization_metrics=estimate,
             optimization_metrics_stage='active_skeleton_before_passive_embedding',
             layout_grid=dict(column_x=list(packed.column_x),row_y=list(packed.row_y)),
-            candidate_id=variant+1,candidate_seed=seed,layout_style='structured',annealing=annealing,
+            candidate_seed=seed,layout_style='structured',annealing=annealing,
             role_adjustments=role_actions,alignment_relations=context['alignment_relations'],
             layout_hierarchy=hierarchy_report(core),passive_skeleton=report,
             passive_layout_policy='skeleton',passive_layout=dict(version=plan['version'],policy='skeleton',
@@ -314,6 +314,10 @@ def create_candidate(devices, comps, nets, index, levels, att, structs, seed, va
             report['source_layout']=deepcopy(plan['source_layout'])
             report['source_layout']['inline_bridges']=[deepcopy(g['conduction']) for g in plan['groups']
                                                        if g['role']=='source_inline']
+        if not unified:
+            metadata['candidate_id'] = variant + 1
+        elif 'primary_packing_resume' in report:
+            report['primary_packing_resume'].pop('source_candidate', None)
         return (packed,comps,nets,index,metadata),report
 
     if packed is None:
@@ -383,3 +387,8 @@ def create_candidate(devices, comps, nets, index, levels, att, structs, seed, va
                              for n in action['members']}
     report['module_connections']=deepcopy(packed.passive_module_guides)
     return finish(packed,report)
+
+
+# Old Python integrations request a numbered geometry by this name.
+# It never routes, selects or publishes a schematic.
+create_candidate = pack_frame

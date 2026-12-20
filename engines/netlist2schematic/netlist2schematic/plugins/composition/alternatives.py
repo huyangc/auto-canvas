@@ -30,7 +30,7 @@ from .towers import build, towers
 from .tracks import solve
 
 
-def proposal_sets(par, m, g, deadline):
+def proposal_sets(par, m, g, deadline, *, bounded=False):
     if not m.gates:
         return
     # Each family has its own structural evidence and no access to a
@@ -62,7 +62,8 @@ def proposal_sets(par, m, g, deadline):
             sources.append(alcoves)
         sources.extend((perimeter, cascades))
     for family in sources:
-        end = min(deadline, perf_counter() + (0.62 if family is decks else 0.17))
+        guard = (1. if family is decks else .48) if bounded else (.62 if family is decks else .17)
+        end = min(deadline, perf_counter() + guard)
         yield family.__name__, family(par, m, g, end), end
 
 
@@ -125,13 +126,18 @@ def peer_overlap(m, pl):
     return overlap
 
 
-def inventory(par, m, nets, index, g, options, deadline, stats):
+def inventory(par, m, nets, index, g, options, deadline, stats, *, bounded=False):
     seen = set()
-    for name, projections, end in proposal_sets(par, m, g, deadline):
+    for name, projections, end in proposal_sets(par, m, g, deadline, bounded=bounded):
         info = dict(shapes=0, valid_shapes=0, tried=0, complete=0)
         stats[name] = info
         items = []
+        # A finite number of distinct shapes is more repeatable than a slice
+        # of a second. The wall-time cap still wins for very large designs.
+        limit = 120 if name == "decks" else 64
         for pl in projections:
+            if bounded and info["shapes"] >= limit:
+                break
             if perf_counter() >= end or len(items) >= (94 if name == "decks" else 60):
                 break
             key = shape(pl)
@@ -168,11 +174,12 @@ def inventory(par, m, nets, index, g, options, deadline, stats):
             yield rank, name, value, pl, scene
 
 
-def port_poses(par, m, nets, index, g, options, deadline, stats):
+def port_poses(par, m, nets, index, g, options, deadline, stats, *, bounded=False):
     """Diversity order for the physically legal, unrouted port families."""
-    cutoff = min(deadline, perf_counter() + 0.87)
+    cutoff = min(deadline, perf_counter() + (2.75 if bounded else .87))
     ordered = sorted(
-        inventory(par, m, nets, index, g, options, cutoff, stats), key=lambda q: (q[0] // 2, q[2])
+        inventory(par, m, nets, index, g, options, cutoff, stats, bounded=bounded),
+        key=lambda q: (q[0] // 2, q[2])
     )
     # Compare different arrangements before spending time on a second
     # spacing of the same one. Only the native validator can certify a route.

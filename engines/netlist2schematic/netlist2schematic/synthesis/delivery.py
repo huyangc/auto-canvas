@@ -55,7 +55,7 @@ def package(c, state, routed):
     return rank, pl, comps, nets, index, data, routed, quality, SLOT
 
 
-def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log):
+def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, blocked=None):
     """Finish one pose. A failed optional change never invalidates its parent."""
     start = perf_counter()
     families = {}
@@ -100,7 +100,14 @@ def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log):
     if base is not row and base[6][0] != row[6][0]:
         choices.append((row, None))
     for finished, summary in choices:
-        outcome = check(finished) if check else dict(status="not_checked", reason="disabled")
+        # Return feedback for the unchanged original only. Cleaner and
+        # compaction trials may have occupied completely different sites.
+        if (finished[1] is row[1] and finished[6][0] == row[6][0]
+                and blocked is not None and check
+                and getattr(check, "with_conflicts", None)):
+            outcome = check.with_conflicts(finished, blocked)
+        else:
+            outcome = check(finished) if check else dict(status="not_checked", reason="disabled")
         log.setdefault("presentation", []).append(outcome)
         if outcome["status"] == "failed":
             continue

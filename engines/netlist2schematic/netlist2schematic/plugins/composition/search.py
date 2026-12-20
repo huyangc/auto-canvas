@@ -77,7 +77,7 @@ def packed(par, m, cutoff):
             yield squeeze(par, m, pl, 0.88, 0.89), True
 
 
-def column_poses(par, m, nets, index, options, deadline, report, *, seen=None):
+def column_poses(par, m, nets, index, options, deadline, report, *, seen=None, shape_limit=None):
     """Rank statically legal placements without drawing a signal net."""
     if seen is None:
         seen = set()
@@ -87,11 +87,13 @@ def column_poses(par, m, nets, index, options, deadline, report, *, seen=None):
     from .channel_reading import coupling_cost
     plan_lanes = enabled() and bool(m.gates)
     begun = perf_counter()
-    cutoff = min(deadline, begun + 0.75)
+    cutoff = min(deadline, begun + (.75 if shape_limit is None else 1.45))
     if plan_lanes:
         # Leave a fraction of this same window for the actual wire plans.
         cutoff = min(cutoff, begun + (deadline - begun) * 0.65)
     for pl, compact in packed(par, m, cutoff):
+        if shape_limit is not None and report["shapes"] >= shape_limit:
+            break
         if perf_counter() >= deadline:
             return
         if plan_lanes and choices and perf_counter() >= cutoff:
