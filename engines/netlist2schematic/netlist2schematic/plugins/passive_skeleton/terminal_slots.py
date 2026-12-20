@@ -10,6 +10,7 @@ from netlist2schematic.common.sa_geometry import geometry_symbol
 from collections import defaultdict
 from copy import deepcopy
 from heapq import heappop, heappush
+from math import ceil
 from statistics import median
 from time import perf_counter
 
@@ -24,6 +25,74 @@ ROLES = frozenset(('rail_attachment', 'port_extension', 'terminal_bank'))
 def is_terminal(group):
     return (group.get('role') in ROLES
             and sum(bool(group['anchors'][n]) for n in group['ends']) == 1)
+
+
+def _open_approaches(net, arc, scene, guests, fixed, gap):
+    if any(not scene.body_allowed(net, p, q, i, rect)
+           for p, q in arc for i, rect in scene.body_rects if i not in guests):
+        return False
+    return not any(other != net and segment_distance(p, q, u, v) < gap - EPS
+                   for p, q in arc for other, (u, v) in fixed)
+
+
+def _crowded_channels(bands, scene, guests, fixed):
+    """Estimate the first two tracks required by competing, parallel exits.
+
+    Only consider fan-out nets whose parallel exits need the same space
+    beyond a row of fixed leads. An isolated two-pin link has no tree
+    junctions and can more readily change lanes.
+    These are soft estimates only, never wires or obstacles.
+    """
+    if not bands:
+        return
+    gap = max(scene.options.cross_clearance, scene.options.center_spacing)
+    step = scene.options.grid_step
+    pitch = ceil(gap / step) * step
+    for (axis, sign, level), spans in bands.items():
+        if len(spans) < 2:
+            continue
+        along = 1 - axis
+        # Give the less flexible long span the shorter departure.
+        occupied = [[], []]
+        for net, a, b in sorted(spans, key=lambda s: (s[1][along] - s[2][along], s[1])):
+            if not any(other != net and max(a[along], u[along]) < min(b[along], v[along])
+                       for other, u, v in spans):
+                continue
+            for k, used in enumerate(occupied, 1):
+                if 2 * k * pitch >= b[along] - a[along]:
+                    break
+                if any(other != net and max(a[along], u[along]) < min(b[along], v[along]) + gap
+                       for other, u, v in used):
+                    continue
+                coord = level + sign * k * pitch
+                u, v = ((coord, p[1]) if axis == 0 else (p[0], coord) for p in (a, b))
+                arc = ((a, u), (u, v), (v, b))
+                if not _open_approaches(net, arc, scene, guests, fixed, gap):
+                    continue
+                if any(segment_hits_rect(p, q, rect)
+                       for p, q in arc for _, rect in scene.marker_rects):
+                    continue
+                if any(segment_distance(p, q, f, g) < gap - EPS
+                       for p, q in arc for supply in scene.power_nets
+                       for f, g in scene.fixed_segments.get(supply, ())):
+                    continue
+                used.append((net, u, v))
+                break
+
+        # Only their shared run needs two lanes. Single-track tails
+        # may share space with a local module without forcing both nets out.
+        for n, u, v in occupied[0]:
+            for m, c, e in occupied[1]:
+                if m == n:
+                    continue
+                lo, hi = max(u[along], c[along]), min(v[along], e[along])
+                if hi <= lo:
+                    continue
+                for net, track in ((n, u[axis]), (m, c[axis])):
+                    if axis == 0:
+                        yield net, (track, lo), (track, hi)
+                    else:
+                        yield net, (lo, track), (hi, track)
 
 
 def _fold_channels(net, blocked, receivers, scene, guests, fixed):
@@ -54,13 +123,8 @@ def _fold_channels(net, blocked, receivers, scene, guests, fixed):
             arc = [(p, middle(p)) for p in (a, b, c, e)]
             arc.append((middle(min(a, c, key=lambda q: q[1 - axis])),
                         middle(max(b, e, key=lambda q: q[1 - axis]))))
-            if any(not scene.body_allowed(net, p, q, i, rect)
-                   for p, q in arc for i, rect in scene.body_rects if i not in guests):
-                continue
-            if any(other != net and segment_distance(p, q, u, v) < d - EPS
-                   for p, q in arc for other, (u, v) in fixed):
-                continue
-            yield arc[-1]
+            if _open_approaches(net, arc, scene, guests, fixed, d):
+                yield arc[-1], (a, b), (c, e)
 
 
 def _channels(scene, guests):
@@ -72,9 +136,15 @@ def _channels(scene, guests):
     fixed = [(name, p.stub) for name, pins in scene.pins.items() for p in pins
              if p.component not in guests] if enabled() else ()
     channels = set()
+    bands = defaultdict(list)
     for net, pins in scene.pins.items():
         pins = [p for p in pins if p.component not in guests]
         blocked = defaultdict(set)
+        parallel = set()
+        receivers = set()
+        if fixed and len({p.escape for p in pins}) >= 3:
+            receivers = {(p.escape, k, p.direction[k]) for p in pins if p.escape != p.point
+                         for k in (0, 1) if p.direction[k]}
         for axis in (0, 1):
             tracks = defaultdict(set)
             for pin in pins:
@@ -87,16 +157,22 @@ def _channels(scene, guests):
                         continue
                     if any(other != net and segment_distance(a, b, c, d)
                            < scene.options.center_spacing - EPS for other, (c, d) in fixed):
+                        for sign in (-1, 1):
+                            if (a, axis, sign) in receivers and (b, axis, sign) in receivers:
+                                parallel.add((a, b, axis, sign))
                         if len(pins) >= 4:
                             for side, end in enumerate((a, b)):
                                 blocked[axis, side, end[1 - axis]].add((a, b))
                         continue
                     channels.add((net, a, b))
-        if blocked:
-            receivers = {(p.escape, k, p.direction[k]) for p in pins if p.escape != p.point
-                         for k in (0, 1)}
-            channels.update((net, a, b) for a, b in
-                            _fold_channels(net, blocked, receivers, scene, guests, fixed))
+        covered = set()
+        for (u, v), first, second in _fold_channels(net, blocked, receivers, scene, guests, fixed):
+            channels.add((net, u, v))
+            covered.update((first, second))
+        for a, b, axis, sign in parallel:
+            if (a, b) not in covered:
+                bands[axis, sign, a[axis]].append((net, a, b))
+    channels.update(_crowded_channels(bands, scene, guests, fixed))
     return sorted(channels)
 
 
