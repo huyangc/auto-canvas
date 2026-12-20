@@ -82,23 +82,64 @@ it("keeps the original compact group boundary after unsuccessful attempts", () =
   const good = routeLayoutV2(ir, seed, resolver, options);
   expect(good.unroutedNets).toHaveLength(0);
   expect(good.envelopeBreaches).toBe(0);
-  // Even a low-cost failure cannot displace a complete route.
+  // Failed trials are cheapest. Both groups have their best complete
+  // routes at the end, so simply taking the first four would be wrong.
   const trials = Array.from({ length: 24 }, (_, slot) => ({
     ...good,
-    wireLength: slot,
+    wireLength: slot < 8 ? 0 : (24 - slot) * ir.grid,
     unroutedNets: slot < 4 ? ["open"] : [],
     envelopeBreaches: slot >= 4 && slot < 8 ? 1 : 0,
   }));
-  expect(flowFinalists(ir, trials).map((t) => t.wireLength)).toEqual([
-    8, 9, 10, 11, 16, 17, 18, 19,
-  ]);
+  const slots = (attempts: readonly (typeof good | undefined)[]) =>
+    flowFinalists(ir, attempts).map((t) => trials.indexOf(t));
+  expect(slots(trials)).toEqual([15, 14, 13, 12, 23, 22, 21, 20]);
   const conflicts = trials.map((t, slot) => (slot < 14 ? undefined : t));
-  expect(flowFinalists(ir, conflicts).map((t) => t.wireLength)).toEqual([
-    14, 15, 16, 17, 18, 19,
+  expect(slots(conflicts).sort((a, b) => a - b)).toEqual([
+    14, 15, 20, 21, 22, 23,
   ]);
   expect(flowFinalists(ir, trials.slice(0, 8))).toEqual([]);
   const { ir: large } = prepare(cascade(6));
   expect(flowFinalists(large, conflicts)).toEqual(trials.slice(14));
+});
+
+it("preserves both divider arms when a capacitor taps the control net", () => {
+  const { ir, seed, primary } = prepare(
+    namedPorts(
+      circuit(
+        {
+          v: "vdd-port",
+          g: "ground",
+          drive: "port",
+          read: "port-filled",
+          top: "resistor",
+          bottom: "resistor",
+          tap: "capacitor",
+          amp: "nmos",
+          load: "resistor",
+        },
+        {
+          high: ["v.P", "top.1", "load.1"],
+          low: ["g.0", "bottom.2", "amp.S"],
+          input: ["drive.P", "tap.1"],
+          sense: ["top.2", "bottom.1", "amp.G", "tap.2"],
+          output: ["amp.D", "load.2", "read.P"],
+        },
+      ),
+      [
+        ["input", "input", "drive"],
+        ["output", "output", "read"],
+      ],
+    ),
+  );
+  const alternatives = initialFlowLayouts(ir, options, primary, seed, []);
+  expect(alternatives.length).toBeGreaterThan(0);
+  for (const { placements } of alternatives) {
+    const top = placements.get("top")?.position;
+    const bottom = placements.get("bottom")?.position;
+    if (!top || !bottom) throw Error("missing divider arm");
+    expect(top.x).toBe(bottom.x);
+    expect(top.y).toBeLessThan(bottom.y);
+  }
 });
 
 function feedbackChain(size: number) {
