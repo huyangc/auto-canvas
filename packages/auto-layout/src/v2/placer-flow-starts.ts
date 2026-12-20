@@ -188,7 +188,7 @@ export function initialFlowLayouts(
     [...ir.nets.values()].reduce((n, net) => n + net.terminals.length, 0) <= 64;
   const seeds = compact
     ? [primary]
-    : [primary, ...signalStartsV2(ir, options, originals)];
+    : [primary, ...signalStartsV2(ir, options, originals, primary)];
   const seen = new Set(originals.map(placementSignatureV2));
   const measure = (c: PlacementCandidateV2) =>
     measurePlacementProxyV2(ir, c.placements, c.localRailClusters);

@@ -71,9 +71,11 @@ export function signalStartsV2(
   ir: CompiledCircuitIR,
   options: AutoLayoutOptions,
   originals: readonly PlacementCandidateV2[],
+  primary = originals[0],
 ): PlacementCandidateV2[] {
   const stop = () => !!options.search?.signal?.aborted;
-  if (!canSearchSignalFlow(ir, options, originals[0])) return [];
+  // The primary may be a retry with different local rail clusters.
+  if (!canSearchSignalFlow(ir, options, primary)) return [];
   const base = buildInitialState(ir, "flow");
   const units = columnUnits(ir, base, true);
   // Subset masks are positive 32-bit integers. Bound the perimeter of
