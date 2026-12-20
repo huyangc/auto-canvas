@@ -25,8 +25,10 @@ import type {
 interface Proposal {
   candidate: PlacementCandidateV2;
   cost: number;
+  wire: number;
   facing: string;
 }
+type BranchSlot = "load" | "tap";
 
 const stripStyles: Alignment[] = [
   { gap: 1, scale: 0.8, vertical: true, tiers: true },
@@ -161,6 +163,28 @@ export function stripShortlist<T extends { cost: number }>(
   return chosen.sort(byCost).slice(0, evaluations);
 }
 
+// A tap layout must fit the existing strip budget. Keep every ordinary
+// proposal and use its longest estimated wire length as a limit.
+export function completeStrip<T extends { cost: number; wire: number }>(
+  chosen: T[],
+  taps: T[],
+  evaluations: number,
+) {
+  const free = Math.min(
+    branchSlots,
+    Math.min(stripSlots + branchSlots, evaluations) - chosen.length,
+  );
+  if (free <= 0 || !taps.length || !chosen.length) return chosen;
+  const limit = Math.max(...chosen.map((p) => p.wire));
+  return [
+    ...chosen,
+    ...taps
+      .filter((p) => p.wire <= limit)
+      .sort((a, b) => a.cost - b.cost)
+      .slice(0, free),
+  ];
+}
+
 function compactSearch(ir: CompiledCircuitIR) {
   return coreDeviceCountV2(ir) <= 10 && ir.instances.size <= 22;
 }
@@ -225,6 +249,7 @@ export function initialFlowLayouts(
   const proposals: Proposal[] = [];
   const returns: Proposal[] = [];
   const loadRows = new Map<string, Proposal>();
+  const taps = new Map<string, Proposal>();
   for (const seed of seeds) {
     if (stop()) return [];
     const alternate = seed.tag === "signal-return";
@@ -232,17 +257,19 @@ export function initialFlowLayouts(
       continue;
     const plan = contactPlan(ir, seed, bias);
     if (!plan) continue;
-    const offer = (candidate: PlacementCandidateV2, separate = false) => {
+    const offer = (candidate: PlacementCandidateV2, extra?: BranchSlot) => {
       const sig = placementSignatureV2(candidate);
       if (seen.has(sig)) return;
       // A local input/output return gives a direct stage assignment.
       // A repeated shunt alone is weaker evidence. Limit its variants
       // independently so changing the pitch cannot crowd out a strip.
-      if ((separate || alternate) && loadRows.has(sig)) return;
-      if (!separate) {
+      if ((extra || alternate) && loadRows.has(sig)) return;
+      if (extra === "tap" && taps.has(sig)) return;
+      if (!extra) {
         seen.add(sig);
         loadRows.delete(sig);
       }
+      if (extra !== "tap") taps.delete(sig);
       if (compact && !keepsFeed(ir, plan, candidate)) return;
       const pressure = bias?.cost(candidate) ?? 0;
       if (!Number.isFinite(pressure)) return;
@@ -263,52 +290,75 @@ export function initialFlowLayouts(
       const proposal = {
         candidate: { ...candidate, proxyEnergy: proxy.score },
         cost,
+        wire: proxy.wireEst,
         facing: compact
           ? plan.bodies.map(({ pose }) => pose.rotation + pose.mirror).join()
           : "",
       };
-      if (separate) loadRows.set(sig, proposal);
+      if (extra === "tap") taps.set(sig, proposal);
+      else if (extra === "load") loadRows.set(sig, proposal);
       else if (alternate) returns.push(proposal);
       else proposals.push(proposal);
       return cost;
     };
-    const generate = (repeated?: Alignment["repeated"]) => {
+    const generate = (
+      variant?: Pick<Alignment, "taps" | "repeated">,
+      extra?: BranchSlot,
+    ) => {
       let lowest = Infinity;
       for (const style of compact ? compactStyles : stripStyles) {
         if (stop()) break;
         const result = alignContacts(
           plan,
-          repeated ? { ...style, repeated } : style,
+          variant ? { ...style, ...variant } : style,
           stop,
         );
-        if (result)
-          lowest = Math.min(
-            lowest,
-            offer(result, repeated === "shunts") ?? Infinity,
-          );
+        if (result) lowest = Math.min(lowest, offer(result, extra) ?? Infinity);
       }
       return lowest;
     };
     if (seed !== primary && !plan.dividers.length) offer(seed);
     if (varyPoses) explorePoses(plan, generate, stop);
     else generate();
-    const { shunts, bridges } = plan.patterns;
+    const { shunts, bridges, localLoads } = plan.patterns;
+    // Keep the ordinary independent motion as well as a placement
+    // that preserves the output branch. Give repeated rows precedence.
+    if (
+      !stop() &&
+      !alternate &&
+      localLoads.length &&
+      (compact || !shunts.length)
+    )
+      generate({ repeated: "local-loads" }, compact ? undefined : "load");
     // A shunt row is independent of the orientation and centring of a
     // feedback arm. Try it before changing any of the bridge poses.
-    if (!stop() && !compact && !alternate && shunts.length) generate("shunts");
+    if (!stop() && !compact && !alternate && shunts.length)
+      generate({ repeated: "shunts" }, "load");
+    if (
+      !compact &&
+      !alternate &&
+      evaluations > stripSlots &&
+      loadRows.size < branchSlots &&
+      plan.trees.some((t) => !t.rail && t.ends.length >= 3)
+    )
+      generate({ taps: true }, "tap");
     if (!stop() && (bridges.length || (compact && shunts.length))) {
       for (const { arm, pose } of bridges) arm.pose = pose;
-      generate("all");
+      generate({ repeated: "all" });
     }
   }
   if (stop()) return [];
-  if (!compact)
-    return stripShortlist(
+  if (!compact) {
+    const chosen = stripShortlist(
       proposals,
       [...loadRows.values()],
       returns,
       evaluations,
-    ).map((p) => p.candidate);
+    );
+    return completeStrip(chosen, [...taps.values()], evaluations).map(
+      (p) => p.candidate,
+    );
+  }
   proposals.sort((a, b) => a.cost - b.cost);
   const chosen = proposals.slice(0, 8);
   // Leave half the first group for other orientations.

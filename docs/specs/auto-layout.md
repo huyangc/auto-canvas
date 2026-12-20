@@ -2325,6 +2325,14 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   of the same polarity and terminal role. Exclude pass switches.
   Check lateral clearance against required columns before accepting
   a whole row. Leave its horizontal order open to later connections.
+
+  A nonpolar shunt alone on a local supply marker can also travel
+  with the unique driver whose drain shares its physical signal tree
+  and whose source reaches the same electrical supply. Try keeping
+  their initial offset in a separate proposal. Leave the ordinary
+  search free to reposition the shunt. Prioritize repeated shunt rows
+  for the two optional branch slots in the non-compact search.
+
   Keep two unambiguous resistor arms of a sensed divider in one
   vertical column even when a capacitive branch taps its midpoint.
   Try straight runs, perpendicular taps, aligned reference and
@@ -2348,12 +2356,23 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   constrained layouts and recovery. A non-compact search routes
   at most eight alternatives. Shortlist up to six general layouts
   (including local feedback) and up to two additional, distinct
-  shunt-row layouts. Try shunt rows independently even if the same
+  shunt layouts. Try shunt rows independently even if the same
   circuit also contains feedback bridges. Up to two layouts from a
   different order of the local feedback taps can fill vacancies in
   the six general slots. Keep the original general and shunt choices
   within the evaluation budget before filling vacancies. Rank the
   resulting list by estimated cost.
+
+  With more than six evaluations, any unused space in this eight-slot
+  list can take up to two more layouts for multi-terminal signal trees.
+  Try pairs of facing pins for a direct run, and align similar terminals
+  entering from the same side. Keep the separation between these taps
+  when accepting their alignment. Prefer nearby contacts and avoid
+  reversing the direction on the original layout. Append distinct
+  proposals only when their estimated wire length is no greater than
+  the largest among the existing choices. Route the earlier choices
+  first and apply the same final comparison to the additional proposals.
+
   On circuits of at most ten core devices and 22 instances, require
   at least four evaluations. With at most 64 terminals, try the
   original poses and a set facing the signal and supply tracks.
