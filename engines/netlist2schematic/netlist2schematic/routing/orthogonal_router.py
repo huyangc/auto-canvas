@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections import Counter
 from copy import copy, deepcopy
+from functools import lru_cache
 import heapq
 from itertools import count
 from math import inf, isfinite
@@ -93,6 +94,51 @@ def _history_cost(a, b, history):
         elif a[1] == b[1] and y0 <= a[1] <= y1:
             total += max(0, min(max(a[0], b[0]), x1)-max(min(a[0], b[0]), x0))
     return 50 * total
+
+
+def _branch_estimate(tree):
+    """Same Manhattan bound as _distance, local to one immutable goal tree.
+
+    Both incoming headings and competing paths query the same point. Retain a
+    bounded set of recent answers and normalize the segment endpoints once.
+    """
+    boxes = [(min(a, x), min(b, y), max(a, x), max(b, y))
+             for (a, b), (x, y) in tree]
+
+    @lru_cache(maxsize=4096)
+    def estimate(point):
+        x, y = point
+        best = inf
+        for x0, y0, x1, y1 in boxes:
+            dx = x0 - x if x < x0 else x - x1 if x > x1 else 0
+            if dx < best:
+                dy = y0 - y if y < y0 else y - y1 if y > y1 else 0
+                best = min(best, dx + dy)
+        return best if boxes else 0
+
+    return estimate
+
+
+def _branch_history(history, capped):
+    """Only rectangles touching the current track can contribute congestion."""
+    if not history:
+        return None
+    if capped:
+        from .regional_routing import bounded_history as evaluate
+    else:
+        evaluate = _history_cost
+    # Keep insertion order and multiplicity for the ordinary additive cost.
+    # A miss only re-filters the current branch's history. Never reuse a view
+    # across a rip-up or another net. Limit retained references on dense grids.
+    @lru_cache(maxsize=max(1, min(512, 65536 // len(history))))
+    def touching(axis, fixed):
+        return tuple(r for r in history if r[axis] <= fixed <= r[axis + 2])
+
+    def penalty(a, b):
+        axis = 0 if a[0] == b[0] else 1
+        return evaluate(a, b, touching(axis, a[axis]))
+
+    return penalty
 
 
 def _find_path(scene, net, start, tree, occupied, margin, history, statistics,
@@ -219,7 +265,9 @@ def _search_axes(scene, net, start, tree, occupied, history, statistics, checks,
     initial = (x_index[start[0]], y_index[start[1]], initial_heading)
     distances, parents = {initial: 0.0}, {}
     serial = count()
-    heap = [(_distance(start, tree), 0.0, next(serial), initial)]
+    estimate = _branch_estimate(tree)
+    penalty = _branch_history(history, cap_history)
+    heap = [(estimate(start), 0.0, next(serial), initial)]
     blockers = Counter()
     expanded = 0
     while heap:
@@ -242,7 +290,7 @@ def _search_axes(scene, net, start, tree, occupied, history, statistics, checks,
                                   'expanded_states':expanded,
                                   'max_expansions':scene.options.max_expansions,
                                   'blocking_nets':dict(blockers)})
-        if any(_on(point, a, b) for a,b in tree) and vertex(point)[0]:
+        if estimate(point) == 0 and any(_on(point, a, b) for a,b in tree) and vertex(point)[0]:
             path = [point]
             while state in parents:
                 state = parents[state]
@@ -280,10 +328,7 @@ def _search_axes(scene, net, start, tree, occupied, history, statistics, checks,
                 blockers.update(blocked)
                 continue
             length = abs(point[0]-target[0]) + abs(point[1]-target[1])
-            if cap_history:
-                from netlist2schematic.routing.regional_routing import bounded_history
-                history_cost=bounded_history(point,target,history)
-            else:history_cost=_history_cost(point,target,history)
+            history_cost = penalty(point, target) if penalty else 0
             candidate = (cost + length + scene.options.bend_cost*turning
                          + scene.options.crossing_cost*crossings
                          + history_cost)
@@ -294,7 +339,7 @@ def _search_axes(scene, net, start, tree, occupied, history, statistics, checks,
             if candidate < distances.get(next_state, inf):
                 distances[next_state] = candidate
                 parents[next_state] = (ix,iy,heading)
-                heapq.heappush(heap,(candidate+_distance(target,tree),candidate,next(serial),next_state))
+                heapq.heappush(heap,(candidate+estimate(target),candidate,next(serial),next_state))
     statistics['expanded_states'] += expanded
     return None, blockers
 
