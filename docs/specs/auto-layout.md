@@ -2849,8 +2849,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   winner if none qualify. Do not introduce another one-grid link
   between forks. Check crossings near a branch, aligned ends on
   different nets and parallel overlap, giving priority to runs one
-  grid step apart. Enforce these clearance checks on every completed
-  replacement, including a simpler path. Rebuilding a path and
+  grid step apart. Count the ends of straight runs. A collinear
+  vertex or a junction with a continuing conductor does not make a
+  new end. A turn without a straight continuation still ends a run.
+  Enforce these clearance checks on every completed replacement,
+  including a simpler path. Rebuilding a path and
   widening a crowded landing can move the ends of a run, so these
   proposals can proceed to the full drawing for comparison. Check
   other compaction proposals in projection as well. For a pure

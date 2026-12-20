@@ -73,6 +73,17 @@ planner never reads example names, reference positions or a fold.
   64 routed layouts with an initially staggered column, 48 saved
   a turn and admitted a full-row repair with fewer crossings.
   All 48 repairs won the final comparison, up from zero.
+- The review on `055fec07` found that when two parallel runs met
+  at the level of a T-junction, the straight conductor through
+  the junction could be counted as a wire end. Two tests failed
+  on that revision. The check now looks for collinear continuation
+  in the same polyline and through each incident wire in the same
+  physical tree. An elbow still counts when the run ends there.
+  Across 512 horizontal, vertical, reversed and split configurations,
+  false tip counts fell from 160 to zero. The 64 genuine aligned
+  ends still counted. An independent comparison merged collinear
+  intervals along each physical tree and matched the new count on
+  all 1,492 measurable drawings across both sides and three runs.
 
 ## Fixed panel on Node 26
 
@@ -97,20 +108,31 @@ after reranking each run.
 | Validation  |     29 |      4 |     8 |  0.015% |         0 |             1 |  -200 |        -1 |
 | Historical  |     98 |      7 |     2 | -0.021% |         0 |             0 |  -440 |        -1 |
 | Fixed 50    |     50 |     22 |     4 | -0.096% |        -1 |            -3 | -1660 |        -3 |
-| Seed 1      |    249 |     47 |    17 | -0.117% |        -1 |            -7 | -2800 |        -9 |
-| Seed 42     |    250 |     47 |    16 | -0.135% |        -1 |            -9 | -2570 |        -9 |
+| Seed 1      |    249 |     48 |    17 | -0.121% |        -1 |            -7 | -3290 |       -10 |
+| Seed 42     |    250 |     48 |    16 | -0.140% |        -1 |            -9 | -3060 |       -10 |
 
 All modes kept the same four refusals. The editor and seed 42
 kept two fallbacks and seed 1 kept three. No integrity check
 failed. Of 249 common native cases, 33 improved in all runs and
 11 scored worse in all runs. The validation fold regressed by
-0.015% in editor mode. Its energy fell by 0.136% and 0.139% on
+0.015% in editor mode. Its energy fell by 0.170% and 0.173% on
 the other two seeds.
 
 All 73 changed editor drawings moved functional devices and 67
 moved several. No crossing count rose. Three layouts lost turns
 and one gained a turn. Wire length fell on 41 and rose on 24
 by at most 40 units. The worst 50 gained little on the public score.
+
+Compared with `055fec07`, correcting wire ends left all editor
+outputs unchanged. One validation drawing changed identically on
+seeds 1 and 42. One reference gap grew from one to two steps, and
+a long one fell from 20 to nine. This saved 490 wire units and one
+crossing near a junction at the same turn and crossing counts.
+Two independent readers saw that comparison once in opposite
+orders, mixed with six identical controls. One preferred the
+closer mirror in the new drawing. The other preferred the
+separation of the earlier bias group. Both tied all six controls.
+These judgements are separate from the editor results below.
 
 ## Reading the schematics
 
@@ -123,8 +145,8 @@ protected supply drops across the entire sample. None were lost.
 | Run     | Reference links | Under 2 |    Over 6 |    Excess | Alignments | Drops |
 | ------- | --------------: | ------: | --------: | --------: | ---------: | ----: |
 | Editor  |             651 | 45 → 14 |  103 → 96 | 807 → 749 |       1197 |  1367 |
-| Seed 1  |             649 | 37 → 17 | 114 → 109 | 908 → 877 |       1095 |  1360 |
-| Seed 42 |             652 | 39 → 19 | 113 → 108 | 912 → 882 |       1103 |  1359 |
+| Seed 1  |             649 | 37 → 16 | 114 → 109 | 908 → 866 |       1115 |  1360 |
+| Seed 42 |             652 | 39 → 18 | 113 → 108 | 912 → 871 |       1123 |  1359 |
 
 In editor mode, drawings with at least one gap outside the interval
 fell from 84 to 64. Eight long links returned to range. One went
@@ -188,6 +210,14 @@ most frequent concern on close pairs was a crossing or return wire
 beside one of the two drops. For the exits widened from two to five,
 both readers preferred keeping the new spacing.
 
+On the final drawings, eight of the 21 close pairs had another
+vertical segment strictly between the two columns. Check from
+the source or emitter to six steps beyond the drain or collector.
+On these eight pairs the readers both favoured more space, versus
+three of the other 13. The eight pairs come from just five
+drawings. This observation is descriptive. Neither the extra
+measurement nor the votes take part in layout or scoring.
+
 The exploratory development runs used no visual votes as inputs.
 Of 66 originally long references, only three were long in either
 of the first two placements. Fourteen shortened on the final
@@ -204,22 +234,22 @@ are excluded from the change.
 ## Timing and verification
 
 Five workers ran each live pairing. Aggregate planning time and
-thread CPU rose 2.06% and 1.94% against T282. The 95th
-percentile went from 25.01 to 25.74 seconds.
+thread CPU rose 2.52% and 2.20% against T282. The 95th
+percentile went from 29.41 to 32.02 seconds.
 No input took over 50% longer than T282.
 Comparing with early V2 at `133aada5`, total planning time rose
-48.13% and thread CPU rose 47.45%. The 50% limit applies
-to the aggregate. 127 individual inputs exceeded a 50% increase
-and the original fixed worst 50 took 63.05% longer.
+46.72% and thread CPU rose 48.18%. The 50% limit applies
+to the aggregate. 122 individual inputs exceeded a 50% increase
+and the original fixed worst 50 took 61.38% longer.
 That group's energy fell 15.78% across all iterations.
 
 The source and runtime manifest has SHA-256
-`898f1244b639e45541f9205f91702c35adceae3323bf2e9a677df5b7e4632905`.
+`2b57d255f03ca446450911ce4432fc6227ec884f1cbc17f1f7fcf267a9f018d3`.
 The editor snapshot has SHA-256
 `0f2b3d8a3b0356583f7fde6cc012c6f419185b2c800813f9f8c7efcc04039b0a`.
 
 Separate synthetic checks changed device names and order, polarity,
-fan-out, loading and device family. In two 128-input banks, 23
+fan-out, loading and device family. In two 128-input banks, 22
 and 26 improved with no score loss, added crossing, added turn or
 fallback. Four used up to 30 more units of wire. In 192 straight
 layouts, clearance improved in 180 and none gained a bend. Of
@@ -230,8 +260,8 @@ with fewer crossings and full-row recovery. The latter are checks
 of the placement phase on routed inputs.
 
 Node 26.7.0 and pnpm 11.16.0 passed the planned build and static
-checks, 2,322 auto-layout tests, 126 editor tests and all 100
-slow tests in 18 files. The two-worker slow run took 484.89 seconds.
+checks, 2,324 auto-layout tests, 126 editor tests and all 100
+slow tests in 18 files. The two-worker slow run took 621.47 seconds.
 The bridge cleanup assertion needed local process inspection after
 `ps` was denied in the sandbox. Lint reported 5,600 existing warnings
 and no new warnings on changed lines.

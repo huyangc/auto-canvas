@@ -1,5 +1,6 @@
 import type { CompiledCircuitIR } from "./types.js";
-import type { Estimate } from "./topology-cost.js";
+import type { Point } from "@icm/model";
+import type { Estimate, Track } from "./topology-cost.js";
 import { length, type End, type Graph } from "./topology-graph.js";
 
 // Use the same definition of a nearby crossing in the fast projection
@@ -43,6 +44,32 @@ export function* closeParallels(
   }
 }
 
+// A point between two collinear pieces is not a wire end. Look past
+// a vertex in the same polyline or through a junction of this tree.
+// A perpendicular branch at the junction does not end the straight run.
+function endsAt(g: Graph, track: Track, level: number) {
+  const { a, b, vertical, lead } = track;
+  const axis = vertical ? "y" : "x";
+  const fixed = vertical ? "x" : "y";
+  const first = a[axis] === level;
+  const end = first ? a : b;
+  const other = first ? b : a;
+  const continues = (p: Point) =>
+    p[fixed] === end[fixed] && (p[axis] - level) * (other[axis] - level) < 0;
+  if (end !== lead.line[0] && end !== lead.line.at(-1)) {
+    const i = lead.line.indexOf(end);
+    const next = lead.line[first ? i - 1 : i + 1];
+    return !next || !continues(next);
+  }
+  const contact = first ? lead.a : lead.b;
+  for (const link of g.incident.get(contact.id) ?? []) {
+    if (link.tree !== lead.tree) continue;
+    if (link.a === contact && continues(link.firstStep)) return false;
+    if (link.b === contact && continues(link.lastStep)) return false;
+  }
+  return true;
+}
+
 // A turn pushed next to the end of an unrelated lead can obscure
 // the break between them, even without a positive parallel overlap.
 export function branchClearance(
@@ -63,7 +90,10 @@ export function branchClearance(
   for (const { a, b, step, run } of closeParallels(state, reach, stop)) {
     if (Math.abs(step) > ir.grid) close += run;
     else if (run > 0) adjacent += run;
-    else if (a.netId !== b.netId) tips++;
+    else if (a.netId !== b.netId) {
+      const level = a.vertical ? Math.max(a.y, b.y) : Math.max(a.x, b.x);
+      if (endsAt(g, a, level) && endsAt(g, b, level)) tips++;
+    }
   }
   return {
     taps,
