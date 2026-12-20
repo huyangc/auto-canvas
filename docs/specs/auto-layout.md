@@ -3078,12 +3078,16 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   three finished proposals per trial. Probe different displacements or
   conflict clusters before retrying the same move. Keep a change only
   after replay improves the incumbent under the same rules. When later
-  topology or functional-intent trials replace an unconstrained drawing,
-  run the joint-group, orientation and fixed-device searches once more
-  before delivery—followed by struck-label clearance if an object
-  moved—while requiring every functional defect count and total functional
-  energy not to regress; when fixed objects or constraints skip module
-  movement, run only the fixed-device joint search under the same guard.
+  topology or functional-intent trials replace an unconstrained drawing
+  (with up to 256 routes and 128 junctions), run the joint-group,
+  orientation and fixed-device searches once more before delivery,
+  followed by settled-document multi-root/spine-first Steiner tree
+  re-synthesis, junction-dot crossing clearance and pairwise two-tree
+  crossing rip-up, and struck-label clearance if an object or wire
+  changed, while requiring every functional defect count and total
+  functional energy not to regress; when fixed objects or constraints
+  skip module movement, run only the fixed-device and settled Steiner
+  route searches under the same guard.
 
   After the joint pass, search device orientations on the verified drawing.
   Reflect a channel device only if both drain and source stay in place.

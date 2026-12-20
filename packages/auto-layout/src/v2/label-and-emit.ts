@@ -84,7 +84,7 @@ function sourceBodyLeads(document: SchematicDocument): Set<string> {
   return bodies;
 }
 
-function makeFreshId(docId: string, reserved: Set<string>) {
+export function makeFreshId(docId: string, reserved: Set<string>) {
   let seq = 0;
   return (tag: string, ...parts: string[]): string => {
     while (true) {
@@ -219,7 +219,7 @@ function splitAndPrunePolylines(
   return polys;
 }
 
-function buildRouteEditsForNet(
+export function buildRouteEditsForNet(
   workingDoc: SchematicDocument,
   resolver: SymbolResolver,
   netId: string,

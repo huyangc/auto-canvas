@@ -12,6 +12,7 @@ import {
 import { refreshDraftingWarningsV2 } from "./topology-notes.js";
 import type { Drawing } from "./topology-captions.js";
 import { moduleFlowCandidatesV2 } from "./module-flow.js";
+import { polishSettledSteinerRoutesV2 } from "./post-topology-steiner.js";
 import { preservePortSeats } from "../drawing-ports.js";
 import {
   changedModulePitchV2,
@@ -751,7 +752,7 @@ export function planAutoLayoutV2(
               drawing.final.drafting?.objects.length ||
               drawing.final.noConnects.length ||
               drawing.final.inductorCouplings?.length ||
-              drawing.final.routes.length > 128 ||
+              drawing.final.routes.length > 256 ||
               drawing.final.junctions.length > 128
             )
               return drawing;
@@ -814,8 +815,23 @@ export function planAutoLayoutV2(
               );
               best = { ...best, ...next };
             }
+            if (!stop() && (options.search?.evaluations ?? 24) >= 2) {
+              const steinerNext = polishSettledSteinerRoutesV2(
+                ir,
+                document,
+                resolver,
+                best.result,
+                best.final,
+                stop,
+                ir.presentedSource,
+              );
+              if (steinerNext.final !== best.final) {
+                best = { ...best, ...steinerNext };
+                currentDoc = best.final;
+                priorFunc = functionalEnergy(currentDoc, resolver);
+              }
+            }
             if (
-              allowDevicePolish &&
               best.final !== drawing.final &&
               best.final.annotations.length &&
               !stop()
@@ -911,7 +927,7 @@ export function planAutoLayoutV2(
               drawing.final.drafting?.objects.length ||
               drawing.final.noConnects.length ||
               drawing.final.inductorCouplings?.length ||
-              drawing.final.routes.length > 128 ||
+              drawing.final.routes.length > 256 ||
               drawing.final.junctions.length > 128
             )
               return topology(drawing);

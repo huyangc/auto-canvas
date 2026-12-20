@@ -133,7 +133,7 @@ export function classifyInstanceKindV2(
   return "other";
 }
 
-function buildPoseOption(
+export function buildPoseOption(
   instance: Instance,
   pose: Pick<Placement, "rotation" | "mirror">,
   resolver: SymbolResolver,

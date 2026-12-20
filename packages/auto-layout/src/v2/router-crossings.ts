@@ -134,6 +134,9 @@ export function computeSymmetricCrossingCost(
     const factor = isRail && !otherIsRail ? railToSignalFactor : 1;
     if (polish) {
       total += ((pairHasRail ? 1_440 : 840) / 2.5) * gridSize * factor;
+      if (congestion.dotNear?.get(vk)?.has(otherNetId)) {
+        total += (300 / 2.5) * gridSize;
+      }
       continue;
     }
     if (!pairHasRail) {

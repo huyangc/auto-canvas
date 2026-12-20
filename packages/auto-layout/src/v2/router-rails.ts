@@ -140,7 +140,7 @@ function isBetterKey(a: RouteKey, b: RouteKey): boolean {
  * Build an outer-envelope horizontal supply/ground trunk with negotiable vertical/L
  * drops for each terminal, preserving existing rail markers without synthesizing new ones.
  */
-function routeOuterRailTrunk(
+export function routeOuterRailTrunk(
   ir: CompiledCircuitIR,
   net: CompiledNetV2,
   terminals: TerminalSpecV2[],
