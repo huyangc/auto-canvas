@@ -19,7 +19,10 @@ import { measure } from "../src/v2/topology-cost.js";
 import { initialLayouts } from "../src/v2/topology-search.js";
 import { functionalRelations } from "../src/v2/functional-relations.js";
 import { branchChoices } from "../src/v2/intent-choices.js";
-import { branchClearance } from "../src/v2/intent-clearance.js";
+import {
+  branchClearance,
+  clearanceChange,
+} from "../src/v2/intent-clearance.js";
 import { routeLayoutV2 } from "../src/v2/pathfinder-router.js";
 import {
   type Graph,
@@ -176,6 +179,68 @@ it.each([
       );
       expect(responses).toEqual(allowed ? [true, true] : [true, false, false]);
       expect(emitted).toHaveBeenCalledTimes(1);
+    } finally {
+      search.mockRestore();
+    }
+  },
+);
+
+it.each([false, true])(
+  "stops at the first verified branch repair before a later trial (cancel=%s)",
+  (cancel) => {
+    const { ir, seed, paths } = bank();
+    const route = (y: number, x: number) =>
+      routeLayoutV2(ir, seed(y, x), resolver, options);
+    const guide = route(160, 320);
+    // The ordinary winner stretches a two-step interval to seven.
+    // Two valid alternatives remain, each shorter than the original.
+    const long = route(210, 240);
+    const repair = route(160, 240);
+    const later = route(160, 220);
+    const emit = (v: typeof guide) =>
+      emitAndPolishLayoutV2(ir, v, resolver, options);
+    const start = emit(guide);
+    const fixed = emit(repair);
+    if (!start?.gate0.ok || !fixed?.gate0.ok) throw Error("Missing drawing");
+    const original = { final: start.finalDocument, result: start.result };
+    let runs = 0;
+    let resumed = false;
+    const search = vi
+      .spyOn(layoutSearch, "initialLayouts")
+      .mockImplementation(function* (...args): layoutSearch.LayoutSearch {
+        const goal = args[6];
+        if (typeof goal !== "object" || goal.goal !== "supplies") return;
+        if (++runs === 1) {
+          yield long;
+          return;
+        }
+        yield long; // Same rejected interval, already scored by the first pass.
+        yield repair;
+        resumed = true;
+        yield later;
+      });
+    const emitted = vi.fn(emit);
+    try {
+      const chosen = finishIntentV2(
+        ir,
+        guide,
+        { columns: [], layouts: [], paths },
+        original,
+        resolver,
+        options,
+        emitted,
+        (o) => ({ final: o.finalDocument, result: o.result }),
+        () => cancel && resumed,
+      );
+      expect(runs).toBe(2);
+      expect(resumed).toBe(false);
+      expect(emitted.mock.calls.map(([v]) => v)).toEqual([long, repair]);
+      expect(chosen.final).toEqual(fixed.finalDocument);
+      const tx = replayEdits(ir.source, resolver, chosen.result.edits);
+      if (!tx.ok) throw Error("Cannot replay repaired reference");
+      expect(
+        checkGate0Integrity(ir.presentedSource, tx.document, resolver).ok,
+      ).toBe(true);
     } finally {
       search.mockRestore();
     }
@@ -429,6 +494,7 @@ it.each([
   ["adjacent", 130, 100],
   ["close", 140, 100],
   ["tips", 130, 260],
+  ["closeTips", 140, 260],
 ] as const)(
   "improves %s clearance without a bend or a crossing",
   (metric, x, y) => {
@@ -622,6 +688,7 @@ it.each([false, true])(
     const space = (
       shape: "line" | "vertex" | "tap" | "fork" | "end" | "elbow",
       reverse: boolean,
+      gap = 1,
     ) => {
       const doc = circuit(
         {
@@ -651,8 +718,8 @@ it.each([false, true])(
             "b",
             shape === "elbow" ? place(8, -8) : place(shape === "end" ? 8 : 16),
           ],
-          ["c", place(8, 1)],
-          ["d", place(24, 1)],
+          ["c", place(8, gap)],
+          ["d", place(24, gap)],
           ["e", place(8, -8)],
         ]),
       );
@@ -705,6 +772,16 @@ it.each([false, true])(
       expect(space("fork", reverse)).toEqual(plain);
       expect(space("tap", reverse)).toEqual(plain);
       expect(space("vertex", reverse)).toEqual(plain);
+
+      const adjacent = space("end", reverse);
+      const close = space("end", reverse, 2);
+      const clear = space("end", reverse, 3);
+      expect(clearanceChange(clear, close)).toBe("worse");
+      expect(clearanceChange(close, clear)).toBe("better");
+      expect(clearanceChange(close, adjacent)).toBe("worse");
+      expect(clearanceChange(adjacent, close)).toBe("better");
+      for (const split of ["fork", "tap", "vertex"] as const)
+        expect(space(split, reverse, 2)).toEqual(space("line", reverse, 2));
     }
   },
 );
