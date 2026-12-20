@@ -27,15 +27,17 @@ class RouteFamilyTests(unittest.TestCase):
         self.api, self.nets, self.pl, self.index, self.ordinary, self.options = fixture()
         self.events = []
 
-    def generate(self, *, verdict=None, bounded=True, stage='normal', seconds=0, reserve=10):
+    def generate(self, *, verdict=None, bounded=True, stage='normal', seconds=0, reserve=10,
+                 originals=None, archive=None):
         def normal(key, _seconds):
             self.events.append(('layout', key))
             data = dict(candidate_id=key, quality=dict(details={'score': 1}), routing_stage=stage)
-            return self.pl, self.pl.comps, self.nets, self.index, data, self.ordinary
+            pose = self.pl if key == '2' else deepcopy(self.pl)
+            return pose, pose.comps, self.nets, self.index, data, self.ordinary
 
         def check(row):
             self.events.append(('original', row[8]))
-            return dict(status='valid')
+            return (originals or {}).get(row[8], dict(status='valid'))
 
         def variant(row):
             self.events.append(('variant', row[8]))
@@ -46,7 +48,7 @@ class RouteFamilyTests(unittest.TestCase):
         return run_candidates(None, self.api, normal, budget=DiagramBudget(seconds),
                               stages=[], check_source=lambda: None, cell=None, seed=1,
                               options=self.options, simplify_policy='off', finishing_reserve=reserve,
-                              presentation_check=check)
+                              presentation_check=check, candidate_archive=archive)
 
     def test_schedule_and_publication_with_both_postprocessors_disabled(self):
         before = deepcopy(self.ordinary)
@@ -91,6 +93,60 @@ class RouteFamilyTests(unittest.TestCase):
         self.assertEqual(self.ordinary, drawing)
         attempts = data['candidate_pipeline']['route_generation']['proposals']
         self.assertTrue(all(t['outcome'] == 'no_path' for t in attempts))
+
+    def test_confirmed_label_rejection_requalifies_only_the_verified_tree(self):
+        old = deepcopy(self.ordinary)
+        archive = Mock()
+        pose, _, nets, index, data, result = self.generate(
+            originals={'2': dict(status='failed', reason='label collision')}, archive=archive)
+        self.assertEqual(self.ordinary, old)
+        self.assertEqual(self.events[-3:], [('original', '2'), ('original', '3'), ('variant', '2')])
+        pipeline = data['candidate_pipeline']
+        self.assertEqual(pipeline['selected_candidate'], '2')
+        self.assertEqual(validate_final_routes(self.api, nets, pose, index, result[0])[1], result[1])
+        self.assertEqual(result[1]['bends'], 0)
+        self.assertIs(archive.complete.call_args.args[0][0][6], result)
+        self.assertEqual(pipeline['candidates'][0]['metrics'], result[1])
+        self.assertEqual(pipeline['candidates'][0]['presentation_validation']['status'], 'valid')
+        self.assertEqual(pipeline['selection']['selected_metrics']['bends'], 0)
+        self.assertEqual(pipeline['selection']['layout_metrics']['bends'], old[1]['bends'])
+        first, second = pipeline['route_generation']['proposals']
+        self.assertTrue(first['accepted'])
+        self.assertFalse(second['accepted'])
+        self.assertEqual(first['ordinary_presentation']['reason'], 'label collision')
+
+    def test_qualifying_multiple_peers_preserves_real_winner_and_checks_each_once(self):
+        rejected = {key: dict(status='failed') for key in ('2', '3')}
+        *_, data, result = self.generate(originals=rejected)
+        self.assertEqual(self.events[-4:],
+                         [('original', '2'), ('original', '3'), ('variant', '2'), ('variant', '3')])
+        self.assertEqual(result[1]['bends'], 0)
+        self.assertEqual(data['quality']['selected_candidate'], '2')
+        self.assertEqual(data['candidate_pipeline']['candidate_order'], ['2', '3'])
+        proof = data['quality']['routing_selection']['presentation_eligibility']
+        self.assertEqual(proof['stop_reason'], 'valid')
+        self.assertTrue(proof['final_independent_export_required'])
+
+    def test_no_qualification_after_unknown_verdict_or_late_export(self):
+        self.generate(originals={'2': dict(status='failed'), '3': dict(status='not_checked')})
+        self.assertNotIn(('variant', '2'), self.events)
+        for status in ('failed', 'not_checked'):
+            *_, data, result = self.generate(originals={'2': dict(status='failed')},
+                                              verdict=dict(status=status))
+            self.assertEqual(result, self.ordinary)
+            self.assertEqual(data['quality']['selected_candidate'], '3')
+            self.assertNotIn('signal_choice', data['quality']['routing_selection'])
+
+    def test_verified_sibling_still_has_to_beat_the_ordinary_choice(self):
+        def keep_ordinary(rows, **kwargs):
+            chosen = next(r for r in rows if r[8] == '3') if rows[0][6][1]['bends'] == 0 else rows[0]
+            return chosen, dict(policy='retain_valid_layout', selected_candidate=chosen[8])
+        with patch('netlist2schematic.flow.candidate_selection.select_result', side_effect=keep_ordinary):
+            *_, data, result = self.generate(originals={'2': dict(status='failed')})
+        self.assertEqual(self.events[-2:], [('variant', '2'), ('variant', '3')])
+        self.assertEqual(data['quality']['selected_candidate'], '3')
+        self.assertTrue(data['candidate_pipeline']['route_generation']['proposals'][1]['accepted'])
+        self.assertEqual(result[1]['bends'], 0)
 
     def test_recovery_and_explicit_rollback_skip_extra_solves(self):
         with patch('netlist2schematic.routing.channel_search.race') as solve:
