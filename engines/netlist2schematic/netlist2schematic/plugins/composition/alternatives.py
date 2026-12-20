@@ -168,7 +168,8 @@ def inventory(par, m, nets, index, g, options, deadline, stats):
             yield rank, name, value, pl, scene
 
 
-def projections(par, m, nets, index, g, options, deadline, stats):
+def port_poses(par, m, nets, index, g, options, deadline, stats):
+    """Diversity order for the physically legal, unrouted port families."""
     cutoff = min(deadline, perf_counter() + 0.87)
     ordered = sorted(
         inventory(par, m, nets, index, g, options, cutoff, stats), key=lambda q: (q[0] // 2, q[2])
@@ -184,6 +185,11 @@ def projections(par, m, nets, index, g, options, deadline, stats):
             presets.get(row[1], 2) if row[0] < 2 else 2,
         )
     )
+    return ordered
+
+
+def projections(par, m, nets, index, g, options, deadline, stats):
+    ordered = port_poses(par, m, nets, index, g, options, deadline, stats)
     best = float("inf")
     for rank, name, predicted, pl, scene in ordered[:27]:
         if perf_counter() >= deadline:

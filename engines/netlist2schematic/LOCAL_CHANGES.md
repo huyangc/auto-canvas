@@ -4,6 +4,8 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 
 | Task | File | Change |
 | --- | --- | --- |
+| T285 | `netlist2schematic/plugins/composition/alternatives.py` | Expose the port-geometry inventory before any signal routing. |
+| T285 | `netlist2schematic/plugins/composition/search.py` | Factor unrouted column ordering and contraction from the historical routed search. |
 | T281 | `netlist2schematic/common/retained_strategies.py` | Independent rollback for generation-time conductor planning. |
 | T281 | `netlist2schematic/plugins/organization/branch_layout.py` | Include orders that bring stranded signal interfaces close to their hosts within the existing placement trials. |
 | T281 | `netlist2schematic/plugins/organization/port_span.py` | Minimize the span of real terminal groups without increasing peak channel demand or splitting a branch. |
