@@ -202,25 +202,33 @@ it.each([false, true])(
   },
 );
 
-it.each(["row", "staggered", "separate"])(
+it.each(["row", "staggered", "separate", "partial", "turned"])(
   "preserves a passive shunt row only on the same pair of physical trees (%s)",
   (mode) => {
     const split = mode === "separate";
+    const extra = mode === "partial" || mode === "turned";
     const doc = circuit(
       {
         g: "ground",
         a: "capacitor",
         b: "capacitor",
         driver: "buffer",
+        ...(extra ? { c: "capacitor" } : {}),
         ...(split ? { local: "ground" } : {}),
       },
       {
         input: ["driver.A"],
-        output: ["driver.Y", "a.1", "b.2"],
-        low: ["g.0", "a.2", ...(split ? [] : ["b.1"])],
+        output: ["driver.Y", "a.1", "b.2", ...(extra ? ["c.1"] : [])],
+        low: [
+          "g.0",
+          "a.2",
+          ...(split ? [] : ["b.1"]),
+          ...(extra ? ["c.2"] : []),
+        ],
         ...(split ? { separate: ["local.0", "b.1"] } : {}),
       },
     );
+    SchematicDocumentSchema.parse(doc);
     const options = { search: { seed: 1, evaluations: 8 } };
     const ir = compileCircuitV2(doc, resolver, options);
     if ("error" in ir) throw Error(ir.error.message);
@@ -240,6 +248,18 @@ it.each(["row", "staggered", "separate"])(
         position: { x, y: id === "b" && mode === "staggered" ? 270 : 240 },
       });
     }
+    if (extra) {
+      const side = mode === "turned" ? 0 : -1;
+      const pose = ir.instances
+        .get("c")
+        ?.poses.find((p) => p.pinOffsets.get("1")?.outward.y === side);
+      if (!pose) throw Error("missing third arm");
+      seed.placements.set("c", {
+        rotation: pose.rotation,
+        mirror: pose.mirror,
+        position: { x: 310, y: 280 },
+      });
+    }
     const plan = contactPlan(ir, seed, undefined);
     if (!plan) throw Error("missing shunt plan");
     for (const id of ["a", "b"])
@@ -248,14 +268,18 @@ it.each(["row", "staggered", "separate"])(
       expect(plan.groups.banks).toHaveLength(0);
       return;
     }
-    expect(plan.groups.banks).toHaveLength(1);
+    expect(
+      plan.groups.rows.map(([a, b]) => [a.device.id, b.device.id]),
+    ).toContainEqual(["a", "b"]);
     const trials = initialFlowLayouts(ir, options, [seed], seed, []);
     expect(trials.length).toBeGreaterThan(0);
+    const widths = [];
     for (const { placements } of trials) {
       const a = placements.get("a"),
         b = placements.get("b");
       if (!a || !b) throw Error("missing capacitor");
-      expect(b.position.x - a.position.x).toBe(90);
+      expect(b.position.x).toBeGreaterThan(a.position.x);
+      widths.push(b.position.x - a.position.x);
       expect(a.position.y).toBe(b.position.y);
       for (const id of ["a", "b"]) {
         expect(placements.get(id)?.rotation).toBe(
@@ -266,6 +290,7 @@ it.each(["row", "staggered", "separate"])(
         );
       }
     }
+    expect(Math.min(...widths)).toBeLessThan(90);
   },
 );
 

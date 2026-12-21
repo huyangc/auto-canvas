@@ -372,21 +372,13 @@ export function contactPlan(
   // A coordinated turn still requires a common owner for the whole
   // logical group. Only physical pairs constrain independent moves.
   const patterns = passivePatterns(ir, trees, logicalBanks);
-  // A rail load can start staggered. Preserve each existing bank of
-  // like-facing, aligned signal pins and let the remaining shunts
-  // approach that row. railLoads already separates both physical trees.
-  for (const row of patterns.railLoads) {
-    const levels = new Map<number, Body[]>();
-    for (const end of row) {
-      const { body } = end;
-      if (body.device.kind !== "passive") continue;
-      const y = body.home.y + contact(end, ir.grid).offset.y;
-      const bank = levels.get(y) ?? [];
-      bank.push(body);
-      levels.set(y, bank);
+  // Keep the common pin height, left-to-right order and poses of an
+  // intact shunt row. Its width must still fit the neighbouring columns.
+  for (const row of patterns.intactShunts) {
+    for (const [i, body] of row.entries()) {
+      body.paired = true;
+      if (i > 0) related.rows.push([row[i - 1]!, body]);
     }
-    for (const bank of levels.values())
-      if (bank.length > 1) related.banks.push(bank);
   }
   // A parallel bank need not have a channel across it. Link every
   // arm to the same anchor and exclude it from individual turns.

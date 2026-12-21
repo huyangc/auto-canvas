@@ -73,10 +73,14 @@ Exercise bias-reference spacing through the compact search entry point.
 Check that a full shunt pool can coexist with vacant general slots after
 deduplication. Retain the original winners and the wire-length limit.
 
-Review the edges of the contact search on the same panel. Keep the
-offsets and poses of already aligned passive shunts sharing both physical
-trees. Staggered shunts still need the existing alignment search. Cover
-both conditions, separate supplies and the contact fanout limits.
+Review the edges of the contact search on the same panel. Protect
+complete rows of passive shunts sharing both physical trees. In the
+72-trial bank sweep, locking a partial row lost seven drawings and
+improved none. In another 96 trials, locking the full two-dimensional
+offset still prevented fitting one intact row. Replace the trial's
+fixed-width assertion with checks for preserved poses, relative order,
+equal signal-pin height and room to compact horizontally. Exercise
+incomplete rows, separate supplies and the contact fanout limits.
 Keep the independent track search and its fanout cutoff unchanged.
 
 ## Steps

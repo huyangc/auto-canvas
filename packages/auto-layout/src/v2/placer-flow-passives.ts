@@ -179,6 +179,26 @@ function railLoadRows(groups: End[][]) {
   return rows;
 }
 
+// A complete row already expresses one bank on two physical trees.
+// A subset can block the remaining arms from joining the row if it
+// is locked before the solver has a chance to turn or space them.
+function intactShunts(groups: End[][], grid: number) {
+  const rows: Body[][] = [];
+  const height = (end: End) => end.body.home.y + pin(end).contact.y / grid;
+  for (const group of groups) {
+    const first = group[0];
+    if (!first || first.body.device.kind !== "passive") continue;
+    const side = pin(first).outward.y;
+    const level = height(first);
+    if (
+      side &&
+      group.every((end) => pin(end).outward.y === side && height(end) === level)
+    )
+      rows.push(group.map((e) => e.body));
+  }
+  return rows;
+}
+
 // A shunt may have its own copy of the supply symbol. Its signal end
 // still has to share a real wire with one identifiable driver. Keep
 // this an optional pose of the group, never a permanent constraint.
@@ -307,6 +327,7 @@ export function passivePatterns(
   return {
     shunts,
     bridges,
+    intactShunts: intactShunts(loadGroups, ir.grid),
     get railLoads() {
       return railLoadRows(loadGroups);
     },
