@@ -1,4 +1,8 @@
-import { createEmptyProject, type SchematicDocument } from "@icm/model";
+import {
+  createEmptyProject,
+  SchematicDocumentSchema,
+  type SchematicDocument,
+} from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { expect, it } from "vitest";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
@@ -31,6 +35,7 @@ const resolver = createProjectSymbolResolver(
 const options = { search: { seed: 1, evaluations: 24 } };
 
 function prepare(doc: SchematicDocument) {
+  SchematicDocumentSchema.parse(doc);
   const ir = compileCircuitV2(doc, resolver, options);
   if ("error" in ir) throw Error(ir.error.message);
   const primary = generatePlacementCandidatesV2(ir, options);
@@ -339,12 +344,18 @@ it.each([2, 4])(
       arms.push("l", "d");
     }
     const { ir, seed, primary } = prepare(
-      circuit(parts, {
-        input: ["drive.P", "first.IN"],
-        link: ["first.OUT", "driver.IN+"],
-        out,
-        sense,
-      }),
+      namedPorts(
+        circuit(parts, {
+          input: ["drive.P", "first.IN"],
+          link: ["first.OUT", "driver.IN+"],
+          out,
+          sense,
+        }),
+        [
+          ["input", "input", "drive"],
+          ["out", "output", "read"],
+        ],
+      ),
     );
     const groups = parallelPassiveGroupsV2(ir);
     expect(groups).toHaveLength(1);
@@ -424,6 +435,10 @@ function namedReturns(
       ...wiring,
     },
   );
+  namedPorts(doc, [
+    ["plus", "input", "one"],
+    ["minus", "input", "two"],
+  ]);
   // The same logical pair appears on the two separate local returns.
   for (const netId of [
     "a0",
@@ -453,6 +468,13 @@ function namedReturns(
     });
   }
   const { ir, seed } = prepare(doc);
+  // Place the arms and their possible owners on distinct rows so
+  // a coincident row cannot mask an incorrect clearance constraint.
+  let y = 0;
+  for (const [id, at] of seed.placements) {
+    seed.placements.set(id, { ...at, position: { x: at.position.x, y } });
+    y += 18 * ir.grid;
+  }
   const plan = contactPlan(ir, seed, undefined);
   if (!plan) throw Error("missing contact plan");
   const ids = ["left", "right", ...(extra.sink ? ["sink"] : [])];
@@ -656,20 +678,23 @@ const spacing = { gap: 1, scale: 1, vertical: true, keepOrder: true };
 
 it("guards both pin directions of a stack that was intact on the seed", () => {
   const { ir, seed } = prepare(
-    circuit(
-      {
-        supply: "vdd-port",
-        r: "resistor",
-        m: "nmos",
-        g: "ground",
-        gate: "port",
-      },
-      {
-        top: ["supply.P", "r.1"],
-        node: ["r.2", "m.D"],
-        low: ["m.S", "g.0"],
-        in: ["gate.P", "m.G"],
-      },
+    namedPorts(
+      circuit(
+        {
+          supply: "vdd-port",
+          r: "resistor",
+          m: "nmos",
+          g: "ground",
+          gate: "port",
+        },
+        {
+          top: ["supply.P", "r.1"],
+          node: ["r.2", "m.D"],
+          low: ["m.S", "g.0"],
+          in: ["gate.P", "m.G"],
+        },
+      ),
+      [["in", "input", "gate"]],
     ),
   );
   expect(ir.columnAlignmentStacks.map((p) => p.net)).toContain("node");
@@ -764,25 +789,31 @@ function signalColumn(id: string, width = 80) {
 
 function wideReturn() {
   return prepare(
-    circuit(
-      {
-        driver: "opamp",
-        middle: "voltage-amplifier",
-        buffer: "opamp",
-        sink: "voltage-amplifier",
-        drive: "port",
-        read: "port-filled",
-        r: "resistor",
-        c: "capacitor",
-      },
-      {
-        input: ["drive.P", "driver.IN+"],
-        left: ["driver.OUT", "middle.IN"],
-        right: ["middle.OUT", "buffer.IN+"],
-        out: ["buffer.OUT", "sink.IN", "r.1", "c.2"],
-        back: ["driver.IN-", "r.2", "c.1"],
-        read: ["sink.OUT", "read.P"],
-      },
+    namedPorts(
+      circuit(
+        {
+          driver: "opamp",
+          middle: "voltage-amplifier",
+          buffer: "opamp",
+          sink: "voltage-amplifier",
+          drive: "port",
+          readout: "port-filled",
+          r: "resistor",
+          c: "capacitor",
+        },
+        {
+          input: ["drive.P", "driver.IN+"],
+          left: ["driver.OUT", "middle.IN"],
+          right: ["middle.OUT", "buffer.IN+"],
+          out: ["buffer.OUT", "sink.IN", "r.1", "c.2"],
+          back: ["driver.IN-", "r.2", "c.1"],
+          read: ["sink.OUT", "readout.P"],
+        },
+      ),
+      [
+        ["input", "input", "drive"],
+        ["read", "output", "readout"],
+      ],
     ),
   );
 }
@@ -850,21 +881,27 @@ it("faces the nearest contacts across a return between two wide columns", () => 
 
 it("counts a feedback endpoint local to one unit without inventing a track", () => {
   const { ir, seed } = prepare(
-    circuit(
-      {
-        driver: "opamp",
-        buffer: "voltage-amplifier",
-        r: "resistor",
-        c: "capacitor",
-        drive: "port",
-        sink: "port",
-      },
-      {
-        input: ["drive.P", "driver.IN+"],
-        out: ["buffer.OUT", "sink.P", "r.1", "c.2"],
-        mid: ["driver.OUT", "buffer.IN"],
-        back: ["driver.IN-", "r.2", "c.1"],
-      },
+    namedPorts(
+      circuit(
+        {
+          driver: "opamp",
+          buffer: "voltage-amplifier",
+          r: "resistor",
+          c: "capacitor",
+          drive: "port",
+          sink: "port",
+        },
+        {
+          input: ["drive.P", "driver.IN+"],
+          out: ["buffer.OUT", "sink.P", "r.1", "c.2"],
+          mid: ["driver.OUT", "buffer.IN"],
+          back: ["driver.IN-", "r.2", "c.1"],
+        },
+      ),
+      [
+        ["input", "input", "drive"],
+        ["out", "output", "sink"],
+      ],
     ),
   );
   expect(ir.feedbackModules).toHaveLength(1);
