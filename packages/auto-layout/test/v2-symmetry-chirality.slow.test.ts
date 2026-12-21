@@ -64,23 +64,36 @@ describe("v2 bilateral chirality", () => {
     const x =
       Math.max(...symmetric.instances.map((i) => i.placement!.position.x)) +
       100;
-    addSegment(symmetric, outputNets[0]!, { x, y: 10 }, { x: x + 40, y: 10 });
-    addSegment(
-      symmetric,
-      outputNets[1]!,
-      { x: x + 20, y: 0 },
-      { x: x + 20, y: 30 },
-    );
+    // An unwired drawing skips the interior port penalty. Route both
+    // outputs on each side and move just the horizontal segment clear
+    // of the vertical segment for the asymmetric control.
+    for (const [drawing, y] of [
+      [symmetric, 10],
+      [asymmetric, 40],
+    ] as const) {
+      addSegment(drawing, outputNets[0]!, { x, y }, { x: x + 40, y });
+      addSegment(
+        drawing,
+        outputNets[1]!,
+        { x: x + 20, y: 0 },
+        { x: x + 20, y: 30 },
+      );
+    }
 
     const kept = computeEnergyV2(symmetric, resolver);
     const broken = computeEnergyV2(asymmetric, resolver);
     expect(kept.details).toMatchObject({
       signalCrossings: 1,
+      wireLength: 70,
       symmetryViolations: 0,
       brokenStacks: 0,
     });
     expect(broken.details).toMatchObject({
       signalCrossings: 0,
+      wireLength: kept.details.wireLength,
+      interiorSignalPorts: kept.details.interiorSignalPorts,
+      enclosedSignalPorts: kept.details.enclosedSignalPorts,
+      tightGrazedPorts: kept.details.tightGrazedPorts,
       symmetryViolations: 2,
       brokenStacks: 0,
     });
