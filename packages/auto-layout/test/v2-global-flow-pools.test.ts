@@ -234,45 +234,85 @@ it.each(["channel", "passive", "stack"])(
   },
 );
 
+function loadRow(otherSide: number) {
+  const { ir, seed } = prepare(
+    circuit(
+      {
+        g: "ground",
+        driver: "buffer",
+        a: "resistor",
+        b: "capacitor",
+        c: "inductor",
+      },
+      {
+        ground: ["g.0", "a.1", "b.1", "c.1"],
+        signal: ["driver.Y", "a.2", "b.2", "c.2"],
+        input: ["driver.A"],
+      },
+    ),
+  );
+  const placements = new Map(seed.placements);
+  for (const id of ["a", "b", "c"]) {
+    const side = id === "c" ? otherSide : 1;
+    const pose = ir.instances
+      .get(id)
+      ?.poses.find((p) => p.pinOffsets.get("2")?.outward.y === side);
+    const at = placements.get(id);
+    if (!pose || !at) throw Error("missing legal load pose");
+    placements.set(id, {
+      ...at,
+      rotation: pose.rotation,
+      mirror: pose.mirror,
+    });
+  }
+  const plan = contactPlan(ir, { ...seed, placements }, undefined);
+
+  if (!plan) throw Error("missing load plan");
+  const arm = plan.byId.get("c")!;
+  expect(arm.paired).toBe(false);
+  const turn = (side: number) => {
+    const pose = arm.device.poses.find(
+      (p) => p.pinOffsets.get("2")?.outward.y === side,
+    );
+    if (!pose) throw Error("missing legal trial pose");
+    arm.pose = pose;
+  };
+  return { plan, turn };
+}
+
 it.each([0, -1])(
   "still aligns upright loads next to an arm facing %i",
   (otherSide) => {
-    const { ir, seed } = prepare(
-      circuit(
-        {
-          g: "ground",
-          driver: "buffer",
-          a: "resistor",
-          b: "capacitor",
-          c: "inductor",
-        },
-        {
-          ground: ["g.0", "a.1", "b.1", "c.1"],
-          signal: ["driver.Y", "a.2", "b.2", "c.2"],
-          input: ["driver.A"],
-        },
-      ),
-    );
-    const placements = new Map(seed.placements);
-    for (const id of ["a", "b", "c"]) {
-      const side = id === "c" ? otherSide : 1;
-      const pose = ir.instances
-        .get(id)
-        ?.poses.find((p) => p.pinOffsets.get("2")?.outward.y === side);
-      const at = placements.get(id);
-      if (!pose || !at) throw Error("missing legal load pose");
-      placements.set(id, {
-        ...at,
-        rotation: pose.rotation,
-        mirror: pose.mirror,
-      });
-    }
-    const plan = contactPlan(ir, { ...seed, placements }, undefined);
+    const { plan, turn } = loadRow(otherSide);
     expect(
-      plan?.patterns.railLoads.map((row) =>
+      plan.patterns.railLoads.map((row) =>
         row.map((e) => e.body.device.id).sort(),
       ),
     ).toEqual([["a", "b"]]);
+    turn(1);
+    expect(plan.patterns.railLoads[0]).toHaveLength(3);
+    turn(otherSide);
+    expect(plan.patterns.railLoads[0]).toHaveLength(2);
+  },
+);
+
+it.each([0, -1])(
+  "keeps a legal pose trial when one load leaves the row (side %i)",
+  (side) => {
+    const { plan, turn } = loadRow(1);
+    expect(plan.patterns.railLoads[0]).toHaveLength(3);
+    expect(plan.patterns.splitLoadRows).toBe(0);
+    turn(side);
+    const trial = alignContacts(
+      plan,
+      { gap: 1, scale: 0.8, vertical: true, compact: true },
+      () => false,
+    );
+    expect(trial).toBeDefined();
+    expect(plan.patterns.railLoads[0]).toHaveLength(2);
+    expect(plan.patterns.splitLoadRows).toBe(1);
+    turn(1);
+    expect(plan.patterns.splitLoadRows).toBe(0);
   },
 );
 
@@ -443,6 +483,24 @@ it("keeps same-name returns on separate physical stages out of a joint turn", ()
     ["left", "r"],
   ]);
 });
+
+it.each([false, true])(
+  "applies return clearance only to an input-output pair, excluding differential observers (reverse %s)",
+  (reverse) => {
+    const { outside } = namedReturns(
+      { probe: "opamp" },
+      {
+        a0: ["left.IN-", "r.1", reverse ? "probe.IN-" : "probe.IN+"],
+        b0: ["left.OUT", "r.2", reverse ? "probe.IN+" : "probe.IN-"],
+        watch: ["probe.OUT"],
+      },
+    );
+    expect(outside).toEqual([
+      ["c", "right"],
+      ["left", "r"],
+    ]);
+  },
+);
 
 it("counts a real interstage tap once, even when one end has a local namesake", () => {
   const { spans } = namedReturns();
