@@ -366,17 +366,29 @@ function proposalLimit({ intent, relations, mode }: Search) {
   return relations && mode === "explore" ? 8192 : 3200;
 }
 
+// For packing and exploration, spend more time around crossed tracks.
+// Crossing a rail affects both the total and the rail allowance. Keep
+// the full alignment and dedicated intent sweeps.
+function stallWindow({ intent, mode }: Search, state: Estimate) {
+  if (intent || mode === "align") return Infinity;
+  const base = mode === "compact" ? 512 : 768;
+  return base + 16 * (state.crossings + state.railCrossings);
+}
+
 function proposals(search: Search, state: Estimate, limit: number) {
   const out: Proposal[] = [];
   const { sym, ir, stop } = search;
   const prior = offsets(state.graph.parts, sym);
   if (stop()) return out;
+  const window = stallWindow(search, state);
+  let remaining = window,
+    bestGain = 0;
   const memo =
     search.intent?.goal === "tracks" ? search.intent.rejected : undefined;
   const rejected = memo && (memo.get(state.graph) ?? new Set<string>());
   if (rejected) memo?.set(state.graph, rejected);
   for (const m of candidates(search, state)) {
-    if (--limit < 0 || stop()) break;
+    if (--limit < 0 || stop() || --remaining < 0) break;
     // Count the offer against its own start even on a hit. A batch
     // still rechecks every accepted move against its changed graph.
     if (rejected?.has(m.signature)) continue;
@@ -384,6 +396,11 @@ function proposals(search: Search, state: Estimate, limit: number) {
     if (stop()) return [];
     if (!trial) rejected?.add(m.signature);
     if (trial) {
+      // A new best earns another window, never a larger hard cap.
+      if (trial.gain > bestGain) {
+        bestGain = trial.gain;
+        remaining = window;
+      }
       const standalone =
         search.relations && search.mode === "explore"
           ? standaloneGain(state, trial.next, search.intent ? ir.grid * 4 : 0)

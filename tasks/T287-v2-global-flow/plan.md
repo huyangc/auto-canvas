@@ -2,7 +2,7 @@
 
 - Branch: `codex/T287-v2-global-flow`
 - Development base: `b636eba56ddd0c5ee6d927a9b7b91b0d1a363b6c` (T284)
-- Integration base: `79af7c53266334ee461b4581fe3dc7e9a55a9341` (T286)
+- Integration base: `0e5d350c34a5352036b93646ccdced8e57efc867` (T288)
 - Status: approved
 - Plan review: self-checked against placement, route selection and the editor
 
@@ -47,10 +47,17 @@ scoring, limits, connectivity and acceptance thresholds unchanged.
 Separate the work from the other routing branches. Do not commit local
 inputs, drawings, scores, experiment runners, API keys or provider settings.
 
-The main branch picked up T283, T285 and T286 during development. Refresh
+The main branch picked up T283, T285, T286 and T288 during development. Refresh
 the base and compare the two sides with identical routing and polish.
-Keep the earlier placement-only measurements separate. The initial
-placement pass must remain independent of those routing changes.
+Keep the earlier placement-only measurements separate. T288 changes
+ranking and scoring. Run the planner again on both sides and recompute
+the energy of all reference drawings with the integrated scorer.
+
+The T286 measurement alone was 54.5% above early V2. Test early stopping
+inside the existing projection limits. Keep the full alignment and
+specialised placement budgets, extend productive searches, and report
+the speed and drawing tradeoff separately. Choose the schedule on the
+development fold only. Leave hard caps, routing rules and timeouts intact.
 
 ## Steps
 
