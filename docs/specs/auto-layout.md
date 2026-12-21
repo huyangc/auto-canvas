@@ -3165,13 +3165,15 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   and no drafting collision.
   Apply the ordinary native router, emission and integrity checks to
   each alternative. In the shared comparison for span, functional and
-  post-topology structural placements, omit further refinement only when
-  the emitted drawing has more crossings, more visible corners and over
-  108% of the original cost. Use routing cost for span trials and
-  functional cost for functional and structural trials. Keep the original
-  comparison drawing fixed throughout each pool. A candidate at the
-  108% boundary or preserving either count still receives the full
-  finish. Apply the existing final checks to every potential winner.
+  post-topology structural placements, keep the original comparison
+  drawing fixed throughout each pool. Skip further refinement if the
+  emitted drawing costs more and increases either signal or rail
+  crossings, even when their sum stays the same. The total also includes
+  exempt cross-coupled intersections. When only those add crossings,
+  skip refinement only if the total crossing count and visible corner
+  count both increase and cost exceeds 108% of the original. Use routing
+  cost for span trials and functional cost for functional and structural
+  trials. Apply the existing final checks to every potential winner.
   For span alternatives require lower energy by both measures and no increase in
   absolute defects or wire length. A fresh route tree can assign new wire
   and junction IDs. Compare sorted tight clearances from smallest to

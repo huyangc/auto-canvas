@@ -282,17 +282,22 @@ export function bestRoutedDrawingV2(
     const outcome = emit(routed);
     if (!outcome?.gate0.ok || stopped()) continue;
     // Use the original drawing as the common reference for this pool.
-    // A late track adjustment can recover a crossing or a bend. Only
-    // skip refinement when both counts increased and the emitted cost
-    // is outside the same 8% window used for topology proposals.
+    // A costlier preview can trade a signal crossing for a rail
+    // crossing or vice versa. Check them separately. For an exempt
+    // cross-coupled intersection keep the wider recovery window.
     const preview = baseFunc
       ? functionalEnergy(outcome.finalDocument, resolver)
       : drawingEnergy(outcome.finalDocument, resolver);
     if (stopped()) break;
+    const before = baseEnergy.details,
+      after = preview.details;
     if (
-      preview.total > baseEnergy.total * 1.08 &&
-      preview.details.crossings > baseEnergy.details.crossings &&
-      preview.details.visibleCorners > baseEnergy.details.visibleCorners
+      (preview.total > baseEnergy.total &&
+        (after.signalCrossings > before.signalCrossings ||
+          after.railCrossings > before.railCrossings)) ||
+      (preview.total > baseEnergy.total * 1.08 &&
+        after.crossings > before.crossings &&
+        after.visibleCorners > before.visibleCorners)
     )
       continue;
     const drawing = finish(outcome);

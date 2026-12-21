@@ -80,33 +80,55 @@ function bentDrive() {
   return { ir, resolver, seed, graph, related, guide };
 }
 
+// A signal crossing and a rail crossing have different costs. The total
+// also counts exempt cross-coupled intersections, so vary all three.
 it.each(["drawingEnergy", "functionalEnergy"] as const)(
-  "only skips a distant trial that adds both crossings and corners (%s)",
+  "only skips a costlier trial when a crossing category or both geometry counts worsen (%s)",
   (metric) => {
     const { ir, resolver, seed, guide } = bentDrive();
     const outcome = emitAndPolishLayoutV2(ir, guide, resolver, {});
     if (!outcome?.gate0.ok) throw Error("Missing verified drive");
     const original = { final: outcome.finalDocument, result: outcome.result };
-    const base = { ...readings[metric](original.final, resolver), total: 100 };
+    const measured = readings[metric](original.final, resolver);
+    const energy = (
+      total: number,
+      signalCrossings: number,
+      railCrossings: number,
+      exempt = 0,
+      extraCorners = 0,
+    ) => ({
+      ...measured,
+      total,
+      details: {
+        ...measured.details,
+        crossings: signalCrossings + railCrossings + exempt,
+        signalCrossings,
+        railCrossings,
+        crossCoupledExemptCrossings: exempt,
+        visibleCorners: measured.details.visibleCorners + extraCorners,
+      },
+    });
+    const base = energy(100, 1, 1);
     const scores = new Map([[original.final, base]]);
-    const costs = [
-      [109, 1, 1],
-      [109, 0, 1],
-      [109, 1, 0],
-      [108, 1, 1],
-      [120, 0, 0],
-    ] as const;
-    const trials = costs.map(([total, crosses, corners]) => {
+    const skipped = [
+      energy(109, 1, 1, 1, 1),
+      energy(101, 2, 0),
+      energy(101, 0, 2),
+      energy(101, 2, 1),
+      energy(101, 1, 2),
+    ];
+    const refined = [
+      energy(109, 1, 1, 0, 1),
+      energy(109, 1, 1, 1, 0),
+      energy(108, 1, 1, 1, 1),
+      energy(120, 1, 1),
+      energy(101, 1, 1),
+      energy(100, 1, 2),
+      energy(99, 2, 1),
+    ];
+    const trials = [...skipped, ...refined].map((cost) => {
       const finalDocument = { ...original.final };
-      scores.set(finalDocument, {
-        ...base,
-        total,
-        details: {
-          ...base.details,
-          crossings: base.details.crossings + crosses,
-          visibleCorners: base.details.visibleCorners + corners,
-        },
-      });
+      scores.set(finalDocument, cost);
       return { ...outcome, finalDocument };
     });
     const score = vi
@@ -130,9 +152,9 @@ it.each(["drawingEnergy", "functionalEnergy"] as const)(
         metric === "functionalEnergy",
       );
       expect(emit).toHaveBeenCalledTimes(trials.length);
-      expect(finish).toHaveBeenCalledTimes(trials.length - 1);
+      expect(finish).toHaveBeenCalledTimes(refined.length);
       for (const [i, [c]] of finish.mock.calls.entries())
-        expect(c).toBe(trials[i + 1]);
+        expect(c).toBe(trials[i + skipped.length]);
       expect(winner).toBe(original);
     } finally {
       score.mockRestore();
