@@ -2324,10 +2324,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   input and output trees on the same physical block.
   In contact layouts, try aligning signal pins of vertical loads facing
   the same way on the same physical signal tree and supply or ground
-  tree. Nonpolar shunts whose signal pins already share a row and face
-  the same way on those trees form a rigid bank on that seed. Preserve
-  their relative positions and poses. Staggered shunts remain free to
-  join the row. Group nonpolar passives separately from like transistor channels
+  tree. When all nonpolar shunts on those trees have vertical signal
+  pins at the same height facing the same way on the seed, preserve
+  their alignment, order and poses. Allow the horizontal gaps to change
+  to fit neighbouring columns. Leave an incomplete row free to regroup.
+  Group nonpolar passives separately from like transistor channels
   of the same polarity and terminal role. Exclude pass switches.
   Regroup the loads by pin direction after each proposed turn. A load
   that leaves the row must not veto the pose or disband its peers.
@@ -2335,7 +2336,7 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   row once at the cost of an orientation violation. A better overall
   placement can still outweigh it.
   Check lateral clearance against required columns before accepting
-  a whole row. Leave its horizontal order open to later connections.
+  a new row. Leave its horizontal order open to later connections.
 
   A nonpolar shunt alone on a local supply marker can also travel
   with the unique driver whose drain shares its physical signal tree
