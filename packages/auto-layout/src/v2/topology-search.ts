@@ -368,9 +368,10 @@ function proposalLimit({ intent, relations, mode }: Search) {
 
 // For packing and exploration, spend more time around crossed tracks.
 // Crossing a rail affects both the total and the rail allowance. Keep
-// the full alignment and dedicated intent sweeps.
+// every alignment and dedicated intent sweep. Without crossings the
+// last removable turns can come from much later joint shifts.
 function stallWindow({ intent, mode }: Search, state: Estimate) {
-  if (intent || mode === "align") return Infinity;
+  if (!state.crossings || intent || mode === "align") return Infinity;
   const base = mode === "compact" ? 512 : 768;
   return base + 16 * (state.crossings + state.railCrossings);
 }

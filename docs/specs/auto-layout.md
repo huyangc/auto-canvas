@@ -2458,7 +2458,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   length limit. Skip repeated objectives on the same drawing.
 
   Limit a start to three sweeps with up to 3,200 proposals per sweep and
-  ten moves per batch. Stop a compaction sweep after 512 proposals
+  ten moves per batch. Keep the full search for a drawing already
+  free of crossings at the start of its sweep. When crossings remain,
+  stop a compaction sweep after 512 proposals
   without a new highest positive projected gain. For exploration,
   including joint branch moves, use 768 proposals. Add 16 proposals
   to either interval for each initial crossing in that sweep, plus 16
