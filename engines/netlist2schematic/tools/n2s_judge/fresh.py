@@ -13,6 +13,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .ballot import panel
+from .bias import paired_audits
 from .delivery import DIRECT, displayed
 from .evidence import check, digest, packed
 from .material import dump_zipped, compressed
@@ -189,7 +190,11 @@ def resolve(deck,fingerprint,answers,kind):
     on_all = sum(signed(t["current_judge_decision"]) for t in q)
     if on_all*evidence < 0:
         notes.append("aggregate_direction_disagrees")
+    checks = paired_audits(q)
+    if kind != "fixture":
+        notes.extend(checks["current"]["flags"])
     return dict(deck=fingerprint,kind=kind,forms=receipt,sample=len(q),summary=score,notes=notes,
                 version=meta["challenger"]["version"],aggregate_votes=evidence,judge_net=on_all,
+                by_direction=checks,
                 release=False,source=meta["parent"],observations=meta["observations"],
                 opinions=dict(Counter(t["target"] for t in q)), pairs=q)

@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import sys
 
-from . import aggregate, delivery, fresh, replay, rounds
+from . import aggregate, bias, delivery, fresh, replay, rounds
 from .evidence import check, packed
 from .release import activate, challenger, checkup, read, runtime, save
 
@@ -23,6 +23,8 @@ def commands():
         p.add_argument("--out",type=Path,help="write all fields to a NEW JSON file, default stdout")
         return p
     cmd("doctor","verify evaluation code, topology and GT references")
+    p = cmd("bias","check directional imbalance and abstentions on the registered panels")
+    p.add_argument("--proposal",default="r32",help="also audit a judge-loop candidate")
     cmd("pack","copy the small authenticated runtime from the reference research folders")
     for cmp in (False,True):
         p = cmd("compare","compare two actual formal drawings") if cmp else cmd(
@@ -96,6 +98,8 @@ def run(args):
         return data
     if task=="judge-loop":
         return replay.test(study,challenger(args.proposal),detail=args.detail)
+    if task=="bias":
+        return bias.evidence(study,challenger(args.proposal))
     if task=="freeze":
         return rounds.freeze(study,cases=args.cases,dataset=args.lot,keys=args.only)
     if task=="inputs":
