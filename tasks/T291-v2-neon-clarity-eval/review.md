@@ -10,12 +10,14 @@ Reviewed: `git diff main` on `codex/T291-v2-neon-clarity-eval` at 2026-12-21; ac
 | 2   | note     | `packages/auto-layout/src/v2/energy-visual-readability.ts:352,550` | Closed `T288` review follow-ups (`fourWayJunctions` per physical Base Net; `elevatedGroundMarkers` per non-rail connected component) and added `crowdedJunctions`, `offCenterPassives`, `standaloneRightGates`, and `tightSymbolWires` (`0.32 * grid` foreign-net clearance and `0.45 * grid` own-net wrapback on non-RLC symbols), reaching `8/8` (`100%`) static agreement with `Gemini Neon (High)`. | Verified in `v2-neon-clarity-eval.test.ts` and `v2-stage1-blueprint.test.ts`.                           |
 | 3   | note     | `packages/auto-layout/src/drawing-guards.ts:52,420`                | Granted `4 * structDrop` corner allowance on non-increasing crossings and exempted soft sub-crossing visual spacing counts from per-field hard veto when `functional` reduces crossings or repairs structural alignment, preserving `drawing-clarity.test.ts` (`97/97`) and enabling parallel `R                                                                                                        |                                                                                                         | L   |     | C` row alignment. | Verified across all `192` unit test suites (`2,507/2,507` tests) and blind `Gemini Neon (High)` Human-vs-V2 evaluation (`2/8` wins). |
 
+| 4 | note | `packages/auto-layout/src/v2/energy-visual-readability.ts:207,352,434,550` | Closed all 5 `gpt-6.2-sol` Round-1 P2 findings and made hot paths lazy (`countCollinearAbutmentsV2` lazy `terminalPtsByOwner`, `endpointToPhysicalComponent` junction-tree ground hosts, per-component `buriedRailSources` X-bounds, port-inclusive physical-tree `offCenterPassives`, `buildMergedNetWires` maximal-segment `tightSymbolWires`, and `contactRequiresJunctionDot` rendered pin-contact dots in `crowdedJunctions`). | Verified in `v2-neon-clarity-eval.test.ts` (`6/6`) and `v2-branch-packing.test.ts` (`5/5`). |
+
 Acceptance rerun:
 
 ```text
 pnpm build → 0
-pnpm exec vitest run packages/auto-layout/test/v2-neon-clarity-eval.test.ts → 0 (5/5 passed)
-pnpm exec vitest run packages/auto-layout apps/editor/src/features/auto-layout --maxWorkers=2 → 0 (192/192 files, 2507/2507 tests passed)
+pnpm exec vitest run packages/auto-layout/test/v2-neon-clarity-eval.test.ts → 0 (6/6 passed)
+pnpm exec vitest run packages/auto-layout apps/editor/src/features/auto-layout --maxWorkers=2 → 0 (192/192 files, 2508/2508 tests passed)
 pnpm format:check → 0
 pnpm docs:check → 0 (74 files)
 pnpm typecheck → 0

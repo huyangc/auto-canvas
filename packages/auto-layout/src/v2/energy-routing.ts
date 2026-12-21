@@ -766,6 +766,11 @@ export function countCollinearAbutmentsV2(
   routePairs: readonly RouteGeometryPair[],
   maxGap: number,
   project?: Pick<CircuitProject, "componentDefinitions">,
+  precomputedContacts?: readonly {
+    instanceId: string;
+    pinName: string;
+    point: Point;
+  }[],
 ): number {
   const endpointLookup = createEndpointLookup(document);
   const byId = endpointLookup.instancesById;
@@ -852,22 +857,37 @@ export function countCollinearAbutmentsV2(
     }
   }
 
-  const terminalPtsByOwner = new Map<string, Point[]>();
-  for (const inst of document.instances) {
-    if (isMarkerV2(inst, resolver, project) || !inst.placement) continue;
-    const pts: Point[] = [];
-    for (const p of devicePins(inst, resolver)) {
-      const pt = resolveInstancePinPoint(
-        document,
-        resolver,
-        inst,
-        p.name,
-        endpointLookup,
-      );
-      if (pt) pts.push(pt);
+  let terminalPtsByOwner: Map<string, Point[]> | undefined;
+  const getTerminalPtsByOwner = (): Map<string, Point[]> => {
+    if (terminalPtsByOwner) return terminalPtsByOwner;
+    terminalPtsByOwner = new Map<string, Point[]>();
+    if (precomputedContacts) {
+      for (const c of precomputedContacts) {
+        const inst = byId.get(c.instanceId);
+        if (!inst?.placement || isMarkerV2(inst, resolver, project)) continue;
+        const list = terminalPtsByOwner.get(c.instanceId);
+        if (list) list.push(c.point);
+        else terminalPtsByOwner.set(c.instanceId, [c.point]);
+      }
+      return terminalPtsByOwner;
     }
-    if (pts.length > 0) terminalPtsByOwner.set(inst.id, pts);
-  }
+    for (const inst of document.instances) {
+      if (isMarkerV2(inst, resolver, project) || !inst.placement) continue;
+      const pts: Point[] = [];
+      for (const p of devicePins(inst, resolver)) {
+        const pt = resolveInstancePinPoint(
+          document,
+          resolver,
+          inst,
+          p.name,
+          endpointLookup,
+        );
+        if (pt) pts.push(pt);
+      }
+      if (pts.length > 0) terminalPtsByOwner.set(inst.id, pts);
+    }
+    return terminalPtsByOwner;
+  };
 
   const mergedByNet = buildMergedNetWires(routePairs, "logical");
   const allByAxis = {
@@ -979,7 +999,7 @@ export function countCollinearAbutmentsV2(
           );
         };
         let sameBodyBridge = false;
-        for (const [owner, pts] of terminalPtsByOwner) {
+        for (const [owner, pts] of getTerminalPtsByOwner()) {
           const hitsLo = pts.some((tp) =>
             reachesPinPerp(left.logicalNet, loPt, tp),
           );
