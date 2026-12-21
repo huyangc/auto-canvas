@@ -5,6 +5,7 @@ import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
 import { parallelPassiveGroupsV2 } from "../src/v2/motif-passives.js";
 import { generatePlacementCandidatesV2 } from "../src/v2/parametric-placer.js";
 import { routeLayoutV2 } from "../src/v2/pathfinder-router.js";
+import { signalStartsV2 } from "../src/v2/placer-flow.js";
 import { contactPlan } from "../src/v2/placer-flow-contacts.js";
 import { alignContacts } from "../src/v2/placer-flow-align.js";
 import {
@@ -620,6 +621,35 @@ it("shortlists distinct shunt rows even with local feedback bridges", () => {
       [],
     ).map(placementSignatureV2),
   ).toEqual(signatures.slice(0, 4));
+});
+
+it("fills spare general slots with short taps even when both shunt slots are occupied", () => {
+  const { ir, primary, seed } = prepare(feedbackChain(3));
+  // Account for earlier retries before entering the strip search.
+  const tried = [...primary, ...signalStartsV2(ir, options, primary, seed)];
+  const run = (evaluations: number) =>
+    initialFlowLayouts(
+      ir,
+      { search: { seed: 1, evaluations } },
+      tried,
+      seed,
+      [],
+    );
+  tried.push(...run(6));
+  const base = run(6);
+  expect(base).toHaveLength(6);
+  const rows = base.filter(
+    ({ placements }) =>
+      new Set(["c0", "c1", "c2"].map((id) => placements.get(id)?.position.y))
+        .size === 1,
+  );
+  expect(rows.length).toBeGreaterThanOrEqual(2);
+  const choices = run(24).map(placementSignatureV2);
+  expect(choices.slice(0, 6)).toEqual(base.map(placementSignatureV2));
+  expect(choices).toHaveLength(8);
+  expect(run(7).map(placementSignatureV2)).toEqual(choices.slice(0, 7));
+  const seen = new Set(tried.map(placementSignatureV2));
+  expect(new Set([...seen, ...choices]).size).toBe(seen.size + 8);
 });
 
 const spacing = { gap: 1, scale: 1, vertical: true, keepOrder: true };

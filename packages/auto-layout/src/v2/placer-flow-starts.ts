@@ -245,11 +245,12 @@ export function initialFlowLayouts(
   const measure = (c: PlacementCandidateV2) =>
     measurePlacementProxyV2(ir, c.placements, c.localRailClusters);
   const base = measure(primary);
-  const bias = compact ? undefined : biasColumns(ir, paths, primary);
+  const bias = biasColumns(ir, paths, primary);
   const proposals: Proposal[] = [];
   const returns: Proposal[] = [];
   const loadRows = new Map<string, Proposal>();
   const taps = new Map<string, Proposal>();
+  const tapTrials: (() => void)[] = [];
   for (const seed of seeds) {
     if (stop()) return [];
     const alternate = seed.tag === "signal-return";
@@ -269,7 +270,6 @@ export function initialFlowLayouts(
         seen.add(sig);
         loadRows.delete(sig);
       }
-      if (extra !== "tap") taps.delete(sig);
       if (compact && !keepsFeed(ir, plan, candidate)) return;
       const pressure = bias?.cost(candidate) ?? 0;
       if (!Number.isFinite(pressure)) return;
@@ -338,13 +338,14 @@ export function initialFlowLayouts(
       !compact &&
       !alternate &&
       evaluations > stripSlots &&
-      loadRows.size < branchSlots &&
       plan.trees.some((t) => !t.rail && t.ends.length >= 3)
     )
-      generate({ taps: true }, "tap");
+      tapTrials.push(() => generate({ taps: true }, "tap"));
     if (!stop() && (bridges.length || (compact && shunts.length))) {
+      const prior = bridges.map(({ arm }) => arm.pose);
       for (const { arm, pose } of bridges) arm.pose = pose;
       generate({ repeated: "all" });
+      for (const [i, { arm }] of bridges.entries()) arm.pose = prior[i]!;
     }
   }
   if (stop()) return [];
@@ -355,6 +356,17 @@ export function initialFlowLayouts(
       returns,
       evaluations,
     );
+    // Count vacancies after deduplication and feedback selection.
+    // Even two shunt rows can leave room in the general slots.
+    if (
+      chosen.length &&
+      chosen.length < Math.min(evaluations, stripSlots + branchSlots)
+    )
+      for (const trial of tapTrials) {
+        if (stop()) return [];
+        trial();
+      }
+    if (stop()) return [];
     return completeStrip(chosen, [...taps.values()], evaluations).map(
       (p) => p.candidate,
     );

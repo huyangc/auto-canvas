@@ -2345,9 +2345,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Keep two unambiguous resistor arms of a sensed divider in one
   vertical column even when a capacitive branch taps its midpoint.
   Try straight runs, perpendicular taps, aligned reference and
-  companion rows and complementary output columns. For an already
-  aligned bias reference, enforce the primary layout's pin spacing
-  interval, including any extra room for a tall symbol. Check the
+  companion rows and complementary output columns. In both compact
+  and non-compact searches, enforce the primary layout's pin spacing
+  interval for an already aligned bias reference, including any
+  extra room for a tall symbol. Check the
   constraints together. Identify intact stack contacts on the seed
   and keep them facing each other through pose changes.
   Discard inconsistent proposals and retain
@@ -2376,6 +2377,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
 
   With more than six evaluations, any unused space in this eight-slot
   list can take up to two more layouts for multi-terminal signal trees.
+  Count vacancies after choosing general, feedback and shunt layouts.
+  Two shunt layouts can still leave general slots open. Try taps with
+  the seed's poses before any coordinated return turn.
   Try pairs of facing pins for a direct run, and align similar terminals
   entering from the same side. Keep the separation between these taps
   when accepting their alignment. Prefer nearby contacts and avoid
