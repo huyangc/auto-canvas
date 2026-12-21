@@ -78,14 +78,16 @@ function bentDrive() {
 }
 
 it.each([
-  ["compact", 0, 0, 512],
+  ["compact", 0, 0, 3200],
+  ["compact", 1, 0, 528],
   ["compact", 3, 1, 576],
-  ["branches", 0, 0, 768],
+  ["branches", 0, 0, 8192],
+  ["branches", 1, 0, 784],
   ["branches", 200, 50, 4768],
   ["branches", 500, 100, 8192],
-  ["signals", 0, 0, 1200],
-  ["align", 0, 0, 3200],
-  ["explore", 0, 0, 768],
+  ["signals", 2, 1, 1200],
+  ["align", 2, 1, 3200],
+  ["explore", 2, 1, 816],
 ] as const)(
   "bounds stalled %s projections with %i crossings including %i rails",
   (goal, crossings, railCrossings, count) => {
@@ -147,6 +149,13 @@ it.each([2, 6])(
     const { ir, resolver, seed, graph } = bentDrive();
     // Moving the receiver a few steps left keeps the same two turns.
     // All but the first improvement fall beyond the first window.
+    // Supply a single crossing on the initial estimate to exercise
+    // the stopping rule. Measure each projected drawing normally.
+    const baseline = costs.measure(ir, graph);
+    const measure = vi.spyOn(costs, "measure").mockReturnValueOnce({
+      ...baseline,
+      crossings: 1,
+    });
     let examined = 0;
     const regular = vi.spyOn(shifts, "moves").mockImplementation(function* () {
       for (let i = 1; i <= 4000; i++) {
@@ -172,8 +181,9 @@ it.each([2, 6])(
       expect(first.value.candidate.placements.get("sink")).toEqual(
         placement(360 - count * 20, 160),
       );
-      expect(examined).toBe(Math.min(count * 500 + 512, 3200));
+      expect(examined).toBe(Math.min(count * 500 + 528, 3200));
     } finally {
+      measure.mockRestore();
       regular.mockRestore();
     }
   },

@@ -55,7 +55,8 @@ the energy of all reference drawings with the integrated scorer.
 
 The T286 measurement alone was 54.5% above early V2. Test early stopping
 inside the existing projection limits. Keep the full alignment and
-specialised placement budgets, extend productive searches, and report
+specialised placement budgets, keep the full search in the absence of
+crossings, extend productive searches, and report
 the speed and drawing tradeoff separately. Choose the schedule on the
 development fold only. Leave hard caps, routing rules and timeouts intact.
 
