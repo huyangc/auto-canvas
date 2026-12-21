@@ -1,12 +1,15 @@
 import { createEmptyProject } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { expect, it, vi } from "vitest";
+import * as readings from "../src/drawing-guards.js";
 import { placement } from "../src/geometry.js";
 import * as branches from "../src/v2/functional-branches.js";
 import { functionalRelations } from "../src/v2/functional-relations.js";
 import * as signals from "../src/v2/intent-signal.js";
+import { emitAndPolishLayoutV2 } from "../src/v2/label-and-emit.js";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
 import { routeLayoutV2 } from "../src/v2/pathfinder-router.js";
+import { bestRoutedDrawingV2 } from "../src/v2/route-span.js";
 import * as costs from "../src/v2/topology-cost.js";
 import { nearby, segment, trackBands } from "../src/v2/topology-cost.js";
 import { guideGraph } from "../src/v2/topology-graph.js";
@@ -74,8 +77,101 @@ function bentDrive() {
   if (!graph) throw Error("Missing bent drive");
   const related = functionalRelations(ir, graph, resolver, () => false);
   if (!related) throw Error("Missing relations");
-  return { ir, resolver, seed, graph, related };
+  return { ir, resolver, seed, graph, related, guide };
 }
+
+it.each(["drawingEnergy", "functionalEnergy"] as const)(
+  "only skips a distant trial that adds both crossings and corners (%s)",
+  (metric) => {
+    const { ir, resolver, seed, guide } = bentDrive();
+    const outcome = emitAndPolishLayoutV2(ir, guide, resolver, {});
+    if (!outcome?.gate0.ok) throw Error("Missing verified drive");
+    const original = { final: outcome.finalDocument, result: outcome.result };
+    const base = { ...readings[metric](original.final, resolver), total: 100 };
+    const scores = new Map([[original.final, base]]);
+    const costs = [
+      [109, 1, 1],
+      [109, 0, 1],
+      [109, 1, 0],
+      [108, 1, 1],
+      [120, 0, 0],
+    ] as const;
+    const trials = costs.map(([total, crosses, corners]) => {
+      const finalDocument = { ...original.final };
+      scores.set(finalDocument, {
+        ...base,
+        total,
+        details: {
+          ...base.details,
+          crossings: base.details.crossings + crosses,
+          visibleCorners: base.details.visibleCorners + corners,
+        },
+      });
+      return { ...outcome, finalDocument };
+    });
+    const score = vi
+      .spyOn(readings, metric)
+      .mockImplementation((doc) => scores.get(doc) ?? base);
+    try {
+      const steps = trials.values();
+      const emit = vi.fn(() => steps.next().value ?? null);
+      const finish = vi.fn((_candidate: typeof outcome) => original);
+      const winner = bestRoutedDrawingV2(
+        ir,
+        trials.map(() => seed),
+        original,
+        resolver,
+        {},
+        emit,
+        finish,
+        () => false,
+        undefined,
+        undefined,
+        metric === "functionalEnergy",
+      );
+      expect(emit).toHaveBeenCalledTimes(trials.length);
+      expect(finish).toHaveBeenCalledTimes(trials.length - 1);
+      for (const [i, [c]] of finish.mock.calls.entries())
+        expect(c).toBe(trials[i + 1]);
+      expect(winner).toBe(original);
+    } finally {
+      score.mockRestore();
+    }
+  },
+);
+
+it("stops between checking an emitted alternative and refining it", () => {
+  const { ir, resolver, seed, guide } = bentDrive();
+  const outcome = emitAndPolishLayoutV2(ir, guide, resolver, {});
+  if (!outcome?.gate0.ok) throw Error("Missing verified drive");
+  const original = { final: outcome.finalDocument, result: outcome.result };
+  const energy = readings.drawingEnergy(original.final, resolver);
+  let cancelled = false;
+  const score = vi.spyOn(readings, "drawingEnergy").mockImplementation(() => {
+    cancelled = true;
+    return energy;
+  });
+  try {
+    const finish = vi.fn(() => original);
+    const winner = bestRoutedDrawingV2(
+      ir,
+      [seed],
+      original,
+      resolver,
+      {},
+      () => outcome,
+      finish,
+      () => cancelled,
+      undefined,
+      energy,
+    );
+    expect(cancelled).toBe(true);
+    expect(finish).not.toHaveBeenCalled();
+    expect(winner).toBe(original);
+  } finally {
+    score.mockRestore();
+  }
+});
 
 it.each([
   ["compact", 0, 0, 3200],
