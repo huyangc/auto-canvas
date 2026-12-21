@@ -1,4 +1,7 @@
-import { resolveDocumentRoutingGeometry } from "@icm/derived";
+import {
+  deriveElectricalTopologyProjection,
+  resolveDocumentRoutingGeometry,
+} from "@icm/derived";
 import {
   createEmptyProject,
   createRoutePath,
@@ -9,10 +12,11 @@ import {
   type SchematicDocument,
 } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { clearStruckLabels } from "../src/clear-struck-labels.js";
 import { followNetLabels } from "../src/net-label-seat.js";
-import { replayEdits } from "../src/transaction.js";
+import { reusePlanning } from "../src/planning-reuse.js";
+import * as transactions from "../src/transaction.js";
 import {
   checkGate0Integrity,
   compareEnergyV2,
@@ -122,7 +126,7 @@ function runStructuralPolishOnSeed(
       options,
       () => false,
     );
-    const replayed = replayEdits(doc, resolver, followed.edits);
+    const replayed = transactions.replayEdits(doc, resolver, followed.edits);
     const baseDoc = replayed.ok ? replayed.document : o.finalDocument;
     const baseRes = replayed.ok ? followed : o.result;
     return clearStruckLabels(
@@ -482,7 +486,7 @@ describe("T292 Cycle 3 Round 1 structural motif clarity and continuous full-span
           modes: ["auto", "auto", "auto"],
         }),
       ].map((route) => ({ kind: "set_route_path" as const, route }));
-      const placed = replayEdits(doc, resolver, edits);
+      const placed = transactions.replayEdits(doc, resolver, edits);
       if (!placed.ok) throw new Error("Initial supply routes must replay");
       expect(
         checkGate0Integrity(doc, placed.document, resolver).reasons,
@@ -494,7 +498,7 @@ describe("T292 Cycle 3 Round 1 structural motif clarity and continuous full-span
         resolver,
         fresh: makeFreshId(doc.id, new Set()),
       });
-      const result = replayEdits(doc, resolver, rails.edits);
+      const result = transactions.replayEdits(doc, resolver, rails.edits);
       if (!result.ok) throw new Error("Rail edits must replay");
       const report = checkGate0Integrity(doc, result.document, resolver);
       expect(report.logicalTerminalEquivalent).toBe(true);
@@ -516,6 +520,94 @@ describe("T292 Cycle 3 Round 1 structural motif clarity and continuous full-span
           const points = geometry.routes.get(bar.id)?.centerline;
           expect(points?.every((p) => p.y === height)).toBe(true);
         }
+      }
+    },
+  );
+
+  function separatePortTrees() {
+    const doc = wirePortTerminals(
+      circuit(
+        { r1: "resistor", p1: "port", r2: "resistor", p2: "port" },
+        {
+          VDD: ["r1.1", "p1.P", "r2.1", "p2.P"],
+          a: ["r1.2"],
+          b: ["r2.2"],
+        },
+      ),
+    );
+    for (const [i, instance] of doc.instances.entries()) {
+      const x = 100 + 100 * i;
+      instance.placement =
+        instance.symbolId === "port" ? place(x, 130, 270) : place(x, 150);
+    }
+    addVddPowerLabel(doc, "VDD", { x: 250, y: 40 });
+    const edits = ["1", "2"].map((k) => ({
+      kind: "set_route_path" as const,
+      route: createRoutePath({
+        id: "branch" + k,
+        netId: "VDD",
+        start: terminal("r" + k, "1"),
+        end: terminal("p" + k, "P"),
+        bends: [],
+        modes: ["auto"],
+      }),
+    }));
+    const placed = transactions.replayEdits(doc, resolver, edits);
+    if (!placed.ok) throw new Error("Port routes must replay");
+    return {
+      source: doc,
+      current: placed.document,
+      edits,
+      resolver,
+      fresh: makeFreshId(doc.id, new Set()),
+    };
+  }
+
+  it("keeps separately drawn port trees on a single VDD Base Net", () => {
+    const input = separatePortTrees();
+    function checkTrees(document: SchematicDocument) {
+      expect(
+        checkGate0Integrity(input.source, document, resolver).reasons,
+      ).toEqual([]);
+      const { endpointToPhysicalComponent: groups } =
+        deriveElectricalTopologyProjection(document, resolver);
+      for (const key of ["1", "2"]) {
+        const owner = groups.get("terminal:r" + key + ":1");
+        expect(owner).toBeDefined();
+        expect(groups.get("terminal:p" + key + ":P")).toBe(owner);
+      }
+      expect(groups.get("terminal:r1:1")).not.toBe(groups.get("terminal:r2:1"));
+    }
+    checkTrees(input.current);
+    const rails = reusePlanning(() => applyPowerRailPresentationV2(input));
+    const result = transactions.replayEdits(
+      input.source,
+      resolver,
+      rails.edits,
+    );
+    if (!result.ok) throw new Error("Presented port routes must replay");
+    checkTrees(result.document);
+  });
+
+  it.each([0, 1, 2, 3])(
+    "stops after preview and %i terminal partition reads",
+    (allowed) => {
+      const input = separatePortTrees();
+      const preview = vi.spyOn(transactions, "preview");
+      const read = vi.spyOn(transactions, "terminalPartition");
+      try {
+        const result = applyPowerRailPresentationV2({
+          ...input,
+          stop: () =>
+            preview.mock.calls.length > 0 && read.mock.calls.length >= allowed,
+        });
+        expect(preview).toHaveBeenCalledTimes(1);
+        expect(read).toHaveBeenCalledTimes(allowed);
+        expect(result.document).toBe(input.current);
+        expect(result.edits).toEqual(input.edits);
+      } finally {
+        read.mockRestore();
+        preview.mockRestore();
       }
     },
   );

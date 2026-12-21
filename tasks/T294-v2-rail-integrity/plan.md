@@ -20,14 +20,19 @@ proposal locally and try the next permitted span. Preserve final Gate 0 checks.
   adopts previews after route and visual checks. A transaction can merge base
   nets when the new bar overlaps an existing one. Logical resolution may still
   report an identical VDD. Final verification then rejects a whole placement.
-- `transaction.ts` already provides a canonical physical terminal partition.
-  Rail presentation never adds devices. Compare a preview against the current
-  staged document so earlier edits and valid marker duplicates remain intact.
+- The first review reproduced a second case. Two disjoint port trees
+  can already share a Base Net. The existing `terminalPartition` compares
+  Base Net membership only. Preserve both that grouping and the actual
+  connected components, independently of component IDs. Rail presentation
+  never adds devices, so compare against the current staged document.
 
 ## Scope
 
 - `packages/auto-layout/src/v2/power-rail-presentation.ts` only at the shared
   candidate acceptance step.
+- Extend the internal `terminalPartition` in `packages/auto-layout/src/transaction.ts`
+  to read either grouping. Retain default Base Net behavior and separate cache
+  entries. This reuses the existing canonicalization for both checks.
 - `packages/auto-layout/test/v2-motif-clarity.test.ts` for synthetic repeated
   supply networks, including a safe alternative.
 - `docs/specs/auto-layout.md` and this plan.
@@ -43,8 +48,10 @@ IDs, coordinates, generated pictures or local runs belong in the patch.
    sharing a logical name, and a bar proposal that overlaps the other tree.
    Check the actual replay, both forms of connectivity and the source.
 2. Guard optional presentations using the existing partition helper. Keep
-   stop checks and try the next span when a proposed replacement changes
-   physical terminal membership.
+   a stop check before each partition read, including after preview. Try the
+   next span if a proposed replacement changes either terminal partition.
+   Reproduce a same-Base-Net join with named ports and assert physical
+   separation in the replay.
 3. Check the same topology with more headroom. A safe continuous bar
    should remain available. Exercise staged edits and label claims.
 4. Repeat the fixed 256 editor inputs and two fixed seeds with Node 26.

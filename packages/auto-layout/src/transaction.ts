@@ -96,13 +96,18 @@ export function preview(
 export function terminalPartition(
   document: SchematicDocument,
   resolver: SymbolResolver,
+  level: "base" | "physical" = "base",
 ): string {
-  return planningMemo(document, resolver, "terminal-partition", () => {
+  const cacheKey =
+    level === "base" ? "terminal-partition" : "physical-terminal-partition";
+  return planningMemo(document, resolver, cacheKey, () => {
     const nets = new Map<string, string[]>();
-    for (const [key, net] of deriveElectricalTopologyProjection(
-      document,
-      resolver,
-    ).endpointToBaseNet) {
+    const topology = deriveElectricalTopologyProjection(document, resolver);
+    const groups =
+      level === "base"
+        ? topology.endpointToBaseNet
+        : topology.endpointToPhysicalComponent;
+    for (const [key, net] of groups) {
       if (!key.startsWith("terminal:")) continue;
       const members = nets.get(net) ?? [];
       members.push(key);
