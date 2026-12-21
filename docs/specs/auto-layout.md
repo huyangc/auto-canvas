@@ -3168,12 +3168,15 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   post-topology structural placements, keep the original comparison
   drawing fixed throughout each pool. Skip further refinement if the
   emitted drawing costs more and increases either signal or rail
-  crossings, even when their sum stays the same. The total also includes
-  exempt cross-coupled intersections. When only those add crossings,
-  skip refinement only if the total crossing count and visible corner
-  count both increase and cost exceeds 108% of the original. Use routing
-  cost for span trials and functional cost for functional and structural
-  trials. Apply the existing final checks to every potential winner.
+  crossings, even when their sum stays the same. The total crossing
+  count also includes exempt cross-coupled intersections. If both the
+  total crossing count and the visible corner count increase, skip
+  refinement above 108% of the original cost. For a longer wire with
+  at least two extra visible corners and no reduction in total crossings,
+  skip refinement above 104%. Keep a preview that ties or beats the
+  original cost eligible. Use routing cost for span trials and functional
+  cost for functional and structural trials. Apply the existing final
+  checks to every potential winner.
   For span alternatives require lower energy by both measures and no increase in
   absolute defects or wire length. A fresh route tree can assign new wire
   and junction IDs. Compare sorted tight clearances from smallest to

@@ -252,6 +252,35 @@ export function improveRouteSpanV2(
     energy,
   );
 }
+
+// Compare against the original winner throughout the pool. A single
+// bend can be absorbed at a terminal. A longer path with two extra
+// corners needs a whole detour removed, so reserve half the usual
+// 8% topology window for it unless it already saves a crossing.
+function needsRefinement(base: RoutingEnergyV2, preview: RoutingEnergyV2) {
+  if (preview.total <= base.total) return true;
+  const before = base.details,
+    after = preview.details;
+  if (
+    after.signalCrossings > before.signalCrossings ||
+    after.railCrossings > before.railCrossings
+  )
+    return false;
+  if (
+    after.crossings >= before.crossings &&
+    after.visibleCorners > before.visibleCorners + 1 &&
+    after.wireLength > before.wireLength &&
+    preview.total > base.total * 1.04
+  )
+    return false;
+  // Total crossings also include exempt cross-coupled intersections.
+  return !(
+    preview.total > base.total * 1.08 &&
+    after.crossings > before.crossings &&
+    after.visibleCorners > before.visibleCorners
+  );
+}
+
 export function bestRoutedDrawingV2(
   ir: CompiledCircuitIR,
   alternatives: Iterable<PlacementCandidateV2>,
@@ -281,25 +310,11 @@ export function bestRoutedDrawingV2(
     if (routed.unroutedNets.length) continue;
     const outcome = emit(routed);
     if (!outcome?.gate0.ok || stopped()) continue;
-    // Use the original drawing as the common reference for this pool.
-    // A costlier preview can trade a signal crossing for a rail
-    // crossing or vice versa. Check them separately. For an exempt
-    // cross-coupled intersection keep the wider recovery window.
     const preview = baseFunc
       ? functionalEnergy(outcome.finalDocument, resolver)
       : drawingEnergy(outcome.finalDocument, resolver);
     if (stopped()) break;
-    const before = baseEnergy.details,
-      after = preview.details;
-    if (
-      (preview.total > baseEnergy.total &&
-        (after.signalCrossings > before.signalCrossings ||
-          after.railCrossings > before.railCrossings)) ||
-      (preview.total > baseEnergy.total * 1.08 &&
-        after.crossings > before.crossings &&
-        after.visibleCorners > before.visibleCorners)
-    )
-      continue;
+    if (!needsRefinement(baseEnergy, preview)) continue;
     const drawing = finish(outcome);
     if (stopped()) break;
     let extraWire = 0;
