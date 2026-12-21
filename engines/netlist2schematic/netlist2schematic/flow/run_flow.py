@@ -45,8 +45,8 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
         time_seconds=DEFAULT_SECONDS, repair_seconds=REPAIR_SECONDS, capture_candidates=False,
         composition=None, layout_budget=None, on_checkpoint=None):
     """Run the default pipeline. Optional observers receive detached progress only."""
-    if composition not in (None, 'auto', 'off'):
-        raise ValueError('composition must be auto or off')
+    if composition not in (None, 'auto', 'off', 'historical'):
+        raise ValueError('composition must be auto, off or historical')
     budget = DiagramBudget(time_seconds)
     quality_seconds = NORMAL_SECONDS if quality_seconds is None else quality_seconds
     rescue_seconds = RESCUE_SECONDS if rescue_seconds is None else rescue_seconds
@@ -146,7 +146,7 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
         if plan_channels():
             from netlist2schematic.routing.routing_rules import RoutingOptions
             options = RoutingOptions(protect_supply_caps=True)
-    if composition == 'auto' and (policy == 'only' or mode != 'layered' or layout_style != 'structured'
+    if composition in ('auto', 'historical') and (policy == 'only' or mode != 'layered' or layout_style != 'structured'
                                   or passive_skeleton != 'auto' or candidate_id is not None):
         raise ValueError('composition auto requires a new layered structured run with '
                          'passive_skeleton auto, unforced candidates and no forced bus')
@@ -161,23 +161,10 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
                                  trigger='forced')
         elif (mode == 'layered' and layout_style == 'structured'
               and passive_skeleton == 'auto' and candidate_id is None):
-            from netlist2schematic.flow.candidate_pipeline import run_candidates
             archive = None
             if capture_candidates:
                 from netlist2schematic.flow.candidate_archive import CandidateArchive
                 archive = CandidateArchive(destination/'candidates', source, cell, par, seed)
-            def normal_candidate(identifier, seconds):
-                return _normal_result(source, par, mode, layout_style, cell, iterations,
-                    seed, seconds, identifier, options, passive_layout=passive_layout,
-                    symmetry_layout=symmetry_layout, structure_layout=structure_layout,
-                    structure_phase=structure_phase, candidate_budget='sequential',
-                    port_preflight=port_preflight, region_layout=region_layout,
-                    readability_layout=readability_layout, readability_phase=readability_phase,
-                    route_tradeoff=route_tradeoff, attachment_layout=attachment_layout,
-                    branch_layout=branch_layout, passive_skeleton=passive_skeleton,
-                    column_layout=column_layout, simplify_policy='off',
-                    capture_failed_candidate=True,
-                    **({'layout_budget': layout_budget} if layout_budget is not None else {}))
             from netlist2schematic.common.retained_strategies import DEFAULTS_FLAG, strategy_mode
             from netlist2schematic.flow.presentation_eligibility import FLAG, checker
             presentation_policy = strategy_mode(FLAG)
@@ -189,24 +176,51 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
             # Resolve here, after finding the ordinary primary pipeline. Saved
             # positions, forced candidates, fallback-only and legacy modes do
             # not enter this branch. Respect explicit layout opt-outs as well.
-            if (composition is None and presentation_check is not None
+            if (composition in (None, 'auto')
                     and column_layout == branch_layout == 'auto'
                     and os.environ.get(DEFAULTS_FLAG, 'on') == 'on'):
-                composition = 'auto'
-            result = run_candidates(source, par, normal_candidate, budget=budget, stages=stages,
-                check_source=lambda: _check_source(source, source_hash), cell=cell, seed=seed,
-                options=options, normal_seconds=quality_seconds, repair_seconds=repair_seconds,
-                rescue_seconds=rescue_seconds, spacing_seconds=spacing_seconds,
-                spacing_scale=spacing_scale, fallback_seconds=fallback_seconds,
-                fallback_policy=policy, rescue_policy=rescue_policy,
-                finishing_reserve=finishing_reserve, simplify_policy=simplify_routes,
-                simplify_seconds=simplify_seconds, route_tradeoff=route_tradeoff,
-                branch_layout=branch_layout,
-                **({'layout_budget':layout_budget} if layout_budget is not None else {}),
-                **({'on_checkpoint': on_checkpoint} if on_checkpoint is not None else {}),
-                **({'composition':'auto'} if composition == 'auto' else {}),
-                **({'presentation_check': presentation_check} if presentation_check is not None else {}),
-                **({'candidate_archive': archive} if archive is not None else {}))
+                from netlist2schematic.synthesis.engine import Limits, synthesize
+                limits = Limits(quality_seconds, repair_seconds if policy == 'auto' else 0.,
+                                rescue_seconds if rescue_policy == 'auto' else 0.,
+                                spacing_seconds if policy == 'auto' else 0.,
+                                spacing_scale, finishing_reserve)
+                result = synthesize(
+                    source, par, cell=cell, options=options, seed=seed, iterations=iterations,
+                    budget=budget, limits=limits, check_source=lambda: _check_source(source, source_hash),
+                    stages=stages, presentation=presentation_check,
+                    cleanup=(simplify_routes, simplify_seconds, route_tradeoff),
+                    preflight=port_preflight == 'repair', layout_budget=layout_budget,
+                    archive=archive, on_checkpoint=on_checkpoint)
+            else:
+                # Explicit historical replays keep their original budget and identity.
+                # A failed unified request never enters this branch.
+                from netlist2schematic.flow.candidate_pipeline import run_candidates
+                def normal_candidate(identifier, seconds):
+                    return _normal_result(source, par, mode, layout_style, cell, iterations,
+                        seed, seconds, identifier, options, passive_layout=passive_layout,
+                        symmetry_layout=symmetry_layout, structure_layout=structure_layout,
+                        structure_phase=structure_phase, candidate_budget='sequential',
+                        port_preflight=port_preflight, region_layout=region_layout,
+                        readability_layout=readability_layout, readability_phase=readability_phase,
+                        route_tradeoff=route_tradeoff, attachment_layout=attachment_layout,
+                        branch_layout=branch_layout, passive_skeleton=passive_skeleton,
+                        column_layout=column_layout, simplify_policy='off',
+                        capture_failed_candidate=True,
+                        **({'layout_budget': layout_budget} if layout_budget is not None else {}))
+                result = run_candidates(source, par, normal_candidate, budget=budget, stages=stages,
+                    check_source=lambda: _check_source(source, source_hash), cell=cell, seed=seed,
+                    options=options, normal_seconds=quality_seconds, repair_seconds=repair_seconds,
+                    rescue_seconds=rescue_seconds, spacing_seconds=spacing_seconds,
+                    spacing_scale=spacing_scale, fallback_seconds=fallback_seconds,
+                    fallback_policy=policy, rescue_policy=rescue_policy,
+                    finishing_reserve=finishing_reserve, simplify_policy=simplify_routes,
+                    simplify_seconds=simplify_seconds, route_tradeoff=route_tradeoff,
+                    branch_layout=branch_layout,
+                    **({'layout_budget':layout_budget} if layout_budget is not None else {}),
+                    **({'on_checkpoint': on_checkpoint} if on_checkpoint is not None else {}),
+                    **({'composition':'auto'} if composition == 'historical' else {}),
+                    **({'presentation_check': presentation_check} if presentation_check is not None else {}),
+                    **({'candidate_archive': archive} if archive is not None else {}))
         else:
             started = perf_counter()
             try:
@@ -1324,25 +1338,25 @@ def main(argv=None, default_mode='layered'):
     parser.add_argument('--attachment-layout', choices=('off', 'passive', 'all'), default='off',
                         help='Joint host/attachment placement in candidates 2/3; all also places source devices')
     parser.add_argument('--column-layout', choices=('off', 'auto'), default=None,
-                        help='Conduction columns in candidates 2/3; default auto for new structured layouts, off for saved/legacy/other layout experiments')
-    parser.add_argument('--composition', choices=('auto', 'off'), default=None,
-                        help='Try candidate 4 first on new structured formal drawings; compare with 2/3 unless independently excellent. Off skips 4.')
+                        help='Conduction columns in new structured drawings (default auto)')
+    parser.add_argument('--composition', choices=('auto', 'off', 'historical'), default=None,
+                        help='Unified generation by default. Explicit historical and off replay the former 4-first and paired policies respectively.')
     parser.add_argument('--branch-layout', choices=('off', 'auto'), default=None,
-                        help='Topology-based columns and regions before SA in candidates 2/3, all sizes; default auto for new structured layouts with columns, off for saved/legacy/other layout experiments')
+                        help='Topology-based columns and branch order in new structured drawings (default auto with columns)')
     parser.add_argument('--passive-embedding', choices=('off', 'auto'), default='off',
                         help='Try one reversible passive-only layout/routing improvement after a legal result; default off')
     parser.add_argument('--passive-skeleton',choices=('off','auto'),default=None,
-                        help='Active-first passive modules; default auto. Finish independent 2/3 pipelines, compare valid drawings; only then try 1 if both fail')
+                        help='Active-first passive modules; auto enables joint synthesis for ordinary new drawings')
     parser.add_argument('--structure-phase', type=int, choices=(1, 2, 3), default=3,
                         help='Replay a structure rollout phase; ignored when structure-layout is off')
     parser.add_argument('--time-seconds', type=float, default=DEFAULT_SECONDS,
-                        help='Outer per-diagram safety limit (default 720); independent candidate stage caps still apply; 0 disables this outer limit')
+                        help='Outer limit per diagram (default 720). Stage caps apply even with this outer limit disabled (0).')
     parser.add_argument('--quality-seconds', type=float, default=None,
-                        help='Normal layout/SA/routing seconds per candidate (default 120)')
+                        help='Main search budget in seconds, shared across the default plan (default 120)')
     parser.add_argument('--repair-seconds', type=float, default=REPAIR_SECONDS,
-                        help='Additional original-pose repair seconds per candidate (default 30; 0 skips)')
+                        help='Additional frame repair budget in seconds (default 30, 0 skips)')
     parser.add_argument('--candidate-budget',choices=('sequential','reserved'),default='sequential',
-                        help='Cutoff policy for the old non-skeleton path; default skeleton flow uses independent per-candidate budgets')
+                        help='Cutoff policy for explicit non-skeleton replays only')
     parser.add_argument('--port-preflight',choices=('off','repair'),default=None,
                         help='Repair fixed-port/marker conflicts before routing; default: repair for netlists, off for saved layouts')
     parser.add_argument('--presentation',choices=('legacy','clean'),
@@ -1358,13 +1372,13 @@ def main(argv=None, default_mode='layered'):
     parser.add_argument('--candidate-id',
                         help='Replay candidate 1, 2 or 3; 0 explicitly runs the legacy reference')
     parser.add_argument('--capture-candidates', action='store_true',
-                        help='Save actual 2/3 candidate snapshots for later independent comparison; no rerouting')
+                        help='Archive the published plan or the results of an explicit candidate replay')
     parser.add_argument('--fallback', choices=('auto', 'off', 'only'),
                         help='auto: bounded layout-preserving recovery; off: disabled; only: explicitly force legacy bus (never automatic)')
     parser.add_argument('--local-rescue', choices=('auto', 'off'),
                         help='Failure-only local routing; defaults to fallback policy, off for saved rerouting')
     parser.add_argument('--rescue-seconds', type=float, default=None,
-                        help='Additional local-rescue seconds per candidate (default 30)')
+                        help='Additional local rescue budget in seconds (default 30)')
     parser.add_argument('--simplify-routes', choices=('safe', 'off'), default='safe')
     parser.add_argument('--route-tradeoff', choices=('strict', 'balanced'), default='strict',
                         help='Allow at most two sparse extra crossings for substantial shortening; default strict')
@@ -1373,7 +1387,7 @@ def main(argv=None, default_mode='layered'):
                         help='Fixed non-negative seconds, or auto (5-30s); default: 5')
     parser.add_argument('--spacing-scale', type=float, default=1.5)
     parser.add_argument('--spacing-seconds', type=float, default=SPACING_SECONDS,
-                        help='Additional spacing retry seconds per candidate (default 30)')
+                        help='Additional spacing retry budget in seconds (default 30)')
     parser.add_argument('--fallback-seconds', type=float, default=60)
     parser.add_argument('--iterations', type=int, default=20000)
     parser.add_argument('--seed', type=int, default=20261029)
@@ -1410,7 +1424,7 @@ def main(argv=None, default_mode='layered'):
             saved=bool(args.simplify_placement or args.reroute_placement))
         _validate_passive_skeleton(args.passive_skeleton,args.mode,args.layout_style,args.passive_layout,
             args.structure_layout,args.symmetry_layout,args.region_layout,args.readability_layout,args.attachment_layout,args.passive_embedding)
-        if args.composition == 'auto' and (args.simplify_placement or args.reroute_placement):
+        if args.composition in ('auto', 'historical') and (args.simplify_placement or args.reroute_placement):
             parser.error('saved-layout operations preserve coordinates and cannot request composition')
         if args.passive_skeleton!='off' and (args.simplify_placement or args.reroute_placement):
             parser.error('saved-layout operations preserve coordinates; they cannot request passive skeleton layout')

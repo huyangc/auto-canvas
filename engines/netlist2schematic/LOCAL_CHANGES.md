@@ -4,6 +4,38 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 
 | Task | File | Change |
 | --- | --- | --- |
+| T285 | `README.md` | Point the default run and evidence guide at the joint synthesis program. |
+| T285 | `docs/README.md` | Distinguish active synthesis documentation from the historical comparison protocols. |
+| T285 | `docs/candidate-pipeline.md` | Preserve explicit replay budgets separately from current defaults. |
+| T285 | `docs/candidate-selection.md` | Scope paired-result selection rules to explicit legacy comparisons. |
+| T285 | `docs/flow-guide.md` | Document default search budgets, replay switches, and the single release record. |
+| T285 | `docs/flow-walkthrough.md` | Mark the multi-candidate walkthrough as historical. |
+| T285 | `docs/unified-generation.md` | Explain how electrical evidence drives one shared search, independent acceptance and native publication. |
+| T285 | `netlist2schematic/flow/presentation_eligibility.py` | Allow the search to inspect placement-specific wire conflicts from a failed formal export. |
+| T285 | `netlist2schematic/flow/run_flow.py` | Dispatch default new layouts to unified synthesis and retain explicit reproduction and saved-coordinate modes. |
+| T285 | `netlist2schematic/plugins/composition/alternatives.py` | Expose the port-geometry inventory before any signal routing. |
+| T285 | `netlist2schematic/plugins/composition/search.py` | Factor unrouted column ordering and contraction from the historical routed search. |
+| T285 | `netlist2schematic/plugins/passive_skeleton/bay_channels.py` | Share the 64 placement trials and bound channel work to the original first second. |
+| T285 | `netlist2schematic/plugins/passive_skeleton/candidates.py` | Share a geometry-only frame packer without fabricating candidate identities for unified runs. |
+| T285 | `netlist2schematic/rendering/nearby_labels.py` | Report wire-obstructed label rectangles only when no compliant assignment exists, without weakening slot guards. |
+| T285 | `netlist2schematic/synthesis/__init__.py` | Shared synthesis program for new structured drawings. |
+| T285 | `netlist2schematic/synthesis/channels.py` | Refine congested terminal tracks while the electrical plan is still provisional, with local rollback and bounded memory. |
+| T285 | `netlist2schematic/synthesis/delivery.py` | Remove unverified guide state at the final validation boundary and preserve the formal drawing, channel and web identity contracts. |
+| T285 | `netlist2schematic/synthesis/engine.py` | Allocate a single search and release one verified drawing. Keep operator-level recovery within the request deadline. |
+| T285 | `netlist2schematic/synthesis/frames.py` | Place ambiguous and congested sections from branch tiers, realistic port access and resumable module packing. |
+| T285 | `netlist2schematic/synthesis/geometry.py` | Use branch integrity, attachment evidence, terminal congestion and wire estimates to decide where to spend relaxation effort. |
+| T285 | `netlist2schematic/synthesis/plan.py` | Build one request-local inventory of actual terminals, electrical levels and layout relations. |
+| T285 | `netlist2schematic/synthesis/pockets.py` | Reserve local text space in the actual routing board and reverify changes at the original terminals. |
+| T285 | `netlist2schematic/synthesis/search.py` | Score geometry orders with disposable channel sketches and retain a bounded frontier under a shared deadline. |
+| T285 | `tests/test_aesthetic_flow.py` | Explicitly replay the paired-candidate budget diagnostic contract. |
+| T285 | `tests/test_branch_defaults.py` | Exercise legacy branch-policy resolution on the explicit paired entry point. |
+| T285 | `tests/test_candidate_archive.py` | Keep the publication error contract for both unified synthesis and archived comparisons. |
+| T285 | `tests/test_composition_backup.py` | Retain the old port-then-frame comparison protocol as an explicit replay. |
+| T285 | `tests/test_port_composition.py` | Separate historical rendering opt-outs from a new unified run without formal output. |
+| T285 | `tests/test_presentation_flow.py` | Check the paired entry point still forwards the static preflight option. |
+| T285 | `tests/test_primary_candidates.py` | Replay the original two-result shared cleanup budget explicitly. |
+| T285 | `tests/test_primary_failure_repair.py` | Exercise isolated historical per-candidate repair through the replay switch. |
+| T285 | `tests/test_unified_synthesis.py` | Require one verified synthesis session, preserve compatibility IDs and guard stock, failed, interrupted and saved-layout paths. |
 | T281 | `netlist2schematic/common/retained_strategies.py` | Independent rollback for generation-time conductor planning. |
 | T281 | `netlist2schematic/plugins/organization/branch_layout.py` | Include orders that bring stranded signal interfaces close to their hosts within the existing placement trials. |
 | T281 | `netlist2schematic/plugins/organization/port_span.py` | Minimize the span of real terminal groups without increasing peak channel demand or splitting a branch. |

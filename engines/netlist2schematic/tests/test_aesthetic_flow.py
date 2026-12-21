@@ -315,7 +315,7 @@ class AestheticSavedFlowTests(unittest.TestCase):
             'reason': 'time_budget', 'quality_seconds': .01, 'candidates': []})
         with patch('netlist2schematic.flow.aesthetic_flow.select_layout', side_effect=failure), \
                 contextlib.redirect_stdout(io.StringIO()), self.assertRaises(RoutingFailure):
-            run_flow.run(self.source, iterations=0, quality_seconds=.01, out_dir=destination,
+            run_flow.run(self.source, iterations=0, quality_seconds=.01, out_dir=destination, composition='off',
                          fallback='off')
         for path, original in original_artifacts.items():
             self.assertEqual(original, path.read_bytes(), path.name)

@@ -60,7 +60,7 @@ def checker(source, cell, par, seed, budget, power_rails, source_hash):
 
     source = Path(source).resolve()
 
-    def check(row, *, corridor=False):
+    def check(row, *, corridor=False, rejected_slots=None):
         started = perf_counter()
         # Normal candidate evaluation retains the existing admission guard.
         # Optional work after selection must also bound the entire exporter.
@@ -99,6 +99,8 @@ def checker(source, cell, par, seed, budget, power_rails, source_hash):
                 except TimeoutError:
                     outcome = dict(status='not_checked', reason='formal_check_timeout')
                 except ValueError as error:
+                    if rejected_slots is not None:
+                        rejected_slots.update(getattr(error, 'wire_slots', {}))
                     outcome = dict(status='failed', reason=str(error))
                 else:
                     outcome = dict(status='valid')
@@ -115,4 +117,5 @@ def checker(source, cell, par, seed, budget, power_rails, source_hash):
         return outcome
 
     check.for_corridor = lambda row: check(row, corridor=True)
+    check.with_conflicts = lambda row, slots: check(row, rejected_slots=slots)
     return check

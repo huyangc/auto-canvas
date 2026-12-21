@@ -123,7 +123,7 @@ class MainFlowProtectionTests(unittest.TestCase):
             failure=RoutingFailure('controlled normal-search rejection',dict(reason='no_path'))
             with patch.object(aesthetic_flow,'final_route',side_effect=failure) as normal_router, \
                     redirect_stdout(StringIO()):
-                data=run_flow.run(source,iterations=0,quality_seconds=5,fallback='off',
+                data=run_flow.run(source,iterations=0,composition='off',quality_seconds=5,fallback='off',
                     local_rescue='off',out_dir=Path(temporary)/'out',simplify_routes='off')
             self.assertEqual(normal_router.call_count,2)
             self.assertEqual(data['routing_stage'],'primary_repair')
@@ -147,7 +147,7 @@ class MainFlowProtectionTests(unittest.TestCase):
             with patch.object(run_flow,'_normal_result',side_effect=matching_normal), \
                     patch.object(primary_recovery,'repair',side_effect=AssertionError('normal output changed')), \
                     redirect_stdout(StringIO()):
-                result=run_flow.run(source,iterations=0,out_dir=Path(temporary)/'out',simplify_routes='off')
+                result=run_flow.run(source,iterations=0,composition='off',out_dir=Path(temporary)/'out',simplify_routes='off')
             self.assertTrue(result['validation']['valid'])
             self.assertEqual([s['stage'] for s in result['recovery']['stages']],['normal','normal'])
             self.assertEqual([s['candidate_id'] for s in result['recovery']['stages']],['2','3'])
@@ -169,7 +169,7 @@ class MainFlowProtectionTests(unittest.TestCase):
                     patch.object(run_flow,'_try_local_rescue',side_effect=AssertionError('extra rescue')), \
                     patch('netlist2schematic.recovery.spacing_retry.retry_spacing',side_effect=AssertionError('extra spacing')), \
                     redirect_stdout(StringIO()):
-                data=run_flow.run(source,iterations=0,out_dir=Path(temporary)/'out',simplify_routes='off')
+                data=run_flow.run(source,iterations=0,composition='off',out_dir=Path(temporary)/'out',simplify_routes='off')
             self.assertEqual(data['routing_stage'],'primary_repair')
             self.assertTrue(data['validation']['valid'])
             self.assertEqual([s['stage'] for s in data['recovery']['stages'][:2]],['normal','primary_repair'])

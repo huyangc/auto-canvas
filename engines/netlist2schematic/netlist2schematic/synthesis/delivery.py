@@ -1,0 +1,126 @@
+"""One publication boundary. A cost, beam entry or progress event cannot pass it."""
+from __future__ import annotations
+
+from copy import deepcopy
+from time import perf_counter
+
+from netlist2schematic.flow import route_family
+from netlist2schematic.flow.aesthetic_flow import _clean_primary_results
+from netlist2schematic.layout.layout_quality import evaluate_quality
+from netlist2schematic.plugins.composition.compaction import tighten
+from netlist2schematic.routing.sa_routing import RoutingValidationError, validate_final_routes
+
+from .search import FAILURES
+
+# The existing editor wire protocol accepts only IDs 1..4. Slot 4 denotes
+# a composed drawing, requires composition.selected and cannot be a draft.
+# No search decision is made from this value.
+SLOT = "4"
+VERSION = "unified-port-plan-v1"
+
+
+def verify(c, draft, deadline):
+    """Accept actual wires only after independent, original-pin validation."""
+    started = perf_counter()
+    paths, metrics, validation = validate_final_routes(
+        c.par, c.nets, draft.pose.placement, c.index, draft.paths, c.options, deadline)
+    validation.update(router="column-tracks-v1", routing_seconds=round(perf_counter() - started, 6))
+    return paths, metrics, validation
+
+
+def context(c, pose):
+    pl = pose.placement
+    data = deepcopy(pose.metadata or c.facts())
+    data.update(layout_grid=dict(column_x=list(pl.column_x), row_y=list(pl.row_y)),
+                layout_style="structured", candidate_id=SLOT, composition_family=pose.family)
+    data.setdefault("source_note", VERSION)
+    data.setdefault("annealing", {"used": False})
+    data.setdefault("passive_layout_policy", "port-sections")
+    data.setdefault("passive_layout", dict(version=VERSION, policy=data["passive_layout_policy"]))
+    return pl, c.comps, c.nets, c.index, data
+
+
+def package(c, state, routed):
+    """Freeze the complete state associated with exactly this validated route."""
+    pl, comps, nets, index, data = state
+    if routed[2].get("valid") is not True:
+        raise RoutingValidationError("Unverified signal plan", {"reason": "unverified"})
+    data = deepcopy(data)
+    data.setdefault("routing_stage", "normal")
+    data.update(layout_grid=dict(column_x=list(pl.column_x), row_y=list(pl.row_y)))
+    routes, metrics, _ = routed
+    quality = evaluate_quality(c.par, pl, comps, nets, index, routes, metrics, c.structures)
+    data["quality"] = dict(score=quality["score"], details=quality)
+    rank = quality["score"], metrics["crossings"], metrics["wirelength"], SLOT
+    return rank, pl, comps, nets, index, data, routed, quality, SLOT
+
+
+def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, blocked=None):
+    """Finish one pose. A failed optional change never invalidates its parent."""
+    start = perf_counter()
+    families = {}
+    bounded = getattr(check, "for_corridor", None)
+    if bounded and route_family.enabled():
+        route_family.prepare(families, c.par, c.source, c.cell, row, c.options, policy,
+                             seconds, tradeoff, start + min(1., budget.remaining(reserve)))
+    cleaned, cleanup = _clean_primary_results(
+        c.source, c.cell, c.par, [row], [], c.options, policy, seconds, tradeoff,
+        budget_limit=budget.remaining(reserve=min(5., reserve)))
+    base = cleaned[0]
+    if families:
+        route_family.assess(families, c.par, base, c.options,
+                            perf_counter() + min(.14, budget.remaining(reserve)))
+        base, cleanup = route_family.pick(families, base, {}, [], log, cleanup, budget, bounded)
+
+    # Slack compaction moves a trunk with all its attached pins. Never use
+    # it on a rigid module or when it would invalidate a frame's diagnostics.
+    choices = []
+    if (c.incidence and not row[5].get("passive_skeleton")
+            and base[1] is row[1] and budget.remaining(reserve) > .04):
+        deadline = perf_counter() + min(.19, budget.remaining(reserve))
+        try:
+            for pl, session in tighten(c.par, c.incidence, base[1], c.nets, c.index, base[6],
+                                       c.options, deadline):
+                data = deepcopy(base[5])
+                for key in ("_candidate_cleanup", "route_simplification"):
+                    data.pop(key, None)
+                data["channel_compaction"] = dict(version=session[2]["router"],
+                                                  before=base[6][1], after=session[1])
+                revised = package(c, (pl, *base[2:5], data), session)
+                trial, extra = _clean_primary_results(
+                    c.source, c.cell, c.par, [revised], [], c.options, policy, seconds, tradeoff,
+                    budget_limit=min(.23, budget.remaining(reserve)))
+                choices.append((trial[0], extra))
+                break
+        except FAILURES as exc:
+            if exc.diagnostics.get("reason") == "power_connections":
+                raise
+            log["compaction_stop"] = exc.diagnostics.get("reason", "no_safe_change")
+    choices.append((base, cleanup))
+    if base is not row and base[6][0] != row[6][0]:
+        choices.append((row, None))
+    for finished, summary in choices:
+        # Return feedback for the unchanged original only. Cleaner and
+        # compaction trials may have occupied completely different sites.
+        if (finished[1] is row[1] and finished[6][0] == row[6][0]
+                and blocked is not None and check
+                and getattr(check, "with_conflicts", None)):
+            outcome = check.with_conflicts(finished, blocked)
+        else:
+            outcome = check(finished) if check else dict(status="not_checked", reason="disabled")
+        log.setdefault("presentation", []).append(outcome)
+        if outcome["status"] == "failed":
+            continue
+        risk = outcome.get("assignment") or {}
+        if finished is not base and summary and (risk.get("far") or risk.get("ambiguous")):
+            continue
+        if summary is None and policy != "off":
+            # A shorter but unpublishable drawing was rejected. Rechecking the
+            # original route must not silently rerun that same optimization.
+            finished[5]["_candidate_cleanup"] = dict(
+                requested_seconds=seconds, policy=policy, allocated_seconds=0.,
+                allocated_candidates=0)
+            summary = dict(policy=policy, stop_reason="retain_verified_wires")
+        log["polish_seconds"] = round(perf_counter() - start, 5)
+        return finished, summary
+    return None

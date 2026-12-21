@@ -1,20 +1,20 @@
 # Netlist2Schematic
 
-将 SPICE 网表转换为可复验的布局 JSON、彩色 SVG、黑白 SVG 和正式 SVG。算法根据真实连接识别子结构、组织有源支路，再插入无源及源器件模块，经 SA、正交 A*、完整连接与几何验收、安全缩线后出图。原网表不改动，GT 不参与坐标生成。
+将 SPICE 网表转换为可复验的布局 JSON、彩色 SVG、黑白 SVG 和正式 SVG。默认引擎从导通关系、真实引脚与附件接入点推导布局，试走线路，再按需要调整拥挤的支路。原网表保持不变，生成过程不读取参考图。
 
-**运行和模块说明更新至 2026-12-01。** 从[文档目录](docs/README.md)进入；理解算法看[通俗流程详解](docs/flow-walkthrough.md)，查参数看[运行指南](docs/flow-guide.md)，本轮双臂汇合与整组附件择优结果见[验证记录](docs/validation-status.md)。历史实验与当时的测试数字已移至 [docs/history/](docs/history/README.md)，不能用作当前默认值。
+新建结构化原理图请先读[统一生成流程](docs/unified-generation.md)。[运行指南](docs/flow-guide.md)列出参数，[文档目录](docs/README.md)还收录了历史实验和复现方式。
 
 ## 运行
 
-在项目目录打开 PowerShell：
+在仓库根目录打开 PowerShell，使用已安装依赖的 Python。
 
 ```powershell
-Set-Location D:\gongzuo
-.\.venv\Scripts\python.exe .\run_flow.py .\examples\3.cir
+Set-Location .\engines\netlist2schematic
+python .\run_flow.py .\examples\3.cir
 # 仅定义子电路时，明确选择要画的单元
-.\.venv\Scripts\python.exe .\run_flow.py .\examples\5.cir --cell dut
+python .\run_flow.py .\examples\5.cir --cell dut
 # 串行处理整个目录，完成一张即进入下一张
-.\.venv\Scripts\python.exe .\tools\run_dataset.py .\test_data2 --out-dir .\output\test-data2-new
+python .\tools\run_dataset.py .\examples --out-dir .\output\example-batch
 ```
 
 第一条命令的结果在 `output/3/`：
@@ -31,21 +31,16 @@ Set-Location D:\gongzuo
 
 ## 当前默认流程
 
-单端附件可沿同网反馈支路的已有直线接入，避免重复折返。候选 2、3 均合格时，若另一图只多一个折角且能省下至少 10% 和 150 单位信号线，还会检查交点密度、绕行和导通脚对齐再决定是否改选。两项可以[独立关闭](docs/candidate-selection.md)。
+默认使用 `unified-port-plan-v1`。每张图只建立一个求解任务。先试排支路和接入点，在同一份连接关系上评估多种走法。遇到错层、拥挤、路径不通或文字无法避让时，再继续搜索。通过原始端子、几何和成品检查后交付一份图。
 
 ```text
-候选2：正常120秒 → 必要时原候选修复30秒 → 局部救援30秒 → 扩距重试30秒
-候选3：同样独立运行
-→ 两者都失败，才尝试候选1；仍失败保存诊断，不自动总线重排
-→ 合法候选共享5秒安全缩线，先按折角、交叉、信号线长排序，再检查两主候选间的省线机会
-→ 复验、保存原生结果、正式出图
+读网表 → 提取电流层级和局部结构 → 试排与试走线
+       → 按需调整支路、附件和布线通道 → 完整复验 → 正式出图
 ```
 
-时间均为上限，提前完成立即继续；整图外层保护默认 **720 秒**。不是每张固定运行 720 秒，也不是两个候选共享 120 秒。[候选预算](docs/candidate-pipeline.md)解释恢复对象、跳过条件和显式回放；[选图规则](docs/candidate-selection.md)说明指标优先级。网页适配有自己的 300 秒调度，见适配分支的 `integrations/auto_canvas_huyangc/WEB.md`，不套用这里的阶段预算。
+默认搜索共用 120 秒主预算。修复、局部救援、扩距按需各有 30 秒上限。输入不支持或预算内无法通过验证时给出诊断，默认不会再启动编号候选或自动改画总线。网页和命令行共用引擎，网页另有任务时限。
 
-默认新布局开启有源骨架与无源模块、主列及支路组织、端口冲突预检和正式出图。`flexible` 仍是默认无源移动策略；有可用模块计划时，候选2/3先优化有源骨架，再成组插入附件。实验 `structure`、`region`、`symmetry`、`readability`、`attachment`、`passive-embedding` 均默认关闭；默认支路组织与旧 `region` 实验是不同入口。
-
-2026-12-10布局第五轮已在本开发分支默认启用端口串链形状、导通分叉对应、对应显示行协调及正式展示资格检查；区域顺序搜索仍关闭。固定100例全部合法出图，工程师确认12例、3类拓扑的布局收益，完整审美指标的未知项及退步仍保留。[结果、边界和独立回退方式](docs/rsi-eval100/layout-round5-results.md)。
+在布局 JSON 中查 `candidate_pipeline.version` 以及 `candidate_pipeline.synthesis`。适配器仍要求数字编号，单份结果沿用编号 4。用 `--composition historical` 显式复现旧调度，用 `--composition off` 复现原成对选图。
 
 安全缩线默认 `safe`、固定5秒、`strict`，该步骤不增加交叉；可显式使用 `--simplify-seconds auto` 或 `--route-tradeoff balanced`。选图后还有独立的[轨外绕线收回](docs/power-rails.md)，可用至多两处净增的分散交叉换取内部接线。额外网标视图和独立共享电源视图默认关闭；**正式图内部的同网 VDD / VSS 合并默认开启**，用 `--formal-power-rails off` 单独关闭。完整开关表见[运行指南](docs/flow-guide.md#默认值与可选策略)。
 

@@ -69,7 +69,7 @@ class BranchDefaultTests(unittest.TestCase):
             with self.subTest(options=options), tempfile.TemporaryDirectory() as temporary, \
                     patch.object(run_flow, '_normal_result', side_effect=BeforeLayout) as normal, \
                     redirect_stdout(StringIO()), self.assertRaises(BeforeLayout):
-                run_flow.run(source, out_dir=temporary, fallback='off', **options)
+                run_flow.run(source, out_dir=temporary, fallback='off', composition='off', **options)
             self.assertEqual(normal.call_args.kwargs.get('branch_layout', 'off'), expected)
 
 

@@ -1,6 +1,6 @@
 # 主 flow 运行指南
 
-按2026-11-27源码核对。本文说明 Python 主算法；网页的原生项目转换和300秒调度见适配分支文档。算法原理见[流程详解](flow-walkthrough.md)，文件位置见[目录说明](project-layout.md)。
+新建结构化原理图默认采用[统一生成](unified-generation.md)。保存位置重布、单独缩线、显式实验和历史复现有独立入口。
 
 ## 日常运行
 
@@ -22,9 +22,10 @@ Set-Location D:\gongzuo
 | 参数 | 默认 | 作用 |
 | --- | --- | --- |
 | `--mode` / `--layout-style` | `layered` / `structured` | 分层、结构化布局 |
-| `--iterations` / `--seed` | `20000` / `20261029` | 提案预算与随机种子，不保证每个候选执行20000步 |
+| `--iterations` / `--seed` | `20000` / `20261029` | 退火提案总额度与随机种子，结构容易安排时可以跳过退火 |
+| `--composition` | 自动 | 默认统一求解，`historical` 复现旧调度，`off` 显式回放成对选图 |
 | `--passive-layout` | `flexible` | 旧混合布局路径允许 R/C/L/D 跨行；模块路径先单独排有源 |
-| `--passive-skeleton` | `auto` | 候选2/3先保有源骨架，再插入有依据的无源和源模块 |
+| `--passive-skeleton` | `auto` | 需要优化有源框架时可启用无源和源模块插入 |
 | `--column-layout` / `--branch-layout` | `auto` / `auto` | 连续主列、短旁支和跨行区域顺序，无器件数门槛 |
 | `--port-preflight` | `repair` | 最终 A* 前有限修复静态端口冲突 |
 | `--simplify-routes` / `--simplify-seconds` | `safe` / `5` | 最终合法线路安全缩线；`auto`预算需显式指定 |
@@ -34,22 +35,22 @@ Set-Location D:\gongzuo
 | `--structure-layout` / `--region-layout` / `--symmetry-layout` | 全部 `off` | 独立布局实验 |
 | `--readability-layout` / `--attachment-layout` / `--passive-embedding` | 全部 `off` | 旧附件及成品后试摆实验 |
 
-`column/branch/passive-skeleton` 的默认值由入口根据模式解析，并非所有调用都强制开启。baseline、legacy、固定无源行或其他显式实验不能隐式叠加不兼容模块。`--candidate-budget sequential|reserved` 服务于旧非骨架候选路径，不改变默认独立候选预算。
+入口按模式解析 `column/branch/passive-skeleton`。显式旧布局或其他实验仍按各自配置运行。`--candidate-budget sequential|reserved` 仅影响旧非骨架路径。
 
 ### 无源器件灵活跨行布局
 
 `flexible` 与默认模块插入不是同一个算法。在未采用骨架模块计划的结构候选中，R/C/L/D可换行、互换或进入有源同行的合法空位；不能插进不相关的小结构。串联、并联、反馈通过软评分维持关系。`fixed`用于旧固定行对照。
 
-默认候选2/3若有可用模块计划，则先对有源骨架做SA，再将串并联无源及有明确归属的V/I作为模块插入；它们可以使用局部细坐标。纯无源或没有适用骨架计划时继续对应的混合布局路径。详见[无源模块](passive-modules.md)。
+有合适的快速通道时可以直接摆放和连接。若需要调整框架，先按导通关系安放有源器件，再给有明确归属的 R/L/C 及 V/I 分配局部空间。详见[无源模块](passive-modules.md)。
 
-## 候选、时间与失败恢复
+## 预算与失败恢复
 
-候选2和3分别拥有正常120秒、原候选修复30秒、局部救援30秒和1.5倍扩距30秒。每份成功就跳过自己的剩余恢复，但仍运行另一份；两者都失败才给候选1相同机会；仍失败保存诊断，默认不再转bus。整图外层720秒保护会限制所有阶段，阶段额度不随外层上限按比例重算。
+默认新图只用一份搜索预算。主搜索为 120 秒，按需修复、局部救援、扩距各限 30 秒。常规缩线默认 5 秒，整图外层保护为 720 秒。每阶段提前找到合格结果即可继续。电气、几何或必要的正式图检查未通过时不会交付半成品。
 
-合法候选共享 5 秒／512 试案安全缩线预算。默认按折角、交叉、信号线长排序，再检查主候选能否用一个折角换取明显省线。完整规则见[候选预算](candidate-pipeline.md)、[选图规则](candidate-selection.md)。
+若需要复现实验，请明确指定 `--composition historical` 或 `--composition off`。相关记录见[旧版候选预算](candidate-pipeline.md)和[旧版选图规则](candidate-selection.md)。
 
 ```powershell
-# 加长每候选正常阶段，也提高外层保护
+# 增加主搜索时间和整图保护时间
 .\.venv\Scripts\python.exe .\run_flow.py .\examples\7.cir --quality-seconds 180 --time-seconds 900
 # 显式回放一个候选，默认关闭失败恢复
 .\.venv\Scripts\python.exe .\run_flow.py .\examples\7.cir --candidate-id 2 --out-dir .\output\7-candidate2
@@ -127,7 +128,7 @@ VDD/VCC使用向上盖帽；VEE使用向下单横杠盖帽；0/GND使用地符�
 | --- | --- |
 | `placement`、`layout_grid` | 逻辑格、物理轴、朝向和局部偏移 |
 | `levels`与显示行计划 | 原电气层级和用于绘图的行不是同一概念 |
-| `candidate_pipeline`、`recovery.stages` | 每候选真实阶段、预算、跳过和失败原因 |
+| `candidate_pipeline`、`recovery.stages` | 统一求解的版本、几何选择、尝试与回退记录，详见 `candidate_pipeline.synthesis` |
 | `quality.routing_selection` | 最终排序与胜者；`quality.score`仍是诊断Q分 |
 | `routes`、`metrics`、`validation` | 实际保存信号线、最终统计及完整验收 |
 | `optimization_metrics`、`energy`、`annealing` | SA估计、提案和接受率，不是最终A*指标 |

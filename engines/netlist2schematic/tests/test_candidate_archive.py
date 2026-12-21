@@ -96,7 +96,9 @@ class CandidateArchiveEndToEndTests(unittest.TestCase):
     def test_archive_failure_keeps_routing_or_publication_failure_primary(self):
         from netlist2schematic.routing.orthogonal_router import RoutingFailure
         source=ROOT/'analog-canvas-main/netlists/native-rc-filters/circuit.spi'
-        for function, error in (('netlist2schematic.flow.candidate_pipeline.run_candidates',
+        for function, error in (('netlist2schematic.synthesis.engine.synthesize',
+                                 RoutingFailure('synthesis failure', {})),
+                                ('netlist2schematic.flow.candidate_pipeline.run_candidates',
                                  RoutingFailure('primary routing failure', {})),
                                 ('netlist2schematic.flow.run_flow._finish',
                                  ValueError('primary publication failure'))):
@@ -106,6 +108,7 @@ class CandidateArchiveEndToEndTests(unittest.TestCase):
                         patch.object(CandidateArchive, 'flush', side_effect=OSError('archive disk full')):
                     with self.assertRaises(type(error)) as raised:
                         run_flow.run(source,out_dir=Path(tmp),iterations=0,seed=123,
+                            composition='off' if function.endswith('.run_candidates') else None,
                             fallback='off',local_rescue='off',
                             capture_candidates=True,simplify_routes='off',time_seconds=20)
                 self.assertIs(raised.exception,error)
