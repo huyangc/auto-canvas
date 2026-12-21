@@ -23,6 +23,7 @@ def commands():
         p.add_argument("--out",type=Path,help="write all fields to a NEW JSON file, default stdout")
         return p
     cmd("doctor","verify evaluation code, topology and GT references")
+    cmd("verify","verify the sealed study, aggregates and example on this machine")
     p = cmd("bias","check directional imbalance and abstentions on the registered panels")
     p.add_argument("--proposal",default="r32",help="also audit a judge-loop candidate")
     cmd("pack","copy the small authenticated runtime from the reference research folders")
@@ -89,6 +90,9 @@ def run(args):
     activate(study)
     if task=="doctor":
         return checkup(study)
+    if task=="verify":
+        from .verify import verify
+        return verify(study)
     if task in ("score","compare"):
         n = 1 if task=="score" else 2
         items = args.artifacts
