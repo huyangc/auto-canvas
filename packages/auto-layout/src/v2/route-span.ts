@@ -294,6 +294,12 @@ export function bestRoutedDrawingV2(
       const repairedDefect =
         b.crossings < a.crossings ||
         b.crowdedCrossings < a.crowdedCrossings ||
+        b.brokenStacks < a.brokenStacks ||
+        b.misalignedLoads < a.misalignedLoads ||
+        b.symmetryViolations < a.symmetryViolations ||
+        b.unalignedMirrorGates < a.unalignedMirrorGates ||
+        b.motifIntrusions < a.motifIntrusions ||
+        b.misalignedDrives < a.misalignedDrives ||
         b.splitDividers < a.splitDividers ||
         b.displacedBridges < a.displacedBridges ||
         b.splitOutputColumns < a.splitOutputColumns ||
@@ -306,7 +312,10 @@ export function bestRoutedDrawingV2(
         b.fourWayJunctions < a.fourWayJunctions ||
         b.interiorSignalPorts < a.interiorSignalPorts;
       if (repairedDefect) {
-        extraWire = Math.min(8 * ir.grid, Math.round(a.wireLength * 0.15));
+        extraWire = Math.min(
+          18 * ir.grid,
+          Math.max(8 * ir.grid, Math.round(a.wireLength * 0.25)),
+        );
         extraCorners = 2 * Math.max(0, a.crossings - b.crossings);
       }
     } else {

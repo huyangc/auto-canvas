@@ -249,11 +249,18 @@ export function clearStruckLabels(
   const owner = createLabelOwnership(final, resolver, undefined, stopped);
   if (!owner || stopped()) return drawing;
   const ctx = owner.context;
-  // A locked companion or a name/value group must keep its shared seat.
+  // A locked companion or a visible name/value group must keep its shared seat.
   const rows = new Map<string, number>();
-  for (const { anchor } of final.annotations)
-    if (anchor.kind === "object")
-      rows.set(anchor.objectId, (rows.get(anchor.objectId) ?? 0) + 1);
+  const visibleIds = new Set(ctx.visible.map((a) => a.id));
+  for (const annotation of final.annotations)
+    if (
+      annotation.anchor.kind === "object" &&
+      (visibleIds.has(annotation.id) || annotation.locked)
+    )
+      rows.set(
+        annotation.anchor.objectId,
+        (rows.get(annotation.anchor.objectId) ?? 0) + 1,
+      );
   const strokes = wiresAtInk(ctx, stopped);
   const eligible = ctx.visible
     .filter(

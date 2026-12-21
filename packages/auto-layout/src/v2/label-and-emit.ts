@@ -41,6 +41,7 @@ import { comparable } from "./topology-graph.js";
 import type { MarkerAnchorV2 } from "./marker-anchors.js";
 import { polishMarkerPositionsV2 } from "./marker-polish.js";
 import { repairObjectNetLabelOwnershipV2 } from "./label-repair.js";
+import { applyPowerRailPresentationV2 } from "./power-rail-presentation.js";
 import type {
   CompiledCircuitIR,
   Gate0Report,
@@ -848,6 +849,25 @@ export function emitAndPolishLayoutV2(
     if (discard(next)) return null;
     if (next.ok) {
       edits.push(...claims);
+      replay = next;
+    }
+  }
+
+  if (stop?.()) return null;
+  const powerRails = applyPowerRailPresentationV2({
+    source: ir.source,
+    current: replay.document,
+    edits,
+    resolver,
+    fresh,
+    stop,
+  });
+  if (powerRails.document !== replay.document) {
+    const next = preview(ir.source, resolver, powerRails.edits);
+    if (discard(next)) return null;
+    if (next.ok) {
+      edits.length = 0;
+      edits.push(...powerRails.edits);
       replay = next;
     }
   }

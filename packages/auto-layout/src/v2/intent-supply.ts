@@ -172,6 +172,7 @@ export function* supplyPlacements(
   if (stop()) return;
   const g = state.graph;
   const held = alignedBranches(ir, g);
+  const seen = new Set<string>();
   for (const move of supplyMoves(ir, state, stop)) {
     if (stop()) return;
     const added = new Map<string, { x: number; y: number }>();
@@ -206,8 +207,27 @@ export function* supplyPlacements(
       }
     }
     if (!valid || move.length + added.size > maxBranchAnchors) continue;
-    yield added.size
+    const expanded = added.size
       ? [...move, ...[...added].map(([id, shift]) => offset(g, id, shift))]
       : move;
+    const key = JSON.stringify(
+      expanded
+        .map((c) =>
+          "id" in c
+            ? [
+                "p",
+                c.id,
+                c.at.position.x,
+                c.at.position.y,
+                c.at.rotation,
+                c.at.mirror,
+              ]
+            : ["m", c.tap.x, c.tap.y, c.at.x, c.at.y],
+        )
+        .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+    );
+    if (seen.has(key)) continue;
+    seen.add(key);
+    yield expanded;
   }
 }
