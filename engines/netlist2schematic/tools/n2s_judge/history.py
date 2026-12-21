@@ -109,7 +109,7 @@ def replay(items, cfg):
         yield dict(source=x["source"], cohort=x["group"], id=x["id"], truth=x["truth"],
                    family=x["family"], evidence=x["status"], **x["baseline"],
                    index=vote["direction"], scoped=local, cautious=vote["decision"], gain=vote["delta"],
-                   flags=",".join(vote["reasons"]))
+                   strong=vote.get("strong"), flags=",".join(vote["reasons"]))
 
 
 def stats(rows_, column):

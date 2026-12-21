@@ -8,6 +8,8 @@ from pathlib import Path
 
 from .evidence import RELEASE, check, digest, observer, packed
 from .relations import extra
+from .wayfinding import reading
+from .balance import balance
 
 REVISION = "R3-observations-2"
 EXTENSION = "R3-fork-observations-1"
@@ -25,7 +27,7 @@ LEDGER = ("column.private_uphill", "column.private_axis", "tail.wrong_side",
 def signature():
     return digest(packed([REVISION, RELEASE, *[
         digest(Path(__file__).with_name(name).read_bytes().replace(b"\r\n", b"\n"))
-        for name in ("measure.py", "relations.py")]]))
+        for name in ("measure.py", "relations.py", "wayfinding.py", "balance.py")]]))
 
 
 def mean(values):
@@ -160,6 +162,8 @@ def measure(view, stage, *, observed=None, detail=False):
                scope=r["scope"], missing=r["missing"], ambiguity=r["ambiguity"],
                raw=r["raw"], facts=facts, neighborhood=organization(view, detail=detail),
                extension=extra(view, u, HEIGHT, detail=detail),
+               reading=reading(view, HEIGHT, detail=detail),
+               balance=balance(view, HEIGHT, detail=detail),
                losses=r["losses"], audit=bool(o["formal_audit"]))
     if detail:
         rec["explain"] = {k: r[k] for k in ("columns", "context", "structure", "events",

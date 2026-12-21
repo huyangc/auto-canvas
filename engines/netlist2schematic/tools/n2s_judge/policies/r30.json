@@ -1,0 +1,16 @@
+{
+  "version": "R3.0",
+  "weights": {"block": 17, "axis": 24, "order": 9, "access": 4, "trace": 37, "label": 5, "organization": 4},
+  "neighborhood": {"reach": 12, "neighbors": 30, "lateral": 13, "gap": 15, "supply": 30},
+  "load_share": 0.18,
+  "load_q90": {"1-5": 1.3191667, "6-10": 1.2417614, "11-15": 1.2521739, "16-20": 1.3921183, "21+": 1.5437402},
+  "extension": {"order": 0.50, "axis": 0.25, "organization": 0.15, "label": 0.25},
+  "navigation": {"facing": 0.40, "arms": 0.38, "parallel": 0.38, "rail": 0.30},
+  "deadband": 1.20, "agreement": 0.35, "min_non_label": 0.75,
+  "strong": {"margin": 2.50, "agreement": 0.50},
+  "limits": {"block": 11, "axis": 13, "order": 15, "access": 15, "trace": 7, "label": 12, "organization": 28},
+  "max_bend_factor": 0.24, "max_cross_factor": 0.30, "max_length_factor": 0.20,
+  "min_bend_increase": 2, "min_cross_increase": 1, "min_length_increase": 3.0,
+  "mask_small_label_only": true,
+  "substantial_trace": {"min_bends": 4, "fraction": 0.15, "max_length_ratio": 1.04, "max_structural_loss": 2.5, "min_load_change": 0.08}
+}

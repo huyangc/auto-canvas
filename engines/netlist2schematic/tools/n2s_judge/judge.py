@@ -12,11 +12,11 @@ from pathlib import Path
 from .burden import task_load, trace_score
 from .evolution import augment, tracing_evidence
 from .evidence import check, digest, packed
-from .measure import AXES, REVISION, r21_config
+from .measure import AXES, REVISION, r21_config, signature
 from .norms import anchors, band, frame_axis
 
 POLICIES = Path(__file__).with_name("policies")
-DEFAULT = "p0"
+DEFAULT = "r30"
 STRUCTURE = ("block", "axis", "order")
 REFERENCE = ("narrow_scope",)
 HARD = ("reliable_split", "tail.wrong_side", "column.private_uphill")
@@ -30,7 +30,9 @@ def policy(name=None):
           "incomplete policy")
     check(all(v > 0 and math.isfinite(v) for v in cfg["weights"].values()), "weights")
     check(0 <= cfg["agreement"] <= 1 and 0 < cfg["deadband"] < 100, "bad decision bounds")
-    cfg["id"] = digest(packed([cfg, anchors(), REVISION]))
+    files = ["judge.py", "evolution.py", "burden.py", "norms.py"]
+    source = {f:digest((POLICIES.parent/f).read_bytes().replace(b"\r\n",b"\n")) for f in files}
+    cfg["id"] = digest(packed([cfg, anchors(), signature(), source]))
     return cfg
 
 
@@ -67,6 +69,13 @@ def card(rec, cfg=None):
           "invalid signal statistics")
     packed(rec)  # reject NaN, infinities and non-JSON artifacts
     flags = set(rec["risks"]) - set(REFERENCE)
+    if "navigation" in cfg:
+        # The observer cannot see through two distinct source resistors.
+        # Only the additional matched-arm test provides positive evidence.
+        if rec["balance"]["arms"]:
+            flags.discard("no_supported_active_relation")
+        if rec["reading"]["parallel"]:
+            flags.discard("no_supported_accessory_relation")
     if mode == "sketch":
         check(dimensions["label"] is None, "sketch must not see label data")
         flags.discard("incomplete_labels")
@@ -88,6 +97,8 @@ def card(rec, cfg=None):
                 topology=rec["topology"], family=rec["family"], raw=rec["raw"],
                 facts=rec["facts"], local_terms=breakdown, r21_loss_terms=rec["losses"],
                 extension=rec.get("extension") if "extension" in cfg else None,
+                reading=rec.get("reading") if "navigation" in cfg else None,
+                balance=rec.get("balance") if "navigation" in cfg else None,
                 task_load=task_load(rec), verified_final=rec["audit"] and mode == "final")
 
 
@@ -102,6 +113,11 @@ def _guards(before, after, cfg):
             return sum(t["reversal"] == 1. for t in card["extension"]["continuations"])
         if inversions(after) > inversions(before):
             reasons.append("reversal")
+    if before["balance"]:
+        for test in ("wrong_side", "reversed"):
+            if sum(v[test] for v in after["balance"]["arms"]) > sum(
+                    v[test] for v in before["balance"]["arms"]):
+                reasons.append("series_tail."+test)
     for k, threshold in cfg["limits"].items():
         x, y = before["axes"][k], after["axes"][k]
         if x is not None and y is not None and x-y > threshold:
@@ -157,7 +173,16 @@ def decide(a, b, cfg=None, *, proven_isomorphic=False):
         if direction != "tie":
             reasons += _guards(a, b, cfg) if delta > 0 else _guards(b, a, cfg)
         decision = "review" if reasons else direction
-    return dict(decision=decision, reasons=reasons, test=test,
+    strong = cfg.get("strong")
+    signal = None
+    same_convention = a["scope"].get("jumps",0) == b["scope"].get("jumps",0)
+    if strong and decision in ("A", "B"):
+        if not same_convention:
+            decision = "review"
+            reasons.append("different_label_convention")
+        elif abs(delta) >= strong["margin"] and consensus is not None and consensus >= strong["agreement"]:
+            signal = decision
+    return dict(decision=decision, reasons=reasons, test=test, strong=signal,
                 delta=None if flags else delta, direction=None if flags else direction,
                 contributions=terms, agreement=consensus, stage=a["stage"],
                 audited=a["verified_final"] and b["verified_final"])
@@ -174,6 +199,8 @@ def rank(entries, cfg=None):
     if not entries:
         return dict(first=None, order=[], comparisons={}, reason="no_verified_proposals")
     check(len(entries) == len({k for k, _ in entries}), "duplicate proposal")
+    check(all(x["stage"]=="sketch" and not x["audit"] for k,x in entries),
+          "ranking requires sketch-only observations")
     cards = {k: card(x, cfg) for k, x in entries}
     anchor = entries[0][0]
     comparisons = {k: decide(cards[anchor], q, cfg) for k, q in cards.items() if k != anchor}

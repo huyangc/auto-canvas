@@ -4,6 +4,7 @@ from __future__ import annotations
 from .evidence import check
 from .measure import EXTENSION, mean, summarise
 from .norms import mix
+from .balance import bounded
 
 
 def _blend(dimensions, name, loss, weights):
@@ -33,6 +34,25 @@ def augment(dimensions, rec, cfg):
         _blend(dimensions, "organization", mix(summarise(data["regions"])), weights)
     if dimensions["label"] is not None:
         _blend(dimensions, "label", mix(data["label_gap"]), weights)
+    if "navigation" in cfg:
+        nav = cfg["navigation"]
+        t = rec["reading"]
+        balance = rec["balance"]
+        if balance["arms"]:
+            problems = []
+            for arm in balance["arms"]:
+                if arm["reversed"] or arm["wrong_side"]:
+                    problems.append(1.)
+                    continue
+                problems.append(.55*bounded(arm["offset"],.65)
+                                +.25*bounded(arm["column"],.8)
+                                +.20*bounded(arm["mismatch"],.65))
+            # When this is the first axis relation, do not dilute it with
+            # measurements of unrelated or absent groups.
+            _blend(dimensions, "axis", mix(summarise(problems)), {"axis": nav["arms"]})
+        _blend(dimensions, "access", mix(t["parallel"]), {"access": nav["parallel"]})
+        _blend(dimensions, "organization", mix(balance["rail"]), {"organization": nav["rail"]})
+        _blend(dimensions, "organization", mix(t["facing"]), {"organization": nav["facing"]})
 
 
 def tracing_evidence(a, b, limits):

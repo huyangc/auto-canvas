@@ -14,7 +14,7 @@ from zipfile import ZipFile
 
 from .evidence import check, observer
 from .judge import card, policy
-from .material import case, compressed, dump_zipped, lock, read_final
+from .material import case, compressed, data_root, dump_zipped, lock, read_final
 from .measure import measure
 
 
@@ -199,7 +199,7 @@ def main():
     if args.split == "test":
         from .trial import frozen
         frozen(args.root, cfg)
-    path = args.root/"controls"/(args.split+".jsonl.gz")
+    path = data_root(args.root)/"controls"/(args.split+".jsonl.gz")
     if not path.exists():
         dump_zipped(path, tests(args.root, [args.split]))
     records = list(judge_checks(compressed(path), cfg))

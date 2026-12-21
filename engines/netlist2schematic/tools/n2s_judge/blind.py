@@ -44,6 +44,27 @@ def validation_pairs(root):
             for k, groups in sorted(candidates.items())]
 
 
+def development_pairs(root):
+    """Random same-style alternatives away from all previously presented circuits."""
+    seen = {v["id"] for v in validation_pairs(root)}
+    rows = []
+    for group in ("pilot", "validation"):
+        for t in trial(root, policy("p2"), group):
+            k = t["id"]
+            if k in seen or t["status"] != "comparison":
+                continue
+            scenes = case(root, k)["candidates"]
+            unique = {}
+            for i in t["eligible"]:
+                unique.setdefault(scenes[i]["svg"],i)
+            if len(unique) < 2:
+                continue
+            a,b = min(combinations(sorted(unique.values()),2),
+                      key=lambda z: key((k,*z),"development-pair"))
+            rows.append(dict(id=k,a=a,b=b,groups=["dev-random"]))
+    return sorted(rows,key=lambda t:key(t["id"],"development-circuit"))[:64]
+
+
 def test_pairs(root, cfg):
     """Primary panel sampled before considering a judge's votes; other cohorts are disjoint claims."""
     records = trial(root, cfg, "test")
@@ -161,12 +182,14 @@ def masked(root, pairs, name, readers):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("root", type=Path)
-    p.add_argument("split", choices=("validation", "test"))
+    p.add_argument("split", choices=("development","validation", "test"))
     p.add_argument("--policy")
     p.add_argument("--readers", default="AB")
     a = p.parse_args()
     if a.split == "validation":
         pairs = validation_pairs(a.root)
+    elif a.split == "development":
+        pairs = development_pairs(a.root)
     else:
         pairs = test_pairs(a.root, policy(a.policy))
     print(len(pairs), Counter(label for pair in pairs for label in pair["groups"]))

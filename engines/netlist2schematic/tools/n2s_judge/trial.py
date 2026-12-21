@@ -96,11 +96,17 @@ def stamp(root, cfg):
     home = Path(__file__).parent
     hashes = {stem: digest((home/(stem+".py")).read_bytes().replace(b"\r\n", b"\n"))
               for stem in ("evidence", "measure", "relations", "norms", "burden", "evolution",
-                           "judge", "material", "trial", "protocol", "source_check", "collect")}
+                           "judge", "material", "trial", "protocol", "source_check", "collect",
+                           "wayfinding", "balance", "blind", "controls", "plates", "ballot",
+                           "shadow", "speed", "history", "calibration")}
+    hashes["renderer"] = digest((home/"plates.cjs").read_bytes().replace(b"\r\n", b"\n"))
     pins = {path.name: digest(path.read_bytes()) for path in sorted((root/"pools").glob("*.zip"))}
     check(len(pins) == len(lock(root)), "incomplete capture")
+    observations = {f.name:digest(f.read_bytes()) for f in sorted(data_root(root).glob("*.gz"))}
+    check(len(observations)==len(pins)+2, "missing metric tables")
     return dict(policy=cfg, corpus=POPULATION, generator=BASE, sources=hashes,
                 observations=data_root(root).name, alternatives=digest(packed(pins)),
+                features=digest(packed(observations)),
                 study=digest((home/"EXPERIMENT.md").read_bytes().replace(b"\r\n", b"\n")))
 
 
