@@ -821,7 +821,11 @@ export function planAutoLayoutV2(
               b.elevatedGroundMarkers <= a.elevatedGroundMarkers &&
               b.buriedRailSources <= a.buriedRailSources &&
               b.tightGrazedPorts <= a.tightGrazedPorts &&
-              b.fourWayJunctions <= a.fourWayJunctions;
+              b.fourWayJunctions <= a.fourWayJunctions &&
+              b.crowdedJunctions <= a.crowdedJunctions &&
+              b.offCenterPassives <= a.offCenterPassives &&
+              b.standaloneRightGates <= a.standaloneRightGates &&
+              b.tightSymbolWires <= a.tightSymbolWires;
             let best = drawing;
             let currentDoc = best.final;
             let priorFunc = functionalEnergy(currentDoc, resolver);

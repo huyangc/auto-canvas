@@ -49,6 +49,16 @@ export function functionalEnergy(
   );
 }
 
+function softVisualSubCrossingKey(key: string) {
+  return (
+    key === "outOfCorridorGrids" ||
+    key === "crowdedJunctions" ||
+    key === "offCenterPassives" ||
+    key === "tightSymbolWires" ||
+    key === "fourWayJunctions"
+  );
+}
+
 function relativeMeasure(key: string) {
   return (
     key === "normalizedDetour" ||
@@ -418,7 +428,7 @@ export function checkedDrawing(
       : undefined;
   }
   const allowedCorners =
-    functional?.extraCorners && b.crossings < a.crossings
+    functional?.extraCorners && b.crossings <= a.crossings
       ? a.visibleCorners + functional.extraCorners
       : a.visibleCorners;
   if (
@@ -448,14 +458,15 @@ export function checkedDrawing(
       ) &&
       !(
         functional?.extraCorners &&
-        b.crossings < a.crossings &&
+        b.crossings <= a.crossings &&
         (key === "bends" || key === "visibleCorners") &&
         b.visibleCorners <= allowedCorners
       ) &&
       !(
         functional &&
-        b.crossings < a.crossings &&
-        key === "outOfCorridorGrids"
+        (b.crossings < a.crossings ||
+          (Boolean(functional.extraCorners) && b.crossings <= a.crossings)) &&
+        softVisualSubCrossingKey(key)
       ) &&
       !relativeMeasure(key) &&
       b[key] > a[key]

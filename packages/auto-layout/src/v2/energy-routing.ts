@@ -937,14 +937,55 @@ export function countCollinearAbutmentsV2(
         const hiPt = horiz
           ? { x: hi, y: right.line }
           : { x: right.line, y: hi };
+        const reachesPinPerp = (
+          net: string,
+          elbow: Point,
+          pinPt: Point,
+        ): boolean => {
+          if (Math.hypot(pinPt.x - elbow.x, pinPt.y - elbow.y) <= 1e-6) {
+            return true;
+          }
+          if (horiz) {
+            if (
+              Math.abs(pinPt.x - elbow.x) > 1e-6 ||
+              Math.abs(pinPt.y - elbow.y) > 4 * grid + 1e-6
+            ) {
+              return false;
+            }
+            const segLo = Math.min(pinPt.y, elbow.y);
+            const segHi = Math.max(pinPt.y, elbow.y);
+            return (segsByNet.get(net) ?? []).some(
+              (s) =>
+                s.axis === "y" &&
+                Math.abs(s.line - elbow.x) <= 1e-6 &&
+                s.lo <= segLo + 1e-6 &&
+                s.hi >= segHi - 1e-6,
+            );
+          }
+          if (
+            Math.abs(pinPt.y - elbow.y) > 1e-6 ||
+            Math.abs(pinPt.x - elbow.x) > 4 * grid + 1e-6
+          ) {
+            return false;
+          }
+          const segLo = Math.min(pinPt.x, elbow.x);
+          const segHi = Math.max(pinPt.x, elbow.x);
+          return (segsByNet.get(net) ?? []).some(
+            (s) =>
+              s.axis === "x" &&
+              Math.abs(s.line - elbow.y) <= 1e-6 &&
+              s.lo <= segLo + 1e-6 &&
+              s.hi >= segHi - 1e-6,
+          );
+        };
         let sameBodyBridge = false;
         for (const [owner, pts] of terminalPtsByOwner) {
-          const hitsLo = pts.some(
-            (tp) => Math.hypot(tp.x - loPt.x, tp.y - loPt.y) <= 1e-6,
+          const hitsLo = pts.some((tp) =>
+            reachesPinPerp(left.logicalNet, loPt, tp),
           );
           if (!hitsLo) continue;
-          const hitsHi = pts.some(
-            (tp) => Math.hypot(tp.x - hiPt.x, tp.y - hiPt.y) <= 1e-6,
+          const hitsHi = pts.some((tp) =>
+            reachesPinPerp(right.logicalNet, hiPt, tp),
           );
           if (!hitsHi) continue;
           const box = boxById.get(owner);
