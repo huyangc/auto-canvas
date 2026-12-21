@@ -78,6 +78,15 @@ directly and recheck the early-V2 time budget. Repeat the visual
 comparison for any changed inputs or images. Keep the T289 timings
 and refinement experiments separate from the new results.
 
+The T290 comparison took 50.20% more planning time than early V2.
+Examine the remaining development trials for newly introduced signal
+and rail crossings, separating exempt cross-coupled intersections.
+Test omitting a second refinement for a more expensive preview that
+adds either charged kind of crossing. Preserve ties and improvements,
+the prior rule for exempt crossings, and the original comparison pool.
+Retain the existing assertions and add both energy modes and changes
+of crossing type. Validate the final scheduling choice on every input.
+
 The T286 measurement alone was 54.5% above early V2. Test early stopping
 inside the existing projection limits. Keep the full alignment and
 specialised placement budgets, keep the full search in the absence of
