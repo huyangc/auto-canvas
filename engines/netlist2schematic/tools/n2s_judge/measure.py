@@ -7,8 +7,10 @@ from functools import lru_cache
 from pathlib import Path
 
 from .evidence import RELEASE, check, digest, observer, packed
+from .relations import extra
 
 REVISION = "R3-observations-2"
+EXTENSION = "R3-fork-observations-1"
 HEIGHT = 40.0
 LOCAL_FANOUT = 4
 AXES = ("block", "axis", "order", "access", "trace", "label", "organization")
@@ -21,7 +23,9 @@ LEDGER = ("column.private_uphill", "column.private_axis", "tail.wrong_side",
 
 
 def signature():
-    return digest(packed([REVISION, RELEASE, digest(Path(__file__).read_bytes().replace(b"\r\n", b"\n"))]))
+    return digest(packed([REVISION, RELEASE, *[
+        digest(Path(__file__).with_name(name).read_bytes().replace(b"\r\n", b"\n"))
+        for name in ("measure.py", "relations.py")]]))
 
 
 def mean(values):
@@ -151,10 +155,11 @@ def measure(view, stage, *, observed=None, detail=False):
         facts["inset_supply"] = summarise(u["power_inside"])
     facts["frame"] = summarise([u["frame_span"]])
     # R2.1 supplies exactly the same six components, including stage-specific omissions.
-    rec = dict(measurement=REVISION, stage=stage, topology=o["circuit"], family=o["family"],
+    rec = dict(measurement=REVISION, addition=EXTENSION, stage=stage, topology=o["circuit"], family=o["family"],
                typed=o["typed"], axes=r["axes"], r21=r["score"], risks=r["risks"],
                scope=r["scope"], missing=r["missing"], ambiguity=r["ambiguity"],
                raw=r["raw"], facts=facts, neighborhood=organization(view, detail=detail),
+               extension=extra(view, u, HEIGHT, detail=detail),
                losses=r["losses"], audit=bool(o["formal_audit"]))
     if detail:
         rec["explain"] = {k: r[k] for k in ("columns", "context", "structure", "events",

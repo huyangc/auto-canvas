@@ -9,6 +9,8 @@ import json
 import math
 from pathlib import Path
 
+from .burden import task_load, trace_score
+from .evolution import augment, tracing_evidence
 from .evidence import check, digest, packed
 from .measure import AXES, REVISION, r21_config
 from .norms import anchors, band, frame_axis
@@ -56,7 +58,8 @@ def card(rec, cfg=None):
     check(mode in ("sketch", "final", "control", "reference"), "unrecognized stage")
     check(mode != "final" or rec["audit"], "missing delivery evidence")
     org, breakdown = frame_axis(rec, cfg["neighborhood"])
-    dimensions = dict(rec["axes"], organization=org)
+    dimensions = dict(rec["axes"], organization=org, trace=trace_score(rec, cfg))
+    augment(dimensions, rec, cfg)
     check(set(dimensions) == set(AXES), "missing dimension")
     check(all(x is None or (math.isfinite(x) and 0 <= x <= 100.000001)
               for x in dimensions.values()), "invalid component")
@@ -84,7 +87,8 @@ def card(rec, cfg=None):
                 r21=rec["r21"], r21_projection=r21_projection(rec),
                 topology=rec["topology"], family=rec["family"], raw=rec["raw"],
                 facts=rec["facts"], local_terms=breakdown, r21_loss_terms=rec["losses"],
-                verified_final=rec["audit"] and mode == "final")
+                extension=rec.get("extension") if "extension" in cfg else None,
+                task_load=task_load(rec), verified_final=rec["audit"] and mode == "final")
 
 
 def _guards(before, after, cfg):
@@ -93,6 +97,11 @@ def _guards(before, after, cfg):
     for name in HARD:
         if _total(after, name) > _total(before, name):
             reasons.append(name)
+    if before["extension"]:
+        def inversions(card):
+            return sum(t["reversal"] == 1. for t in card["extension"]["continuations"])
+        if inversions(after) > inversions(before):
+            reasons.append("reversal")
     for k, threshold in cfg["limits"].items():
         x, y = before["axes"][k], after["axes"][k]
         if x is not None and y is not None and x-y > threshold:
@@ -127,22 +136,28 @@ def decide(a, b, cfg=None, *, proven_isomorphic=False):
     magnitude = math.fsum(abs(v) for v in terms.values())
     consensus = abs(delta)/magnitude if magnitude > 1e-8 else None
     direction = "tie" if abs(delta) < 1e-8 else "A" if delta < 0 else "B"
+    test = "aggregate"
     if flags:
         decision, reasons = "unknown", flags
     elif magnitude < 1e-8:
         decision, reasons = "tie", ["same_evidence"]
     else:
         reasons = []
-        if abs(delta) < cfg["deadband"]:
+        old, new = (a, b) if delta > 0 else (b, a)
+        decisive_trace = (direction != "tie" and
+                          tracing_evidence(old, new, cfg.get("substantial_trace")))
+        if decisive_trace:
+            test = "clear_trace_gain"
+        if not decisive_trace and abs(delta) < cfg["deadband"]:
             reasons.append("small_difference")
-        if consensus is None or consensus < cfg["agreement"]:
+        if not decisive_trace and (consensus is None or consensus < cfg["agreement"]):
             reasons.append("conflicting_axes")
         if cfg["mask_small_label_only"] and magnitude-abs(terms.get("label", 0)) < cfg["min_non_label"]:
             reasons.append("annotation_only")
         if direction != "tie":
             reasons += _guards(a, b, cfg) if delta > 0 else _guards(b, a, cfg)
         decision = "review" if reasons else direction
-    return dict(decision=decision, reasons=reasons,
+    return dict(decision=decision, reasons=reasons, test=test,
                 delta=None if flags else delta, direction=None if flags else direction,
                 contributions=terms, agreement=consensus, stage=a["stage"],
                 audited=a["verified_final"] and b["verified_final"])

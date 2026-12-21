@@ -1,0 +1,12 @@
+{
+  "version": "R3.0-p1",
+  "weights": {"block": 16, "axis": 22, "order": 8, "access": 7, "trace": 36, "label": 5, "organization": 6},
+  "neighborhood": {"reach": 15, "neighbors": 26, "lateral": 19, "gap": 10, "supply": 30},
+  "load_share": 0.45,
+  "load_q90": {"1-5": 1.3191667, "6-10": 1.2417614, "11-15": 1.2521739, "16-20": 1.3921183, "21+": 1.5437402},
+  "deadband": 1.45, "agreement": 0.41, "min_non_label": 0.8,
+  "limits": {"block": 10, "axis": 13, "order": 14, "access": 20, "trace": 7, "label": 14, "organization": 20},
+  "max_bend_factor": 0.24, "max_cross_factor": 0.30, "max_length_factor": 0.20,
+  "min_bend_increase": 2, "min_cross_increase": 1, "min_length_increase": 3.0,
+  "mask_small_label_only": true
+}
