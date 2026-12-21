@@ -95,6 +95,14 @@ total crossings eligible under this additional check. Test both metrics
 on either side of the window, measure possible lost improvements on the
 development fold and compare the whole editor run and both seeds again.
 
+That search still took 51.11% more time than early V2 in a full
+T290 comparison. Evaluate one pair of axis-alternating span trials
+on the development fold in place of up to five full reroutes. Keep the
+first trial on sparse drawings and the existing initial, functional and
+post-topology structural searches. Add regression checks for the budget,
+the order of both displacements and retention of the finished winner.
+Keep all deadlines and final guards. Repeat the panel and both seeds.
+
 The T286 measurement alone was 54.5% above early V2. Test early stopping
 inside the existing projection limits. Keep the full alignment and
 specialised placement budgets, keep the full search in the absence of

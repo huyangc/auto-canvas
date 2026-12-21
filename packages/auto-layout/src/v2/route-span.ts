@@ -235,9 +235,10 @@ export function improveRouteSpanV2(
   const energy = drawingEnergy(original.final, resolver);
   if (!energy.details.visibleCorners && !energy.details.crossings)
     return original;
-  // A full route can dominate the initial search on sparse drawings.
-  // Spend additional trials only as crossing congestion grows.
-  const cap = Math.min(5, 1 + Math.floor(energy.details.crossings / 2));
+  // A span move pays for a full reroute. Keep the leading shift on a
+  // sparse drawing. With multiple crossings, try the other axis too
+  // before leaving more distant regrouping to the functional search.
+  const cap = energy.details.crossings >= 2 ? 2 : 1;
   const limit = Math.min(cap, Math.floor(evaluations / 2));
   return bestRoutedDrawingV2(
     ir,
