@@ -3098,15 +3098,29 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   conflict clusters before retrying the same move. Keep a change only
   after replay improves the incumbent under the same rules. When later
   topology or functional-intent trials replace an unconstrained drawing
-  (with up to 256 routes and 128 junctions), run the joint-group,
+  (with up to 256 routes and 128 junctions), first run a bounded
+  post-topology structural-clarity pass (aligning horizontally offset
+  connected symmetric cascode/load axes, row-aligning parallel `R||L||C`
+  passive banks, flanking symmetric drain two-pin loads outside
+  cross-coupled pairs, straightening single-branch vertical DC current
+  columns, unfolding same-column stacked acyclic directed-block cascades,
+  and extracting elevated ground markers, buried rail voltage sources and
+  interior signal ports when total functional energy improves without
+  regressing any functional defect count), then run the joint-group,
   orientation and fixed-device searches once more before delivery,
   followed by settled-document multi-root/spine-first Steiner tree
   re-synthesis, junction-dot crossing clearance and pairwise two-tree
-  crossing rip-up, and struck-label clearance if an object or wire
-  changed, while requiring every functional defect count and total
-  functional energy not to regress; when fixed objects or constraints
-  skip module movement, run only the fixed-device and settled Steiner
-  route searches under the same guard.
+  crossing rip-up, bold `power-rail` supply-bar presentation on top
+  horizontal `VDD` supply trunks for `power-label` or source-`power-rail`
+  nets (with obstacle-checked `±2 * grid` overhangs and singleton bar
+  synthesis), and struck/separated-label clearance (counting only visible
+  or locked object-anchored companion rows) whenever an object or wire
+  changed or label defects remain, while requiring every functional defect
+  count and total functional energy not to regress; when fixed objects or
+  constraints skip module movement, run only the fixed-device, settled
+  Steiner route, `power-rail` presentation and label-clearance steps under
+  the same guard. In `supplyPlacements`, symmetric companion expansion
+  deduplicates canonical proposal sets before yielding.
 
   After the joint pass, search device orientations on the verified drawing.
   Reflect a channel device only if both drain and source stay in place.
@@ -3169,11 +3183,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   No absolute defect count or total wire length may increase. Normalized
   detour, void ratio, aspect ratio and the number of forward flow
   opportunities can vary. Keep the longer-to-shorter side ratio at most
-  1.9 or its prior value if already larger.
+  1.9 (3.0 on `>= 6`-instance functional `v2-reroute` trials, exempting `< 6`-instance single-row functional reroutes) or its prior value if already larger; functional `v2-reroute` trials that strictly reduce a structural or visual defect count may use up to `min(18 * grid, max(8 * grid, round(0.25 * wireLength)))` of extra wire and up to two extra corners per eliminated crossing.
 
-  For R182, R183, R185, R187 and R188, keep three quarters of a grid step between visible
+  For R182, R183, R185, R187 and R188 (and `v2-reroute`), keep three quarters of a grid step between visible
   symbol bounds and between a symbol and the centreline of any branch
-  without an endpoint on that symbol. A smaller existing gap can stay
+  without an endpoint on that symbol (or an endpoint at a `<= 1 * grid` direct pin-landing junction of that symbol when the branch never approaches the symbol bounds closer than that junction itself). A smaller existing gap can stay
   or grow. Measure the nearest separation per pair on the grid axes.
   Keep readable RC branches and reflected arms of a centred T. When
   multiple straight series RC branches share both outer logical Nets,

@@ -13,6 +13,12 @@ import { refreshDraftingWarningsV2 } from "./topology-notes.js";
 import type { Drawing } from "./topology-captions.js";
 import { moduleFlowCandidatesV2 } from "./module-flow.js";
 import { polishSettledSteinerRoutesV2 } from "./post-topology-steiner.js";
+import { polishStructuralClarityV2 } from "./post-topology-structure.js";
+import { applyPowerRailPresentationV2 } from "./power-rail-presentation.js";
+import { makeFreshId } from "./label-and-emit.js";
+import { documentObjectIds } from "@icm/edit-engine";
+import { followNetLabels } from "../net-label-seat.js";
+import { preview } from "../transaction.js";
 import { preservePortSeats } from "../drawing-ports.js";
 import {
   changedModulePitchV2,
@@ -819,6 +825,36 @@ export function planAutoLayoutV2(
             let best = drawing;
             let currentDoc = best.final;
             let priorFunc = functionalEnergy(currentDoc, resolver);
+            if (
+              allowDevicePolish &&
+              !stop() &&
+              (options.search?.evaluations ?? 24) >= 2
+            ) {
+              const structNext = polishStructuralClarityV2(
+                ir,
+                best,
+                resolver,
+                options,
+                emitClearLayout,
+                (o) => finishTrial(o, stop, comparable),
+                stop,
+              );
+              if (
+                structNext.final !== best.final &&
+                comparable(structNext.final)
+              ) {
+                const structFunc = functionalEnergy(structNext.final, resolver);
+                if (
+                  structFunc.total < priorFunc.total &&
+                  compareEnergyV2(structFunc, priorFunc) < 0 &&
+                  nonRegressing(priorFunc.details, structFunc.details)
+                ) {
+                  best = structNext;
+                  currentDoc = best.final;
+                  priorFunc = structFunc;
+                }
+              }
+            }
             const modes = allowDevicePolish
               ? (["joint-groups", "orient", "fixed"] as const)
               : (["fixed"] as const);
@@ -877,8 +913,60 @@ export function planAutoLayoutV2(
                 priorFunc = functionalEnergy(currentDoc, resolver);
               }
             }
+            if (!stop()) {
+              const reserved = documentObjectIds(best.final);
+              for (const id of documentObjectIds(document)) reserved.add(id);
+              const fresh = makeFreshId(document.id, reserved);
+              const prailed = applyPowerRailPresentationV2({
+                source: document,
+                current: best.final,
+                edits: best.result.edits,
+                resolver,
+                fresh,
+                stop,
+              });
+              if (prailed.document !== best.final) {
+                const followed = followNetLabels(
+                  document,
+                  resolver,
+                  { ...best.result, edits: prailed.edits },
+                  options,
+                  stop,
+                );
+                const replayed = preview(document, resolver, followed.edits);
+                if (
+                  replayed.ok &&
+                  comparable(replayed.document) &&
+                  checkGate0Integrity(
+                    ir.presentedSource,
+                    replayed.document,
+                    resolver,
+                  ).ok
+                ) {
+                  const prailFunc = functionalEnergy(
+                    replayed.document,
+                    resolver,
+                  );
+                  if (
+                    prailFunc.total <= priorFunc.total + 1e-9 &&
+                    nonRegressing(priorFunc.details, prailFunc.details)
+                  ) {
+                    best = {
+                      ...best,
+                      result: followed,
+                      final: replayed.document,
+                    };
+                    currentDoc = best.final;
+                    priorFunc = prailFunc;
+                  }
+                }
+              }
+            }
             if (
-              best.final !== drawing.final &&
+              (best.final !== drawing.final ||
+                priorFunc.details.wireSeparatedLabels > 0 ||
+                priorFunc.details.wireStruckLabels > 0 ||
+                priorFunc.details.labelClearance > 0) &&
               best.final.annotations.length &&
               !stop()
             ) {

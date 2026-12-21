@@ -167,6 +167,43 @@ export function tightGaps(
           if (d < limit) gaps.set(JSON.stringify([body.id, other.id]), d);
         }
       }
+      const boxById = new Map(boxes.map((b) => [b.id, b.bounds]));
+      const juncById = new Map(doc.junctions.map((j) => [j.id, j.position]));
+      const subGridLandingGap = new Map<string, Map<string, number>>();
+      for (const wire of doc.routes) {
+        const [a, b] = routeEndpoints(wire);
+        const term =
+          a.kind === "terminal" && b.kind === "junction"
+            ? { instanceId: a.instanceId, junctionId: b.junctionId }
+            : b.kind === "terminal" && a.kind === "junction"
+              ? { instanceId: b.instanceId, junctionId: a.junctionId }
+              : undefined;
+        if (!term) continue;
+        const ownerBox = boxById.get(term.instanceId);
+        const jPos = juncById.get(term.junctionId);
+        if (!ownerBox || !jPos) continue;
+        const geom = plannedGeometry(doc, resolver, wire);
+        if (!geom || geom.segments.length !== 1) continue;
+        const seg = geom.segments[0];
+        if (!seg) continue;
+        const len =
+          Math.abs(seg.to.x - seg.from.x) + Math.abs(seg.to.y - seg.from.y);
+        const jGap = gap(
+          { x: jPos.x, y: jPos.y, width: 0, height: 0 },
+          ownerBox,
+        );
+        if (len <= doc.presentation.grid && jGap < limit) {
+          let byJunc = subGridLandingGap.get(term.instanceId);
+          if (!byJunc) {
+            byJunc = new Map();
+            subGridLandingGap.set(term.instanceId, byJunc);
+          }
+          byJunc.set(
+            term.junctionId,
+            Math.min(byJunc.get(term.junctionId) ?? Infinity, jGap),
+          );
+        }
+      }
       for (const wire of doc.routes) {
         if (stopped()) return;
         const [a, b] = routeEndpoints(wire);
@@ -188,6 +225,18 @@ export function tightGaps(
             (b.kind === "terminal" && b.instanceId === id)
           )
             continue;
+          const aLanding =
+            a.kind === "junction"
+              ? subGridLandingGap.get(id)?.get(a.junctionId)
+              : undefined;
+          const bLanding =
+            b.kind === "junction"
+              ? subGridLandingGap.get(id)?.get(b.junctionId)
+              : undefined;
+          const ownLanding =
+            aLanding !== undefined && bLanding !== undefined
+              ? Math.min(aLanding, bLanding)
+              : (aLanding ?? bLanding);
           let d = limit;
           for (const leg of legs) {
             const axes = gap(leg, bounds);
@@ -208,7 +257,8 @@ export function tightGaps(
             const normal = Math.max(lo, -hi) / (Math.abs(nx) + Math.abs(ny));
             d = Math.min(d, Math.max(axes, normal));
           }
-          if (d < limit) gaps.set(JSON.stringify(["wire", id, wire.id]), d);
+          if (d < limit && (ownLanding === undefined || d + 1e-7 < ownLanding))
+            gaps.set(JSON.stringify(["wire", id, wire.id]), d);
         }
       }
       return gaps;
@@ -418,8 +468,9 @@ export function checkedDrawing(
   if (pass === "R184" && b.labelClearance === a.labelClearance) return;
   if (pass === "R183" && b.wireLength === a.wireLength) return;
   if (
+    (!functional || final.instances.length >= 6) &&
     Math.max(b.aspectRatio, 1 / b.aspectRatio) >
-    Math.max(1.9, a.aspectRatio, 1 / a.aspectRatio)
+      Math.max(functional ? 3.0 : 1.9, a.aspectRatio, 1 / a.aspectRatio)
   )
     return;
   return next;
