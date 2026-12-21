@@ -55,15 +55,44 @@ def package(c, state, routed):
     return rank, pl, comps, nets, index, data, routed, quality, SLOT
 
 
-def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, blocked=None):
+class CleanupBudget:
+    """Debit only simplification work, across every trial in one request."""
+
+    def __init__(self):
+        self.left = None
+
+    def __call__(self, source, cell, par, rows, records, options, policy, seconds, tradeoff,
+                 *, budget_limit):
+        if self.left is None:
+            if policy == "off":
+                self.left = 0.
+            elif seconds == "auto":
+                from netlist2schematic.postprocess.simplify_budget import estimate_simplify_budget
+                self.left = max(estimate_simplify_budget(
+                    row[1], row[2], row[3], row[4], row[6][0])["selected_seconds"] for row in rows)
+            else:
+                self.left = seconds
+        started = perf_counter()
+        try:
+            # Keep requested_seconds intact for the export replay check.
+            return _clean_primary_results(
+                source, cell, par, rows, records, options, policy, seconds, tradeoff,
+                budget_limit=min(self.left, budget_limit))
+        finally:
+            self.left = max(0., self.left - (perf_counter() - started))
+
+
+def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, blocked=None,
+           *, cleaner):
     """Finish one pose. A failed optional change never invalidates its parent."""
     start = perf_counter()
     families = {}
     bounded = getattr(check, "for_corridor", None)
     if bounded and route_family.enabled():
         route_family.prepare(families, c.par, c.source, c.cell, row, c.options, policy,
-                             seconds, tradeoff, start + min(1., budget.remaining(reserve)))
-    cleaned, cleanup = _clean_primary_results(
+                             seconds, tradeoff, start + min(1., budget.remaining(reserve)),
+                             cleaner=cleaner)
+    cleaned, cleanup = cleaner(
         c.source, c.cell, c.par, [row], [], c.options, policy, seconds, tradeoff,
         budget_limit=budget.remaining(reserve=min(5., reserve)))
     base = cleaned[0]
@@ -87,7 +116,7 @@ def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, block
                 data["channel_compaction"] = dict(version=session[2]["router"],
                                                   before=base[6][1], after=session[1])
                 revised = package(c, (pl, *base[2:5], data), session)
-                trial, extra = _clean_primary_results(
+                trial, extra = cleaner(
                     c.source, c.cell, c.par, [revised], [], c.options, policy, seconds, tradeoff,
                     budget_limit=min(.23, budget.remaining(reserve)))
                 choices.append((trial[0], extra))

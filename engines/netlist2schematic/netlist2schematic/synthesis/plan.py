@@ -76,3 +76,6 @@ class Pose:
     placement: object
     metadata: dict
     scene: object
+    # Only a complete primary frame has an editable checkpoint identity.
+    # Projection sketches have none, even when they reach detailed routing.
+    draft_slot: str | None = None

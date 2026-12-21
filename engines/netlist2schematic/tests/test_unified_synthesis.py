@@ -13,7 +13,7 @@ from netlist2schematic.flow import run_flow
 from netlist2schematic.routing.orthogonal_router import RoutingFailure
 from netlist2schematic.routing.routing_rules import RoutingOptions
 from netlist2schematic.routing.sa_routing import validate_final_routes
-from netlist2schematic.synthesis.delivery import VERSION, SLOT, context, package, verify
+from netlist2schematic.synthesis.delivery import CleanupBudget, VERSION, SLOT, context, package, verify
 from netlist2schematic.synthesis.channels import _prefer
 from netlist2schematic.synthesis.pockets import _sites, reserve
 from netlist2schematic.rendering import formal_svg, nearby_labels
@@ -120,6 +120,82 @@ class UnifiedTests(unittest.TestCase):
             result = self.generate()
         self.assertEqual("detailed_route", result["candidate_pipeline"]["synthesis"][
             "attempts"][-1]["step"])
+
+    def test_failed_frame_exposes_detached_progress_but_never_a_winner(self):
+        observer = Mock()
+        failure = RoutingFailure("routing interrupted", dict(reason="quality_time_budget"))
+        failure._rescue_context = {"completed": {"x": []}}
+        with patch("netlist2schematic.synthesis.search.sketch", return_value=None), patch(
+                "netlist2schematic.synthesis.engine.final_route", side_effect=failure):
+            with self.assertRaises(RoutingFailure) as caught:
+                self.generate(fallback="off", repair_seconds=0, on_checkpoint=observer)
+        observer.reserve_finish.assert_called_once()
+        observer.selected.assert_not_called()
+        self.assertIsNone(caught.exception.diagnostics["candidate_pipeline"]["selected_candidate"])
+        self.assertTrue(observer.called)
+        for args, kwargs in observer.call_args_list:
+            self.assertIn(args[0], ("2", "3"))
+            row, = kwargs["rows"]
+            self.assertEqual(row["candidate_id"], args[0])
+            pl, parts, _, _, metadata = row["context"]
+            self.assertEqual(len(pl.comp_at), len(parts))
+            self.assertEqual(metadata["candidate_id"], args[0])
+            self.assertEqual(row["checkpoint"], failure._rescue_context)
+            self.assertIsNot(row["checkpoint"]["completed"], failure._rescue_context["completed"])
+        self.assertFalse(list(self.target.glob("*-placement.json")))
+
+    def test_projection_is_not_an_editable_primary_frame(self):
+        c = self.circuit()
+        frontier = Frontier(c)
+        frontier.explore(perf_counter() + 5)
+        pose = frontier.shortlist[0].pose
+        self.assertIsNone(pose.draft_slot)
+        observer = Mock()
+        budget = Mock()
+        budget.allocate.return_value = 10
+        search = Search(c, budget, Limits(10, 0, 0, 0, 1.5, 1), Mock(), None,
+                        ("off", 0, "strict"), observer)
+        with patch("netlist2schematic.synthesis.engine.final_route",
+                   side_effect=RoutingFailure("stopped")):
+            self.assertIsNone(search.detail(pose, search.normal_end))
+        observer.assert_not_called()
+        observer.selected.assert_not_called()
+
+    def test_final_distinct_pose_can_use_all_remaining_normal_time(self):
+        c = self.circuit()
+        for count in (1, 2):
+            budget = Mock()
+            budget.allocate.return_value = 20
+            session = Search(c, budget, Limits(20, 0, 0, 0, 1.5, 2), Mock(), None,
+                             ("off", 0, "strict"))
+            poses = [object() for _ in range(count)]
+            session.frontier.unrouted = [poses[0], *poses]
+            with patch.object(Frontier, "explore"), patch(
+                    "netlist2schematic.synthesis.engine.pressure", return_value=[]), patch.object(
+                    session, "detail", return_value=None) as detail:
+                self.assertIsNone(session.solve(1, 10, None, True))
+            self.assertEqual([call.args[0] for call in detail.call_args_list], poses)
+            self.assertEqual(detail.call_args.args[1], session.normal_end)
+            if count == 2:
+                self.assertLess(detail.call_args_list[0].args[1], session.normal_end)
+
+    def test_frame_repair_is_independent_of_spacing_policy(self):
+        with patch("netlist2schematic.synthesis.engine.synthesize",
+                   side_effect=RoutingFailure("capture limits")) as synthesize:
+            with self.assertRaises(RoutingFailure):
+                self.generate(fallback="off", repair_seconds=4.)
+        limits = synthesize.call_args.kwargs["limits"]
+        self.assertEqual((limits.repair, limits.spacing), (4., 0.))
+
+    def test_cleanup_budget_is_shared_even_after_rejection(self):
+        clean = CleanupBudget()
+        with patch("netlist2schematic.synthesis.delivery.perf_counter",
+                   side_effect=[0., .25, 4., 4.75, 5., 5.]), patch(
+                "netlist2schematic.synthesis.delivery._clean_primary_results") as run:
+            for cap in (.25, 5., 5.):
+                clean(None, None, None, [], [], None, "safe", 1., "strict", budget_limit=cap)
+        self.assertEqual([call.kwargs["budget_limit"] for call in run.call_args_list],
+                         [.25, .75, 0.])
 
     def test_no_static_plan_preserves_all_previously_published_files(self):
         self.generate()
