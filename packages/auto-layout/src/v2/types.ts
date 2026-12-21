@@ -41,6 +41,10 @@ export interface EnergyBreakdownV2 extends RoutingEnergyV2 {
     buriedRailSources: number;
     tightGrazedPorts: number;
     fourWayJunctions: number;
+    crowdedJunctions: number;
+    offCenterPassives: number;
+    standaloneRightGates: number;
+    tightSymbolWires: number;
   };
 }
 

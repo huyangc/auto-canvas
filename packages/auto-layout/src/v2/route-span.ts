@@ -310,13 +310,23 @@ export function bestRoutedDrawingV2(
         b.wireSeparatedLabels < a.wireSeparatedLabels ||
         b.tightGrazedPorts < a.tightGrazedPorts ||
         b.fourWayJunctions < a.fourWayJunctions ||
+        b.crowdedJunctions < a.crowdedJunctions ||
+        b.offCenterPassives < a.offCenterPassives ||
+        b.standaloneRightGates < a.standaloneRightGates ||
+        b.tightSymbolWires < a.tightSymbolWires ||
         b.interiorSignalPorts < a.interiorSignalPorts;
       if (repairedDefect) {
         extraWire = Math.min(
           18 * ir.grid,
           Math.max(8 * ir.grid, Math.round(a.wireLength * 0.25)),
         );
-        extraCorners = 2 * Math.max(0, a.crossings - b.crossings);
+        const structDrop =
+          Math.max(0, a.misalignedLoads - b.misalignedLoads) +
+          Math.max(0, a.brokenStacks - b.brokenStacks) +
+          Math.max(0, a.symmetryViolations - b.symmetryViolations) +
+          Math.max(0, a.displacedBridges - b.displacedBridges);
+        extraCorners =
+          2 * Math.max(0, a.crossings - b.crossings) + 4 * structDrop;
       }
     } else {
       next = drawingEnergy(drawing.final, resolver);

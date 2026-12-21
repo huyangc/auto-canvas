@@ -2956,19 +2956,35 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
     Count physical signal trees separately. Supply returns can share
     a logical rail across local markers.
   - On routed drawings (`computeEnergyV2`), also charge scale-normalized
-    visual aesthetics and readability terms: 900 per visible annotation
-    struck by a drawn wire centreline or non-owning rendered wire ink
-    (`wireStruckLabels`), 360
-    per visible instance label separated from its owning symbol body by a
-    drawn wire (`wireSeparatedLabels`), 450 per non-mirrored elevated ground
-    marker seated above active core devices in the same column neighborhood
-    (`elevatedGroundMarkers`) or rail-connected voltage source wedged
-    horizontally inside the active circuit core (`buriedRailSources`),
-    240 per strictly interior signal port, 450 per enclosed signal port
-    tightly grazed within `2.5 * grid` by a foreign net (`tightGrazedPorts`),
-    240 per subdivision-invariant four-way free wire cross-junction
-    (`fourWayJunctions`), and a bounded logarithmic aspect-ratio penalty
-    on `>= 6`-device drawings outside `[0.5, 3.0]`. Topological motif
+    visual aesthetics, readability, and structural-clarity terms: 900 per
+    visible annotation struck by a drawn wire centreline or non-owning
+    rendered wire ink (`wireStruckLabels`), 360 per visible instance label
+    separated from its owning symbol body by a drawn wire
+    (`wireSeparatedLabels`), 450 per non-mirrored elevated ground marker
+    seated above active core devices in the same non-rail connected
+    component and column neighborhood (`elevatedGroundMarkers`) or
+    rail-connected voltage source wedged horizontally inside the active
+    circuit core (`buriedRailSources`), 420 per strictly interior signal
+    port, 450 per enclosed signal port tightly grazed within `2.5 * grid`
+    by a foreign net (`tightGrazedPorts`), 240 per physical-Base-Net
+    subdivision-invariant four-way free wire cross-junction
+    (`fourWayJunctions`), 180 per `<= 1.5 * grid` adjacent solder-junction
+    pair on the same Base Net (`crowdedJunctions`), 360 per off-center
+    horizontal feedback/compensation bridge passive or lopsided inline
+    2-pin series passive (`offCenterPassives`), 180 per standalone
+    non-symmetric vertical-channel transistor with a backwards right-facing
+    gate/base (`standaloneRightGates`), 450 per device body hugged within
+    `0 < gap < 0.32 * grid` over `>= grid` by a foreign net or within
+    `0 < gap < 0.45 * grid` over `>= 1.5 * grid` by an own-net wrapback
+    across a non-RLC symbol (`tightSymbolWires`), `1320` per staggered
+    parallel load (`misalignedLoads`), `840` per displaced bridge
+    (`displacedBridges`), `540` per reversed control (`reverseControls`),
+    a scale-invariant smooth `0.35` taper on excess per-device detour
+    charge above `25` on compact (`outOfCorridorGrids <= 4 * scale`)
+    `0`-crossing planar drawings, and a bounded logarithmic aspect-ratio
+    penalty on `>= 6`-device drawings outside `[0.5, 3.0]`. Collinear-abutment detection exempts
+    opposite-direction elbows anchored perpendicularly into sibling pins of
+    the same symbol. Topological motif
     intrusion detection ignores persisted `layoutGroups` metadata and
     detects `>= 50%` vertical corridor overlap inside horizontally split
     pair cores. Direct Stage-4 emitted candidate selection

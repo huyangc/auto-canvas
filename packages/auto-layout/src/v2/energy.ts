@@ -352,21 +352,30 @@ export function computeEnergyV2(
     project,
   );
   const { alreadyStacked, visualCost, ...details } = assess();
-  // Charge an interrupted signal branch at the same rate as a
-  // broken stack and cap the penalty for a long link at one turn.
+  const intensiveDetour = (energy.details.normalizedDetour * 350) / scale;
+  const planarArchRelief =
+    energy.details.crossings === 0 &&
+    energy.details.wireLength > 0 &&
+    energy.details.outOfCorridorGrids <= 4 * scale &&
+    intensiveDetour > 25
+      ? (intensiveDetour - 25) * 0.65
+      : 0;
+  // Charge an interrupted signal branch or staggered parallel passive bank
+  // above the 2-4 T-branch corners needed to align it onto a shared row.
   const extra =
     (details.crowdedCrossings * 300 +
-      details.displacedBridges * 480 +
+      details.displacedBridges * 840 +
       details.splitDividers * 480 +
       (details.splitOutputColumns - alreadyStacked) * 300 +
       details.seriesSeparation * 300 +
       details.parallelSeparation * 300 +
       details.misalignedDrives * 300 +
-      details.reverseControls * 300 +
-      details.misalignedLoads * 300 +
+      details.reverseControls * 540 +
+      details.misalignedLoads * 1_320 +
       details.tailOffset * 300) /
       scale +
-    visualCost;
+    visualCost -
+    planarArchRelief;
   const route = energy.route + extra;
   return {
     ...energy,
@@ -791,6 +800,7 @@ function measureDrawing(
         logicalRoles,
         effectiveRails,
         horizontalMirror,
+        symCompOf,
         routePairs,
         interiorSignalPorts,
         aspectRatio,

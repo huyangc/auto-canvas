@@ -313,7 +313,11 @@ function nonRegressingFunctional(
     b.elevatedGroundMarkers <= a.elevatedGroundMarkers &&
     b.buriedRailSources <= a.buriedRailSources &&
     b.tightGrazedPorts <= a.tightGrazedPorts &&
-    b.fourWayJunctions <= a.fourWayJunctions
+    b.fourWayJunctions <= a.fourWayJunctions &&
+    b.crowdedJunctions <= a.crowdedJunctions &&
+    b.offCenterPassives <= a.offCenterPassives &&
+    b.standaloneRightGates <= a.standaloneRightGates &&
+    b.tightSymbolWires <= a.tightSymbolWires
   );
 }
 
