@@ -20,7 +20,7 @@ import {
 import type { SymbolResolver } from "@icm/symbols";
 import { drawingEnergy } from "../drawing-guards.js";
 import { auditWithPairs } from "../routing-audit.js";
-import { preview } from "../transaction.js";
+import { preview, terminalPartition } from "../transaction.js";
 
 type Route = SchematicDocument["routes"][number];
 
@@ -1076,6 +1076,7 @@ export function applyPowerRailPresentationV2(params: {
     ] as const;
 
     for (const { fn, withOverhangs, isFull } of builders) {
+      if (stop?.()) break;
       const extra = fn(accDoc, resolver, netId, fresh, withOverhangs);
       if (
         !extra.length ||
@@ -1085,6 +1086,14 @@ export function applyPowerRailPresentationV2(params: {
       }
       const trial = preview(source, resolver, [...accEdits, ...extra]);
       if (!trial.ok) continue;
+      // A bar touching a separate, same-name supply can join physical
+      // trees in replay even though the logical net is unchanged.
+      if (
+        terminalPartition(current, resolver) !==
+        terminalPartition(trial.document, resolver)
+      ) {
+        continue;
+      }
       if (
         auditWithPairs(trial.document, resolver, undefined, stop)
           ?.unsafeProblems.length !== 0
