@@ -1,5 +1,4 @@
 import type { Point } from "@icm/model";
-import { leadRoom, rowPitch } from "./intent-spacing.js";
 import { tapPairs } from "./placer-flow-taps.js";
 import { type Axis, axes, other } from "./topology-graph.js";
 import {
@@ -253,7 +252,7 @@ function preservePaths(
     else preferred.push(rules);
   }
   if (!grid.accept(required)) return false;
-  for (const { a, b } of plan.bias?.references ?? []) {
+  for (const { a, b, min, max } of plan.bias?.references ?? []) {
     const u = byId.get(a.id),
       v = byId.get(b.id);
     if (!u || !v) return false;
@@ -262,9 +261,9 @@ function preservePaths(
     const offset = p.offset.y - q.offset.y;
     if (
       !grid.accept([
-        ...column(p, q),
-        apart("y", u, v, offset + leadRoom),
-        apart("y", v, u, -offset - rowPitch),
+        ...align("x", u, v, p.offset.x - q.offset.x),
+        apart("y", u, v, offset + min / ir.grid),
+        apart("y", v, u, -offset - max / ir.grid),
       ])
     )
       return false;

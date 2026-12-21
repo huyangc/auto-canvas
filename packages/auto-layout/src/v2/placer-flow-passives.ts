@@ -182,7 +182,7 @@ function localLoads(ir: CompiledCircuitIR, trees: Tree[]) {
       const net = ir.logicalRoles.pinNet(id, name);
       if (!net) continue;
       if (channel) {
-        if (name !== channel.source && name !== channel.drain) continue;
+        if (name !== channel.source || ir.passSwitches.ids.has(id)) continue;
       } else {
         if (tree.ends.length !== 2 || !ir.nonPolarPassiveIds.has(id)) continue;
         shunts.add(body);
@@ -194,19 +194,16 @@ function localLoads(ir: CompiledCircuitIR, trees: Tree[]) {
   if (!shunts.size) return loads;
   for (const tree of trees) {
     if (tree.rail) continue;
-    const drivers = tree.ends.filter(({ body, name }) => {
-      const channel = body.device.channel;
-      return channel && (name === channel.drain || name === channel.source);
-    });
+    const drivers = tree.ends.filter(
+      ({ body, name }) =>
+        name === body.device.channel?.drain && supply.has(body),
+    );
     for (const { body } of tree.ends) {
       if (!shunts.has(body)) continue;
       const net = supply.get(body);
       const hosts = drivers.filter((d) => supply.get(d.body) === net);
       const host = hosts[0];
-      if (!host || hosts.length !== 1) continue;
-      const { id, channel } = host.body.device;
-      if (host.name === channel?.drain && !ir.passSwitches.ids.has(id))
-        loads.push([host.body, body]);
+      if (host && hosts.length === 1) loads.push([host.body, body]);
     }
   }
   return loads;
