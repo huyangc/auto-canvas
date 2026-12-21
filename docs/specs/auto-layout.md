@@ -3163,9 +3163,16 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   locked or non-text drafting, recovery, stopped searches, and documents
   outside 3–64 instances. Require unchanged drafting with the same owners
   and no drafting collision.
-  Apply the ordinary native router, emission, integrity checks and full
-  drawing finish to each alternative. Compare against the completed
-  original. Require lower energy by both measures and no increase in
+  Apply the ordinary native router, emission and integrity checks to
+  each alternative. In the shared comparison for span, functional and
+  post-topology structural placements, omit further refinement only when
+  the emitted drawing has more crossings, more visible corners and over
+  108% of the original cost. Use routing cost for span trials and
+  functional cost for functional and structural trials. Keep the original
+  comparison drawing fixed throughout each pool. A candidate at the
+  108% boundary or preserving either count still receives the full
+  finish. Apply the existing final checks to every potential winner.
+  For span alternatives require lower energy by both measures and no increase in
   absolute defects or wire length. A fresh route tree can assign new wire
   and junction IDs. Compare sorted tight clearances from smallest to
   largest, allowing no extra tight gap or smaller value at any rank.

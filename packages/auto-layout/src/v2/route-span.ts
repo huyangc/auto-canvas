@@ -281,6 +281,20 @@ export function bestRoutedDrawingV2(
     if (routed.unroutedNets.length) continue;
     const outcome = emit(routed);
     if (!outcome?.gate0.ok || stopped()) continue;
+    // Use the original drawing as the common reference for this pool.
+    // A late track adjustment can recover a crossing or a bend. Only
+    // skip refinement when both counts increased and the emitted cost
+    // is outside the same 8% window used for topology proposals.
+    const preview = baseFunc
+      ? functionalEnergy(outcome.finalDocument, resolver)
+      : drawingEnergy(outcome.finalDocument, resolver);
+    if (stopped()) break;
+    if (
+      preview.total > baseEnergy.total * 1.08 &&
+      preview.details.crossings > baseEnergy.details.crossings &&
+      preview.details.visibleCorners > baseEnergy.details.visibleCorners
+    )
+      continue;
     const drawing = finish(outcome);
     if (stopped()) break;
     let extraWire = 0;

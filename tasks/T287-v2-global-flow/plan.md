@@ -3,7 +3,7 @@
 - Branch: `codex/T287-v2-global-flow`
 - Development base: `b636eba56ddd0c5ee6d927a9b7b91b0d1a363b6c` (T284)
 - Integration base: `0e5d350c34a5352036b93646ccdced8e57efc867` (T288)
-- Review base: `8372666ce62ae3bad37e2ca9eee38253ca8c8afe` (N2S)
+- Review base: `f00324dc65eefc03df3a5632818a040f653abc1a` (T289)
 - Status: approved
 - Plan review: self-checked against placement, route selection and the editor
 
@@ -56,6 +56,21 @@ the base and compare the two sides with identical routing and polish.
 Keep the earlier placement-only measurements separate. T288 changes
 ranking and scoring. Run the planner again on both sides and recompute
 the energy of all reference drawings with the integrated scorer.
+
+T289 landed while this change was under review. Rebase onto its structural
+polish and power-rail changes. Keep both stages identical on both sides of
+the comparison and repeat the checks on this base. Reuse a visual reading
+only if the exact paired images match. Reassess the runtime allowance
+against early V2 as well as the paired difference from T289.
+
+The integrated build exceeded the cumulative allowance. Profile secondary
+placement trials on the development fold. Test whether their emitted
+crossings and visible corners, together with the existing energy window,
+can avoid an unproductive second pass. Compare to the unchanged integrated
+build. Preserve the eligibility of close contenders, route and emit the
+same placements, and keep all final checks. Extend the global flow tests to
+cover the boundary, independent comparison against the original winner,
+both energy modes and cancellation. Retest the entire panel and both seeds.
 
 The T286 measurement alone was 54.5% above early V2. Test early stopping
 inside the existing projection limits. Keep the full alignment and
