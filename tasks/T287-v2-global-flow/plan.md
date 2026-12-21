@@ -3,7 +3,7 @@
 - Branch: `codex/T287-v2-global-flow`
 - Development base: `b636eba56ddd0c5ee6d927a9b7b91b0d1a363b6c` (T284)
 - Integration base: `0e5d350c34a5352036b93646ccdced8e57efc867` (T288)
-- Review base: `f00324dc65eefc03df3a5632818a040f653abc1a` (T289)
+- Review base: `29bff11219f8524eccd1aef56b99ee35d23b95a2` (T290)
 - Status: approved
 - Plan review: self-checked against placement, route selection and the editor
 
@@ -71,6 +71,12 @@ build. Preserve the eligibility of close contenders, route and emit the
 same placements, and keep all final checks. Extend the global flow tests to
 cover the boundary, independent comparison against the original winner,
 both energy modes and cancellation. Retest the entire panel and both seeds.
+
+T290 changed the common router, post-processing and drawing guards.
+Rebuild both sides on this base. Compare their final editor results
+directly and recheck the early-V2 time budget. Repeat the visual
+comparison for any changed inputs or images. Keep the T289 timings
+and refinement experiments separate from the new results.
 
 The T286 measurement alone was 54.5% above early V2. Test early stopping
 inside the existing projection limits. Keep the full alignment and
