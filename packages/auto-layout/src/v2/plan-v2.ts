@@ -948,10 +948,38 @@ export function planAutoLayoutV2(
                 comparable(structNext.final)
               ) {
                 const structFunc = functionalEnergy(structNext.final, resolver);
+                const a = priorFunc.details;
+                const b = structFunc.details;
+                const majorMotifRepair =
+                  b.crossings < a.crossings ||
+                  b.brokenStacks < a.brokenStacks ||
+                  b.misalignedLoads < a.misalignedLoads ||
+                  b.splitDividers < a.splitDividers ||
+                  b.splitOutputColumns < a.splitOutputColumns ||
+                  b.motifIntrusions < a.motifIntrusions ||
+                  b.offCenterPassives < a.offCenterPassives ||
+                  b.standaloneRightGates < a.standaloneRightGates ||
+                  b.diffPassiveAsymmetry < a.diffPassiveAsymmetry - 1e-6;
+                const structNonRegressing = majorMotifRepair
+                  ? nonRegressing(
+                      {
+                        ...a,
+                        fourWayJunctions: Math.max(
+                          a.fourWayJunctions,
+                          b.fourWayJunctions,
+                        ),
+                        crowdedJunctions: Math.max(
+                          a.crowdedJunctions,
+                          b.crowdedJunctions,
+                        ),
+                      },
+                      b,
+                    )
+                  : nonRegressing(a, b);
                 if (
                   structFunc.total < priorFunc.total &&
                   compareEnergyV2(structFunc, priorFunc) < 0 &&
-                  nonRegressing(priorFunc.details, structFunc.details)
+                  structNonRegressing
                 ) {
                   best = structNext;
                   currentDoc = best.final;

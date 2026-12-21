@@ -23,6 +23,8 @@ import { preview } from "../transaction.js";
 type Route = SchematicDocument["routes"][number];
 
 const ptKey = (p: Point) => `${p.x},${p.y}`;
+const snapToGrid = (value: number, grid: number): number =>
+  Math.round(value / grid) * grid;
 
 interface ResolvedNetRoute {
   route: Route;
@@ -118,6 +120,444 @@ function endpointAtPoint(
     if (last && endEp && last.x === pt.x && last.y === pt.y) return endEp;
   }
   return undefined;
+}
+
+/**
+ * Re-anchor or free unlocked annotations referencing removed routes/junctions so
+ * `remove_route_geometry` / `remove_junction` never violates referential integrity.
+ * Returns `undefined` when a locked annotation references a removed object (R5).
+ */
+function migrateAnnotationsOffRemovedGeometry(
+  doc: SchematicDocument,
+  removedRouteIds: ReadonlySet<string>,
+  removedJunctionIds: ReadonlySet<string>,
+  replacementBarRoute: Route | undefined,
+): SchematicEdit[] | undefined {
+  const edits: SchematicEdit[] = [];
+  const firstLegId = replacementBarRoute?.legs[0]?.id;
+  for (const ann of doc.annotations) {
+    if (ann.anchor.kind === "free") continue;
+    const onRemovedRoute =
+      ann.anchor.kind === "route" && removedRouteIds.has(ann.anchor.routeId);
+    const onRemovedJunction =
+      ann.anchor.kind === "object" &&
+      removedJunctionIds.has(ann.anchor.objectId);
+    if (!onRemovedRoute && !onRemovedJunction) continue;
+    if (ann.locked) return undefined;
+    if (
+      onRemovedRoute &&
+      ann.anchor.kind === "route" &&
+      replacementBarRoute &&
+      firstLegId
+    ) {
+      edits.push({
+        kind: "upsert_schematic_annotation",
+        annotation: {
+          ...ann,
+          anchor: {
+            ...ann.anchor,
+            routeId: replacementBarRoute.id,
+            legId: firstLegId,
+          },
+        },
+      });
+    } else {
+      edits.push({
+        kind: "upsert_schematic_annotation",
+        annotation: {
+          ...ann,
+          anchor: {
+            kind: "free",
+            position: ann.anchor.fallbackPosition,
+          },
+        },
+      });
+    }
+  }
+  return edits;
+}
+
+/**
+ * When a multi-drop `VDD` `power-rail` net has stepped or partial existing top
+ * routes (so the highest horizontal segment does not span all visible supply
+ * drop columns), synthesize one continuous Razavi horizontal `power-rail` bar
+ * across `[minColX, maxColX]` (plus `±2 * grid` overhangs when `withOverhangs`
+ * is true) with vertical T-drops to each terminal column and local `B -> S`
+ * ties on transistors whose source and bulk share `netId`.
+ */
+function buildFullSpanPowerRailEdits(
+  doc: SchematicDocument,
+  resolver: SymbolResolver,
+  netId: string,
+  fresh: (tag: string, ...parts: string[]) => string,
+  withOverhangs: boolean,
+): SchematicEdit[] {
+  const grid = Math.max(1, doc.presentation.grid);
+  const net = doc.nets.find((n) => n.id === netId);
+  if (!net) return [];
+  const netRoutes = doc.routes.filter((r) => r.netId === netId);
+  if (netRoutes.some((r) => r.legs.some((leg) => leg.mode === "locked")))
+    return [];
+
+  const visibleTerms = net.terminals.filter((t) =>
+    isVisibleEndpoint(doc, resolver, { kind: "terminal", ...t }),
+  );
+  if (visibleTerms.length < 2) return [];
+
+  interface ResolvedTerm {
+    instanceId: string;
+    pinName: string;
+    endpoint: RouteEndpoint;
+    contact: Point;
+    landing: Point;
+  }
+  const resolvedTerms: ResolvedTerm[] = [];
+  for (const t of visibleTerms) {
+    const endpoint: RouteEndpoint = { kind: "terminal", ...t };
+    const conn = resolveEndpointConnection(doc, resolver, endpoint);
+    if (!conn) return [];
+    resolvedTerms.push({
+      instanceId: t.instanceId,
+      pinName: t.pinName,
+      endpoint,
+      contact: conn.contactPoint,
+      landing: conn.gridLanding,
+    });
+  }
+
+  // Group by instance so a transistor's bulk pin (`B`) ties locally to its
+  // north-facing source stem rather than adding a second parallel bar drop.
+  const byInst = new Map<string, ResolvedTerm[]>();
+  for (const rt of resolvedTerms) {
+    const list = byInst.get(rt.instanceId) ?? [];
+    list.push(rt);
+    byInst.set(rt.instanceId, list);
+  }
+
+  interface ColumnDrop {
+    colX: number;
+    primary: ResolvedTerm;
+    localTies: ResolvedTerm[];
+  }
+  const drops: ColumnDrop[] = [];
+  for (const terms of byInst.values()) {
+    const northPrimary = terms.find((t) => t.landing.y < t.contact.y);
+    const bulkTies = northPrimary
+      ? terms.filter(
+          (t) =>
+            t !== northPrimary &&
+            t.pinName === "B" &&
+            t.landing.y === t.contact.y,
+        )
+      : [];
+    if (
+      northPrimary &&
+      bulkTies.length > 0 &&
+      bulkTies.length + 1 === terms.length
+    ) {
+      drops.push({
+        colX: snapToGrid(northPrimary.landing.x, grid),
+        primary: northPrimary,
+        localTies: bulkTies,
+      });
+    } else {
+      for (const t of terms) {
+        drops.push({
+          colX: snapToGrid(t.landing.x, grid),
+          primary: t,
+          localTies: [],
+        });
+      }
+    }
+  }
+
+  const colXs = [...new Set(drops.map((d) => d.colX))].sort((a, b) => a - b);
+  const firstColX = colXs[0];
+  const lastColX = colXs.at(-1);
+  if (colXs.length < 2 || firstColX === undefined || lastColX === undefined) {
+    return [];
+  }
+
+  const routing = resolveDocumentRoutingGeometry(doc, resolver);
+  let existingTopY = Infinity;
+  const topSpans: { minX: number; maxX: number }[] = [];
+  for (const route of netRoutes) {
+    const geom = routing.routes.get(route.id);
+    if (!geom || geom.centerline.length < 2) continue;
+    for (const p of geom.centerline) {
+      if (p.y < existingTopY) existingTopY = p.y;
+    }
+  }
+  if (Number.isFinite(existingTopY)) {
+    for (const route of netRoutes) {
+      const geom = routing.routes.get(route.id);
+      if (!geom || geom.centerline.length < 2) continue;
+      for (let i = 1; i < geom.centerline.length; i++) {
+        const a = geom.centerline[i - 1];
+        const b = geom.centerline[i];
+        if (
+          a &&
+          b &&
+          a.y === existingTopY &&
+          b.y === existingTopY &&
+          a.x !== b.x
+        ) {
+          topSpans.push({
+            minX: Math.min(a.x, b.x),
+            maxX: Math.max(a.x, b.x),
+          });
+        }
+      }
+    }
+  }
+
+  const minLandingY = Math.min(...drops.map((d) => d.primary.landing.y));
+  // Check if an existing single topY horizontal cluster already spans [firstColX, lastColX]
+  if (topSpans.length > 0 && existingTopY <= minLandingY - grid) {
+    const sorted = [...topSpans].sort(
+      (a, b) => a.minX - b.minX || a.maxX - b.maxX,
+    );
+    let curMin = sorted[0]?.minX ?? Infinity;
+    let curMax = sorted[0]?.maxX ?? -Infinity;
+    let coversAll = curMin <= firstColX && curMax >= lastColX;
+    for (const sp of sorted.slice(1)) {
+      if (sp.minX <= curMax) {
+        curMax = Math.max(curMax, sp.maxX);
+      } else {
+        curMin = sp.minX;
+        curMax = sp.maxX;
+      }
+      if (curMin <= firstColX && curMax >= lastColX) coversAll = true;
+    }
+    if (coversAll) return [];
+  }
+
+  const barY = snapToGrid(
+    Math.min(
+      Number.isFinite(existingTopY) ? existingTopY : Infinity,
+      minLandingY - 2 * grid,
+    ),
+    grid,
+  );
+  if (barY >= minLandingY) return [];
+
+  const removedRouteIds = new Set(netRoutes.map((r) => r.id));
+  const netJunctions = doc.junctions.filter((j) => j.netId === netId);
+  const removedJunctionIds = new Set(netJunctions.map((j) => j.id));
+
+  const barXs: number[] = [];
+  if (withOverhangs) barXs.push(firstColX - 2 * grid);
+  barXs.push(...colXs);
+  if (withOverhangs) barXs.push(lastColX + 2 * grid);
+
+  const edits: SchematicEdit[] = [];
+  const barEndpoints = new Map<number, RouteEndpoint>();
+  for (let i = 0; i < barXs.length; i++) {
+    const x = barXs[i];
+    if (x === undefined) continue;
+    const isOuterWing = withOverhangs && (i === 0 || i === barXs.length - 1);
+    const jId = fresh("v2-prail-junc", netId, `full_${x}_${barY}`);
+    edits.push({
+      kind: "add_junction",
+      junctionId: jId,
+      netId,
+      position: { x, y: barY },
+      role: isOuterWing ? "route-anchor" : "branch",
+    });
+    barEndpoints.set(x, { kind: "junction", junctionId: jId });
+  }
+
+  let firstBarRoute: Route | undefined;
+  for (let i = 1; i < barXs.length; i++) {
+    const x0 = barXs[i - 1];
+    const x1 = barXs[i];
+    if (x0 === undefined || x1 === undefined) continue;
+    const ep0 = barEndpoints.get(x0);
+    const ep1 = barEndpoints.get(x1);
+    if (!ep0 || !ep1) return [];
+    const barId = fresh("v2-prail-bar", netId, `fullseg_${i}`);
+    const barRoute = createRoutePath({
+      id: barId,
+      netId,
+      start: ep0,
+      end: ep1,
+      bends: [],
+      modes: ["manual"],
+      presentation: "power-rail",
+    });
+    firstBarRoute ??= barRoute;
+    edits.push({
+      kind: "set_route_path",
+      route: barRoute,
+    });
+  }
+
+  // Group drops sharing the same colX so stacked vertical drops chain cleanly
+  const dropsByCol = new Map<number, ColumnDrop[]>();
+  for (const d of drops) {
+    const list = dropsByCol.get(d.colX) ?? [];
+    list.push(d);
+    dropsByCol.set(d.colX, list);
+  }
+
+  for (const [colX, colDrops] of dropsByCol) {
+    const barEp = barEndpoints.get(colX);
+    if (!barEp) return [];
+    const sortedDrops = [...colDrops].sort(
+      (a, b) => a.primary.landing.y - b.primary.landing.y,
+    );
+    let upperEp: RouteEndpoint = barEp;
+    for (let idx = 0; idx < sortedDrops.length; idx++) {
+      const d = sortedDrops[idx];
+      if (!d) continue;
+      const needsBranch =
+        d.localTies.length > 0 || idx < sortedDrops.length - 1;
+      if (needsBranch) {
+        const branchPt = { x: colX, y: d.primary.landing.y };
+        const branchId = fresh(
+          "v2-prail-junc",
+          netId,
+          `stem_${colX}_${branchPt.y}_${idx}`,
+        );
+        edits.push({
+          kind: "add_junction",
+          junctionId: branchId,
+          netId,
+          position: branchPt,
+          role: "branch",
+        });
+        const branchEp: RouteEndpoint = {
+          kind: "junction",
+          junctionId: branchId,
+        };
+        edits.push({
+          kind: "set_route_path",
+          route: createRoutePath({
+            id: fresh("v2-prail-drop", netId, `up_${colX}_${idx}`),
+            netId,
+            start: branchEp,
+            end: upperEp,
+            bends: [],
+            modes: ["auto"],
+          }),
+        });
+        const primBends: Point[] = [];
+        if (d.primary.contact.x !== d.primary.landing.x) {
+          primBends.push(d.primary.landing);
+        }
+        edits.push({
+          kind: "set_route_path",
+          route: createRoutePath({
+            id: fresh(
+              "v2-prail-drop",
+              netId,
+              `prim_${d.primary.instanceId}_${d.primary.pinName}`,
+            ),
+            netId,
+            start: d.primary.endpoint,
+            end: branchEp,
+            bends: primBends,
+            modes: Array.from(
+              { length: primBends.length + 1 },
+              () => "auto" as const,
+            ),
+          }),
+        });
+        for (const tie of d.localTies) {
+          const tieBends: Point[] = [];
+          if (
+            tie.contact.x !== tie.landing.x ||
+            tie.contact.y !== tie.landing.y
+          ) {
+            tieBends.push(tie.landing);
+          }
+          if (tie.landing.x !== branchPt.x && tie.landing.y !== branchPt.y) {
+            tieBends.push({ x: tie.landing.x, y: branchPt.y });
+          }
+          edits.push({
+            kind: "set_route_path",
+            route: createRoutePath({
+              id: fresh(
+                "v2-prail-tie",
+                netId,
+                `${tie.instanceId}_${tie.pinName}`,
+              ),
+              netId,
+              start: tie.endpoint,
+              end: branchEp,
+              bends: tieBends,
+              modes: Array.from(
+                { length: tieBends.length + 1 },
+                () => "auto" as const,
+              ),
+            }),
+          });
+        }
+        upperEp = branchEp;
+      } else {
+        const dropBends: Point[] = [];
+        if (d.primary.contact.x !== colX) {
+          dropBends.push(d.primary.landing);
+          if (d.primary.landing.x !== colX) {
+            dropBends.push({ x: colX, y: d.primary.landing.y });
+          }
+        }
+        edits.push({
+          kind: "set_route_path",
+          route: createRoutePath({
+            id: fresh(
+              "v2-prail-drop",
+              netId,
+              `direct_${d.primary.instanceId}_${d.primary.pinName}`,
+            ),
+            netId,
+            start: d.primary.endpoint,
+            end: upperEp,
+            bends: dropBends,
+            modes: Array.from(
+              { length: dropBends.length + 1 },
+              () => "auto" as const,
+            ),
+          }),
+        });
+      }
+    }
+  }
+
+  if (firstBarRoute) {
+    for (const ev of doc.connectivityEvidence) {
+      if (
+        ev.kind === "name-claim" &&
+        ev.owner.kind === "power-marker" &&
+        removedRouteIds.has(ev.owner.objectId)
+      ) {
+        edits.push({
+          kind: "upsert_connectivity_evidence",
+          evidence: {
+            ...ev,
+            owner: { kind: "power-marker", objectId: firstBarRoute.id },
+          },
+        });
+      }
+    }
+  }
+
+  const annEdits = migrateAnnotationsOffRemovedGeometry(
+    doc,
+    removedRouteIds,
+    removedJunctionIds,
+    firstBarRoute,
+  );
+  if (!annEdits) return [];
+  edits.push(...annEdits);
+
+  for (const r of netRoutes) {
+    edits.push({ kind: "remove_route_geometry", routeId: r.id });
+  }
+  for (const j of netJunctions) {
+    edits.push({ kind: "remove_junction", junctionId: j.id });
+  }
+  return edits;
 }
 
 function buildSingleNetPowerRailEdits(
@@ -355,7 +795,7 @@ function buildSingleNetPowerRailEdits(
 
     let segStartIdx = 0;
     let segStartEp: RouteEndpoint = startEp;
-    let firstBarRouteId: string | undefined;
+    let firstBarRoute: Route | undefined;
 
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1];
@@ -392,18 +832,19 @@ function buildSingleNetPowerRailEdits(
       const barEndEp =
         i === pts.length - 1 ? endEp : ensureJunction(b, "branch");
       const barRouteId = fresh("v2-prail-bar", netId, info.route.id, `bar${i}`);
-      firstBarRouteId ??= barRouteId;
+      const barRoute = createRoutePath({
+        id: barRouteId,
+        netId,
+        start: segStartEp,
+        end: barEndEp,
+        bends: [],
+        modes: ["manual"],
+        presentation: "power-rail",
+      });
+      firstBarRoute ??= barRoute;
       edits.push({
         kind: "set_route_path",
-        route: createRoutePath({
-          id: barRouteId,
-          netId,
-          start: segStartEp,
-          end: barEndEp,
-          bends: [],
-          modes: ["manual"],
-          presentation: "power-rail",
-        }),
+        route: barRoute,
       });
       segStartIdx = i;
       segStartEp = barEndEp;
@@ -427,7 +868,7 @@ function buildSingleNetPowerRailEdits(
       });
     }
 
-    if (firstBarRouteId) {
+    if (firstBarRoute) {
       for (const ev of doc.connectivityEvidence) {
         if (
           ev.kind === "name-claim" &&
@@ -438,12 +879,20 @@ function buildSingleNetPowerRailEdits(
             kind: "upsert_connectivity_evidence",
             evidence: {
               ...ev,
-              owner: { kind: "power-marker", objectId: firstBarRouteId },
+              owner: { kind: "power-marker", objectId: firstBarRoute.id },
             },
           });
         }
       }
     }
+    const annEdits = migrateAnnotationsOffRemovedGeometry(
+      doc,
+      new Set([info.route.id]),
+      new Set(),
+      firstBarRoute,
+    );
+    if (!annEdits) return [];
+    edits.push(...annEdits);
     edits.push({ kind: "remove_route_geometry", routeId: info.route.id });
   }
 
@@ -505,9 +954,10 @@ function buildSingleNetPowerRailEdits(
 }
 
 /**
- * Upgrade top horizontal VDD supply trunks on `power-label` / authored `power-rail`
- * nets to `presentation: "power-rail"` (with `±2 * grid` Razavi horizontal overhangs
- * when clear of obstacles, falling back to exact-span upgrade if overhangs collide).
+ * Synthesize or upgrade top horizontal VDD supply trunks on `power-label` /
+ * authored `power-rail` nets to continuous `presentation: "power-rail"` bars
+ * (with `±2 * grid` Razavi horizontal overhangs when clear of obstacles,
+ * falling back cleanly to exact-span or partial-span upgrade if blocked).
  */
 export function applyPowerRailPresentationV2(params: {
   source: SchematicDocument;
@@ -528,15 +978,19 @@ export function applyPowerRailPresentationV2(params: {
 
   for (const netId of eligible) {
     if (stop?.()) break;
-    const beforeCrossings = drawingEnergy(accDoc, resolver).details.crossings;
-    for (const withOverhangs of [true, false]) {
-      const extra = buildSingleNetPowerRailEdits(
-        accDoc,
-        resolver,
-        netId,
-        fresh,
-        withOverhangs,
-      );
+    const beforeEnergy = drawingEnergy(accDoc, resolver);
+    const beforeCrossings = beforeEnergy.details.crossings;
+    const netTermCount =
+      accDoc.nets.find((n) => n.id === netId)?.terminals.length ?? 2;
+    const builders = [
+      { fn: buildFullSpanPowerRailEdits, withOverhangs: true, isFull: true },
+      { fn: buildFullSpanPowerRailEdits, withOverhangs: false, isFull: true },
+      { fn: buildSingleNetPowerRailEdits, withOverhangs: true, isFull: false },
+      { fn: buildSingleNetPowerRailEdits, withOverhangs: false, isFull: false },
+    ] as const;
+
+    for (const { fn, withOverhangs, isFull } of builders) {
+      const extra = fn(accDoc, resolver, netId, fresh, withOverhangs);
       if (
         !extra.length ||
         accEdits.length + extra.length > MAX_SCHEMATIC_EDITS_PER_TRANSACTION
@@ -544,17 +998,31 @@ export function applyPowerRailPresentationV2(params: {
         continue;
       }
       const trial = preview(source, resolver, [...accEdits, ...extra]);
+      if (!trial.ok) continue;
       if (
-        trial.ok &&
         auditWithPairs(trial.document, resolver, undefined, stop)
-          ?.unsafeProblems.length === 0 &&
-        drawingEnergy(trial.document, resolver).details.crossings <=
-          beforeCrossings
+          ?.unsafeProblems.length !== 0
       ) {
-        accEdits = [...accEdits, ...extra];
-        accDoc = trial.document;
-        break;
+        continue;
       }
+      const afterEnergy = drawingEnergy(trial.document, resolver);
+      const afterDetails = afterEnergy.details;
+      if (afterDetails.crossings > beforeCrossings) continue;
+      if (
+        isFull &&
+        (afterEnergy.total > beforeEnergy.total + 12 ||
+          afterDetails.sidewaysDepartures >
+            beforeEnergy.details.sidewaysDepartures ||
+          afterDetails.outOfCorridorGrids >
+            beforeEnergy.details.outOfCorridorGrids ||
+          afterDetails.visibleCorners >
+            beforeEnergy.details.visibleCorners + Math.max(2, netTermCount))
+      ) {
+        continue;
+      }
+      accEdits = [...accEdits, ...extra];
+      accDoc = trial.document;
+      break;
     }
   }
 

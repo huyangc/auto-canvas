@@ -64,7 +64,8 @@ function relativeMeasure(key: string) {
     key === "normalizedDetour" ||
     key === "aspectRatio" ||
     key === "voidRatio" ||
-    key === "forwardFlowOpportunities"
+    key === "forwardFlowOpportunities" ||
+    key === "crossCoupledExemptCrossings"
   );
 }
 
@@ -459,7 +460,9 @@ export function checkedDrawing(
       !(
         functional?.extraCorners &&
         b.crossings <= a.crossings &&
-        (key === "bends" || key === "visibleCorners") &&
+        (key === "bends" ||
+          key === "sidewaysDepartures" ||
+          key === "visibleCorners") &&
         b.visibleCorners <= allowedCorners
       ) &&
       !(
