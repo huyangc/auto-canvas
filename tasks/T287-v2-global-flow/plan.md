@@ -45,6 +45,8 @@ and unverified references. Report the gap when a target is missed.
   even on trees excluded by the smaller track-projection budget.
 - `packages/auto-layout/test/v2-global-flow*.test.ts`, the V2 section of
   `docs/specs/auto-layout.md` and this plan and review.
+- `packages/auto-layout/test/v2-symmetry-chirality.slow.test.ts` to
+  isolate the existing crossing versus symmetry check on routed inputs.
 
 Leave fixed-device routing, V1, editor behaviour, labels, public
 scoring, limits, connectivity and acceptance thresholds unchanged.
@@ -136,6 +138,16 @@ fixed-width assertion with checks for preserved poses, relative order,
 equal signal-pin height and room to compact horizontally. Exercise
 incomplete rows, separate supplies and the contact fanout limits.
 Keep the independent track search and its fanout cutoff unchanged.
+
+The T291 integration exposed a confounder in the symmetry slow test.
+Its artificial crossing turns on route-dependent visual costs on just
+one side. Keep the original layout, shifted devices, expectations and
+timeouts. Give each side equal lengths on the same two output nets.
+Move a segment clear of the crossing on the asymmetric side. Check the
+port counts and wire lengths explicitly. Measure full drawings and port
+movement separately. Do not change scoring weights, the search or
+acceptance criteria for the fixture. Verify the new head against the
+timed build and repeat all local checks.
 
 ## Steps
 
