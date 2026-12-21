@@ -5,6 +5,7 @@ import {
   companionRows,
   intervals,
   leadRoom,
+  referenceColumns,
   rowPitch,
 } from "./intent-spacing.js";
 import { graphParts } from "./topology-graph.js";
@@ -18,10 +19,15 @@ export function biasColumns(
   paths: BranchPaths,
   seed: PlacementCandidateV2,
 ) {
-  if (!paths.length) return;
+  const columns = referenceColumns(ir);
+  if (!paths.length && !columns.length) return;
   const prior = graphParts(ir, seed.placements);
   if (!prior) return;
-  const { bounds, staggered } = intervals(ir.grid, paths, prior);
+  const { bounds, staggered } = intervals(
+    ir.grid,
+    [...paths.filter((pair) => pair.axis === "x"), ...columns],
+    prior,
+  );
   const references = bounds.filter(
     (span) => span.axis === "y" && span.reference,
   );

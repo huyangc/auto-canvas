@@ -202,17 +202,99 @@ it.each([false, true])(
   },
 );
 
-function referenceColumn(feedY: number, evaluations: number) {
+it.each(["row", "staggered", "separate"])(
+  "preserves a passive shunt row only on the same pair of physical trees (%s)",
+  (mode) => {
+    const split = mode === "separate";
+    const doc = circuit(
+      {
+        g: "ground",
+        a: "capacitor",
+        b: "capacitor",
+        driver: "buffer",
+        ...(split ? { local: "ground" } : {}),
+      },
+      {
+        input: ["driver.A"],
+        output: ["driver.Y", "a.1", "b.2"],
+        low: ["g.0", "a.2", ...(split ? [] : ["b.1"])],
+        ...(split ? { separate: ["local.0", "b.1"] } : {}),
+      },
+    );
+    const options = { search: { seed: 1, evaluations: 8 } };
+    const ir = compileCircuitV2(doc, resolver, options);
+    if ("error" in ir) throw Error(ir.error.message);
+    const seed = generatePlacementCandidatesV2(ir, options)[0];
+    if (!seed) throw Error("missing shunt seed");
+    for (const [id, name, x] of [
+      ["a", "1", 100],
+      ["b", "2", 190],
+    ] as const) {
+      const pose = ir.instances
+        .get(id)
+        ?.poses.find((p) => p.pinOffsets.get(name)?.outward.y === -1);
+      if (!pose) throw Error("missing vertical capacitor");
+      seed.placements.set(id, {
+        rotation: pose.rotation,
+        mirror: pose.mirror,
+        position: { x, y: id === "b" && mode === "staggered" ? 270 : 240 },
+      });
+    }
+    const plan = contactPlan(ir, seed, undefined);
+    if (!plan) throw Error("missing shunt plan");
+    for (const id of ["a", "b"])
+      expect(plan.byId.get(id)?.paired).toBe(mode === "row");
+    if (mode !== "row") {
+      expect(plan.groups.banks).toHaveLength(0);
+      return;
+    }
+    expect(plan.groups.banks).toHaveLength(1);
+    const trials = initialFlowLayouts(ir, options, [seed], seed, []);
+    expect(trials.length).toBeGreaterThan(0);
+    for (const { placements } of trials) {
+      const a = placements.get("a"),
+        b = placements.get("b");
+      if (!a || !b) throw Error("missing capacitor");
+      expect(b.position.x - a.position.x).toBe(90);
+      expect(a.position.y).toBe(b.position.y);
+      for (const id of ["a", "b"]) {
+        expect(placements.get(id)?.rotation).toBe(
+          seed.placements.get(id)?.rotation,
+        );
+        expect(placements.get(id)?.mirror).toBe(
+          seed.placements.get(id)?.mirror,
+        );
+      }
+    }
+  },
+);
+
+function referenceColumn(feedY: number, evaluations: number, contacts = 4) {
   const options = { search: { seed: 1, evaluations } };
+  const taps = Array.from({ length: contacts - 4 }, (_, i) => "tap" + i);
   const ir = compileCircuitV2(
     circuit(
-      { ref: "pmos", copy: "pmos", feed: "nmos", v: "vdd-port", g: "ground" },
+      {
+        ref: "pmos",
+        copy: "pmos",
+        feed: "nmos",
+        v: "vdd-port",
+        g: "ground",
+        ...Object.fromEntries(taps.map((id) => [id, "capacitor"])),
+      },
       {
         power: ["v.P", "ref.S", "copy.S"],
-        reference: ["ref.D", "ref.G", "copy.G", "feed.D"],
+        reference: [
+          "ref.D",
+          "ref.G",
+          "copy.G",
+          "feed.D",
+          ...taps.map((id) => id + ".1"),
+        ],
         out: ["copy.D"],
         in: ["feed.G"],
         ground: ["g.0", "feed.S"],
+        ...Object.fromEntries(taps.map((id) => [id, [id + ".2"]])),
       },
     ),
     resolver,
@@ -232,22 +314,33 @@ function referenceColumn(feedY: number, evaluations: number) {
       ["g", placement(110, feedY + 80)],
     ]),
   };
-  const paths = initialBranchPaths(ir, initialTracks(ir, [seed], options), [
-    seed,
-  ]);
+  taps.forEach((id, i) =>
+    seed.placements.set(id, placement(410 + 110 * i, 100)),
+  );
+  const tracks = initialTracks(ir, [seed], options);
+  const paths = initialBranchPaths(ir, tracks, [seed]);
   const bias = biasColumns(ir, paths, seed);
-  return { ir, seed, paths, bias, options };
+  return { ir, seed, paths, bias, options, tracks };
 }
 
-it.each([4, 24])(
-  "keeps an aligned reference interval in compact pose search with %i evaluations",
-  (evaluations) => {
-    const { ir, seed, paths, bias, options } = referenceColumn(
+it.each([
+  [4, 4],
+  [24, 4],
+  [24, 14],
+  [24, 15],
+  [24, 32],
+])(
+  "keeps an aligned reference interval with %i evaluations and %i contacts",
+  (evaluations, contacts) => {
+    const { ir, seed, paths, bias, options, tracks } = referenceColumn(
       180,
       evaluations,
+      contacts,
     );
+    expect(tracks.some((t) => t.netId === "reference")).toBe(contacts <= 14);
     const span = bias?.references[0];
     if (!span) throw Error("missing reference interval");
+    expect([span.min, span.max]).toEqual([2 * ir.grid, rowPitch * ir.grid]);
     const choices = initialFlowLayouts(ir, options, [seed], seed, paths);
     expect(choices.length).toBeGreaterThan(0);
     expect(choices.length).toBeLessThanOrEqual(evaluations);
@@ -270,6 +363,11 @@ it.each([4, 24])(
     }
   },
 );
+
+it("does not enlarge the contact search to cover oversized reference trees", () => {
+  const { ir, seed, paths, options } = referenceColumn(180, 24, 33);
+  expect(initialFlowLayouts(ir, options, [seed], seed, paths)).toEqual([]);
+});
 
 it("uses the seed's reference interval when a symbol needs more than one row", () => {
   const { ir, seed, bias } = referenceColumn(270, 8);

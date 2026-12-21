@@ -40,6 +40,9 @@ and unverified references. Report the gap when a target is missed.
 - `packages/auto-layout/src/v2/plan-v2.ts`, `route-span.ts` and
   `topology*.ts` only for scheduling, comparing and projecting
   initial placements through existing checked paths.
+- `packages/auto-layout/src/v2/intent-spacing.ts` to reuse the same
+  physical channel and reference recognition during contact placement
+  even on trees excluded by the smaller track-projection budget.
 - `packages/auto-layout/test/v2-global-flow*.test.ts`, the V2 section of
   `docs/specs/auto-layout.md` and this plan and review.
 
@@ -69,6 +72,12 @@ loads. Preserve the existing candidate and replay test assertions.
 Exercise bias-reference spacing through the compact search entry point.
 Check that a full shunt pool can coexist with vacant general slots after
 deduplication. Retain the original winners and the wire-length limit.
+
+Review the edges of the contact search on the same panel. Keep the
+offsets and poses of already aligned passive shunts sharing both physical
+trees. Staggered shunts still need the existing alignment search. Cover
+both conditions, separate supplies and the contact fanout limits.
+Keep the independent track search and its fanout cutoff unchanged.
 
 ## Steps
 

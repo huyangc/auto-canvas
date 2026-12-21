@@ -2316,14 +2316,18 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   physical tree and an output on the other. A block sensing both ends
   through two inputs does not own that return.
   Split parallel groups and match channel loads by both physical trees,
-  including separate local marker clusters. Translate each bank as one unit,
-  preserving the relative positions even when no transistor spans
-  its two nets. Do not turn individual members. For repeated feedback
+  including separate local marker clusters. Translate each parallel
+  two-port bank as one unit, preserving the relative positions even
+  when no transistor spans its two nets. Do not turn individual
+  members. For repeated feedback
   blocks, try turning the group together only when all arms span
   input and output trees on the same physical block.
   In contact layouts, try aligning signal pins of vertical loads facing
   the same way on the same physical signal tree and supply or ground
-  tree. Group nonpolar passives separately from like transistor channels
+  tree. Nonpolar shunts whose signal pins already share a row and face
+  the same way on those trees form a rigid bank on that seed. Preserve
+  their relative positions and poses. Staggered shunts remain free to
+  join the row. Group nonpolar passives separately from like transistor channels
   of the same polarity and terminal role. Exclude pass switches.
   Regroup the loads by pin direction after each proposed turn. A load
   that leaves the row must not veto the pose or disband its peers.
@@ -2348,7 +2352,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   companion rows and complementary output columns. In both compact
   and non-compact searches, enforce the primary layout's pin spacing
   interval for an already aligned bias reference, including any
-  extra room for a tall symbol. Check the
+  extra room for a tall symbol. Identify these columns on all eligible
+  physical signal trees, including those above the 14-terminal limit
+  for track projection. Check the
   constraints together. Identify intact stack contacts on the seed
   and keep them facing each other through pose changes.
   Discard inconsistent proposals and retain

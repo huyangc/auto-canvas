@@ -39,8 +39,12 @@ function gate(parts: Parts, id: string) {
 // Two poles facing across a physical connection define a column.
 // Look for a reference where one drain (or collector) also drives
 // at least one other gate (or base) of the same family on this tree.
-function* branchPairs(ir: CompiledCircuitIR, tracks: Tracks): Generator<Pair> {
-  for (const netId of new Set(tracks.map((t) => t.netId))) {
+function* branchPairs(
+  ir: CompiledCircuitIR,
+  netIds: Iterable<string>,
+  includeRows: boolean,
+): Generator<Pair> {
+  for (const netId of netIds) {
     const net = ir.nets.get(netId);
     if (
       !net ||
@@ -70,6 +74,7 @@ function* branchPairs(ir: CompiledCircuitIR, tracks: Tracks): Generator<Pair> {
         (p) => ir.roles.pinNet(p.id, p.name) === netId,
       );
       reference ||= drives;
+      if (!includeRows) continue;
       for (const [i, a] of members.entries()) {
         const left = ir.roles.pinNet(a.id, a.name);
         if (left === undefined) continue;
@@ -202,7 +207,8 @@ export function initialBranchPaths(
     .filter((p) => p !== undefined);
   if (!seeds.length) return [];
   const result = [];
-  for (const pair of branchPairs(ir, tracks)) {
+  const netIds = new Set(tracks.map((t) => t.netId));
+  for (const pair of branchPairs(ir, netIds, true)) {
     const spans = new Set<number>();
     for (const parts of seeds) {
       const pins = branchPins(parts, pair);
@@ -280,7 +286,14 @@ function aligned(parts: Parts, path: Pair) {
   return { a: p, b: q, gap: q[axis] - p[axis] };
 }
 
-export function intervals(grid: number, paths: BranchPaths, parts: Parts) {
+// A high-fanout reference can have a single conducting column even
+// when the tree is too large to project tracks. Scan its poles without
+// enumerating pairs of control pins or adding any projection anchors.
+export function referenceColumns(ir: CompiledCircuitIR) {
+  return [...branchPairs(ir, ir.nets.keys(), false)].filter((p) => p.reference);
+}
+
+export function intervals(grid: number, paths: readonly Pair[], parts: Parts) {
   const bounds: Interval[] = [];
   const staggered: Pair[] = [];
   for (const path of paths) {
