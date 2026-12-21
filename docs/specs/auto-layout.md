@@ -3157,8 +3157,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   a routing track. Skip optional reroutes when 40 ms or less remain.
   Consider at most 24 translations per axis for detailed placement
   checks. Reroute at most half the search evaluation count, rounded
-  down. Allow one trial plus one per pair of crossings, at most five
-  in total. Skip
+  down. Allow one trial on a drawing with fewer than two crossings.
+  Otherwise allow two trials in the same alternating order. When one
+  axis has no available moves the other can use both slots. Skip
   fixed, partitioned, grouped and constrained inputs, synthesized markers,
   locked or non-text drafting, recovery, stopped searches, and documents
   outside 3–64 instances. Require unchanged drafting with the same owners

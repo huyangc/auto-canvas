@@ -9,7 +9,11 @@ import * as signals from "../src/v2/intent-signal.js";
 import { emitAndPolishLayoutV2 } from "../src/v2/label-and-emit.js";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
 import { routeLayoutV2 } from "../src/v2/pathfinder-router.js";
-import { bestRoutedDrawingV2 } from "../src/v2/route-span.js";
+import {
+  bestRoutedDrawingV2,
+  improveRouteSpanV2,
+  spanAlternativesV2,
+} from "../src/v2/route-span.js";
 import * as costs from "../src/v2/topology-cost.js";
 import { nearby, segment, trackBands } from "../src/v2/topology-cost.js";
 import { guideGraph } from "../src/v2/topology-graph.js";
@@ -79,6 +83,91 @@ function bentDrive() {
   if (!related) throw Error("Missing relations");
   return { ir, resolver, seed, graph, related, guide };
 }
+
+it("reserves one pair of span trials for crossed drawings within the evaluation budget", () => {
+  const resolver = createProjectSymbolResolver(
+    createEmptyProject("chain", "Buffer chain"),
+    builtInSymbols,
+  );
+  const ir = compileCircuitV2(
+    circuit(
+      { driver: "buffer", middle: "buffer", load: "buffer" },
+      {
+        input: ["driver.A"],
+        first: ["driver.Y", "middle.A"],
+        second: ["middle.Y", "load.A"],
+        output: ["load.Y"],
+      },
+    ),
+    resolver,
+    { engine: "v2" },
+  );
+  if ("error" in ir) throw Error(ir.error.message);
+  const seed = {
+    tag: "three-stage",
+    placements: new Map([
+      ["driver", placement(80, 100)],
+      ["middle", placement(360, 160)],
+      ["load", placement(640, 100)],
+    ]),
+    addedMarkers: [],
+    reservedLabelBoxes: [],
+    proxyEnergy: 0,
+  };
+  const routed = routeLayoutV2(ir, seed, resolver, {});
+  const done = emitAndPolishLayoutV2(ir, routed, resolver, {});
+  if (!done?.gate0.ok) throw Error("Missing verified chain");
+  const original = { final: done.finalDocument, result: done.result };
+  const choices = [...spanAlternativesV2(ir, seed, 5, () => false)];
+  expect(choices.length).toBeGreaterThan(2);
+  const shifted = choices
+    .slice(0, 2)
+    .map(({ placements }) =>
+      (["x", "y"] as const).filter((axis) =>
+        [...placements].some(
+          ([id, at]) =>
+            at.position[axis] !== seed.placements.get(id)?.position[axis],
+        ),
+      ),
+    );
+  expect(shifted).toEqual([["x"], ["y"]]);
+  const measured = readings.drawingEnergy(original.final, resolver);
+  const score = vi.spyOn(readings, "drawingEnergy");
+  try {
+    for (const [evaluations, crossings, count] of [
+      [1, 8, 0],
+      [2, 8, 1],
+      [24, 1, 1],
+      [24, 2, 2],
+      [24, 8, 2],
+    ] as const) {
+      score.mockReturnValue({
+        ...measured,
+        details: { ...measured.details, crossings, signalCrossings: crossings },
+      });
+      const seen: typeof choices = [];
+      const result = improveRouteSpanV2(
+        ir,
+        seed,
+        original,
+        resolver,
+        { search: { seed: 1, evaluations } },
+        (layout) => {
+          seen.push(layout.candidate);
+          return null;
+        },
+        () => {
+          throw Error("unexpected refinement");
+        },
+        () => false,
+      );
+      expect(result).toBe(original);
+      expect(seen).toEqual(choices.slice(0, count));
+    }
+  } finally {
+    score.mockRestore();
+  }
+});
 
 // A signal crossing and a rail crossing have different costs. The total
 // also counts exempt cross-coupled intersections, so vary all three.
