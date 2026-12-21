@@ -1039,6 +1039,23 @@ function buildSingleNetPowerRailEdits(
   return edits;
 }
 
+// A span can merge same-name Base Nets or join disjoint trees on one
+// Base Net. Comparing memberships tolerates renamed nets and components.
+function preservesSupplyTrees(
+  staged: SchematicDocument,
+  trial: SchematicDocument,
+  resolver: SymbolResolver,
+  stop?: () => boolean,
+): boolean {
+  for (const level of ["base", "physical"] as const) {
+    if (stop?.()) return false;
+    const before = terminalPartition(staged, resolver, level);
+    if (stop?.() || before !== terminalPartition(trial, resolver, level))
+      return false;
+  }
+  return true;
+}
+
 /**
  * Synthesize or upgrade top horizontal VDD supply trunks on `power-label` /
  * authored `power-rail` nets to continuous `presentation: "power-rail"` bars
@@ -1084,16 +1101,12 @@ export function applyPowerRailPresentationV2(params: {
       ) {
         continue;
       }
+      if (stop?.()) break;
       const trial = preview(source, resolver, [...accEdits, ...extra]);
       if (!trial.ok) continue;
-      // A bar touching a separate, same-name supply can join physical
-      // trees in replay even though the logical net is unchanged.
-      if (
-        terminalPartition(current, resolver) !==
-        terminalPartition(trial.document, resolver)
-      ) {
+      if (!preservesSupplyTrees(current, trial.document, resolver, stop))
         continue;
-      }
+      if (stop?.()) break;
       if (
         auditWithPairs(trial.document, resolver, undefined, stop)
           ?.unsafeProblems.length !== 0

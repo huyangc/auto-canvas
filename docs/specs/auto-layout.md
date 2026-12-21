@@ -3323,9 +3323,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   single-row or single-column layouts); when fixed objects or constraints
   skip module movement, run only the fixed-device, settled Steiner route,
   `power-rail` presentation and label-clearance steps under the same guard.
-  Each supply-bar trial must preserve the physical terminal groups of the
-  staged drawing. If a bar would join separate trees, even those with the
-  same logical supply name, try the next span or keep the existing geometry.
+  Each supply-bar trial must preserve terminal membership by Base Net and
+  by physical component in the staged drawing. This includes distinct trees
+  within one Base Net. Check the deadline before each partition read. If a
+  span would join trees, try the next span or keep the existing geometry.
   In `supplyPlacements`, symmetric companion expansion deduplicates
   canonical proposal sets before yielding.
 
