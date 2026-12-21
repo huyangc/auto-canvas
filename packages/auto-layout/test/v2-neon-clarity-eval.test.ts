@@ -531,4 +531,211 @@ describe("T291 Cycle 2 Round 3 Neon-calibrated visual, readability, and structur
       computeEnergyV2(dualChannel, resolver).details.elevatedGroundMarkers,
     ).toBe(0);
   });
+
+  it("handles junction-bridged ground trees, per-channel rail sources, port-ended inline passives, subdivided tight wires, and pin-contact solder dots", () => {
+    // 1 & 2. Junction-bridged upper ground tree + separate multi-device right channel must not cross-penalize gTop or vLeft
+    const multiSheet = circuit(
+      {
+        vLeft: "vdc",
+        rTop1: "resistor",
+        rTop2: "resistor",
+        gTop: "ground",
+        rBot1: "resistor",
+        rBot2: "resistor",
+        rBot3: "resistor",
+        rBot4: "resistor",
+        gBot: "ground",
+      },
+      {
+        vddL: ["vLeft.+", "rTop1.1", "rTop2.1"],
+        botTop: ["rBot1.1", "rBot2.1", "rBot3.1", "rBot4.1"],
+        GND: [
+          "vLeft.-",
+          "rTop1.2",
+          "rTop2.2",
+          "gTop.0",
+          "rBot1.2",
+          "rBot2.2",
+          "rBot3.2",
+          "rBot4.2",
+          "gBot.0",
+        ],
+      },
+    );
+    multiSheet.connectivityEvidence.push({
+      id: "ev-g-multi",
+      kind: "name-claim",
+      name: "0",
+      netId: "GND",
+      scope: "global",
+      powerDomain: "ground",
+      owner: { kind: "power-marker", objectId: "gTop" },
+    });
+    setPlace(multiSheet, "vLeft", 160, 100);
+    setPlace(multiSheet, "rTop1", 100, 100);
+    setPlace(multiSheet, "rTop2", 130, 100);
+    setPlace(multiSheet, "gTop", 115, 160);
+    setPlace(multiSheet, "rBot1", 115, 290);
+    setPlace(multiSheet, "rBot2", 320, 290);
+    setPlace(multiSheet, "rBot3", 380, 290);
+    setPlace(multiSheet, "rBot4", 440, 290);
+    setPlace(multiSheet, "gBot", 320, 350);
+    multiSheet.junctions.push({
+      id: "jg",
+      netId: "GND",
+      position: { x: 115, y: 140 },
+      role: "branch",
+    });
+    multiSheet.routes.push(
+      manualRoute(
+        "wv",
+        "vddL",
+        terminal("vLeft", "+"),
+        terminal("rTop2", "1"),
+        [
+          { x: 160, y: 70 },
+          { x: 130, y: 70 },
+        ],
+      ),
+      manualRoute(
+        "wv2",
+        "vddL",
+        terminal("rTop2", "1"),
+        terminal("rTop1", "1"),
+        [
+          { x: 130, y: 70 },
+          { x: 100, y: 70 },
+        ],
+      ),
+      manualRoute("wg1", "GND", terminal("rTop1", "2"), junctionEp("jg"), [
+        { x: 100, y: 140 },
+      ]),
+      manualRoute("wg2", "GND", terminal("rTop2", "2"), junctionEp("jg"), [
+        { x: 130, y: 140 },
+      ]),
+      manualRoute("wg3", "GND", junctionEp("jg"), terminal("vLeft", "-"), [
+        { x: 160, y: 140 },
+      ]),
+      manualRoute("wgm", "GND", junctionEp("jg"), terminal("gTop", "0")),
+      manualRoute(
+        "wbt",
+        "botTop",
+        terminal("rBot1", "1"),
+        terminal("rBot4", "1"),
+        [
+          { x: 115, y: 260 },
+          { x: 440, y: 260 },
+        ],
+      ),
+      manualRoute(
+        "wbt2",
+        "botTop",
+        terminal("rBot2", "1"),
+        terminal("rBot3", "1"),
+        [
+          { x: 320, y: 260 },
+          { x: 380, y: 260 },
+        ],
+      ),
+      manualRoute("wbg", "GND", terminal("rBot1", "2"), terminal("gBot", "0"), [
+        { x: 115, y: 330 },
+        { x: 320, y: 330 },
+      ]),
+      manualRoute(
+        "wbg2",
+        "GND",
+        terminal("rBot2", "2"),
+        terminal("rBot4", "2"),
+        [
+          { x: 320, y: 330 },
+          { x: 440, y: 330 },
+        ],
+      ),
+      manualRoute(
+        "wbg3",
+        "GND",
+        terminal("rBot3", "2"),
+        terminal("gBot", "0"),
+        [
+          { x: 380, y: 330 },
+          { x: 320, y: 330 },
+        ],
+      ),
+    );
+    const eMulti = computeEnergyV2(multiSheet, resolver);
+    expect(eMulti.details.elevatedGroundMarkers).toBe(0);
+    expect(eMulti.details.buriedRailSources).toBe(0);
+
+    // 3. Lopsided series resistor between signal port and MOSFET gate
+    const makePortInline = (rx: number) => {
+      const doc = circuit(
+        { pIn: "port", rSig: "resistor", m1: "nmos", gnd: "ground" },
+        {
+          inNet: ["pIn.P", "rSig.1"],
+          gNet: ["rSig.2", "m1.G"],
+          dNet: ["m1.D"],
+          sNet: ["m1.S", "gnd.0"],
+        },
+      );
+      setPlace(doc, "pIn", 60, 140);
+      setPlace(doc, "rSig", rx, 140, 270);
+      setPlace(doc, "m1", 280, 140);
+      setPlace(doc, "gnd", 290, 190);
+      doc.routes.push(
+        manualRoute("wi", "inNet", terminal("pIn", "P"), terminal("rSig", "1")),
+        manualRoute("wg", "gNet", terminal("rSig", "2"), terminal("m1", "G")),
+        manualRoute("ws", "sNet", terminal("m1", "S"), terminal("gnd", "0")),
+      );
+      return doc;
+    };
+    expect(
+      computeEnergyV2(makePortInline(150), resolver).details.offCenterPassives,
+    ).toBe(0);
+    expect(
+      computeEnergyV2(makePortInline(220), resolver).details.offCenterPassives,
+    ).toBe(1);
+
+    // 4 & 5. Subdivided collinear foreign wire hugging inverter + rendered pin-contact dot near branch dot
+    const pinDotAndSubdiv = circuit(
+      {
+        pMid: "port",
+        pDown: "port",
+        pL: "port",
+        pR: "port",
+        rTap: "resistor",
+        xInv: "inverter",
+      },
+      {
+        bus: ["pL.P", "pMid.P", "pDown.P", "pR.P", "rTap.2"],
+        tap1: ["rTap.1"],
+        xi: ["xInv.A"],
+        xo: ["xInv.Y"],
+      },
+    );
+    setPlace(pinDotAndSubdiv, "pL", 80, 120);
+    setPlace(pinDotAndSubdiv, "pMid", 180, 120, 270);
+    setPlace(pinDotAndSubdiv, "pDown", 180, 170, 90);
+    setPlace(pinDotAndSubdiv, "pR", 340, 120, 0, "horizontal");
+    setPlace(pinDotAndSubdiv, "rTap", 190, 60);
+    setPlace(pinDotAndSubdiv, "xInv", 280, 138);
+    pinDotAndSubdiv.junctions.push(
+      { id: "jt", netId: "bus", position: { x: 190, y: 120 }, role: "branch" },
+      { id: "js1", netId: "bus", position: { x: 265, y: 120 }, role: "branch" },
+      { id: "js2", netId: "bus", position: { x: 272, y: 120 }, role: "branch" },
+      { id: "js3", netId: "bus", position: { x: 279, y: 120 }, role: "branch" },
+    );
+    pinDotAndSubdiv.routes.push(
+      manualRoute("w1", "bus", terminal("pL", "P"), terminal("pMid", "P")),
+      manualRoute("wd", "bus", terminal("pMid", "P"), terminal("pDown", "P")),
+      manualRoute("w2", "bus", terminal("pMid", "P"), junctionEp("jt")),
+      manualRoute("wtap", "bus", junctionEp("jt"), terminal("rTap", "2")),
+      manualRoute("w3", "bus", junctionEp("jt"), junctionEp("js1")),
+      manualRoute("w4", "bus", junctionEp("js1"), junctionEp("js2")),
+      manualRoute("w5", "bus", junctionEp("js2"), junctionEp("js3")),
+      manualRoute("w6", "bus", junctionEp("js3"), terminal("pR", "P")),
+    );
+    const eSubdiv = computeEnergyV2(pinDotAndSubdiv, resolver);
+    expect(eSubdiv.details.tightSymbolWires).toBe(1);
+    expect(eSubdiv.details.crowdedJunctions).toBe(1);
+  });
 });

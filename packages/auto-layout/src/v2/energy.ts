@@ -695,6 +695,7 @@ function measureDrawing(
     routePairs,
     grid * 2.5,
     project,
+    contacts,
   );
   const env = enclosingBoxWithRoutes(document, resolver, routePairs);
   const aspectRatio =
