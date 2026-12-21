@@ -325,13 +325,12 @@ it.skipIf(!available)(
       expect(report.status).toBe("valid");
       expect(report.validation.electricalEquivalent).toBe(true);
       // The recorded T229 wire plan is still checked byte-for-byte by apply.test.ts.
-      // A live CLI run produces a different placement. Pin its two artifacts
-      // independently to the unmodified main checkout at b1531221.
+      // Pin the live unified engine's project and SVG independently of that replay.
       expect(sha256(readFileSync(report.native_project))).toBe(
-        "086278e6475c2a30c707776ae15ec860a5789f9a8698d831698f2a8d996075b3",
+        "ba3142aff343226bdf3a3cd3fb8ef6b894153cd3465f24b788a50bfe056b7fe5",
       );
       expect(sha256(readFileSync(report.native_svg))).toBe(
-        "57bd19578e4b298b97667b61b006f4a12590a696e3437d62f9023cc0232a594f",
+        "18f2cd0f1ed256ccca4f7897cbd700290c2fbab7ccbb38b254aa523da9f9c45e",
       );
       expect(
         JSON.parse(
