@@ -1,3 +1,4 @@
+import { resolveDocumentRoutingGeometry } from "@icm/derived";
 import {
   createEmptyProject,
   createRoutePath,
@@ -435,6 +436,89 @@ describe("T292 Cycle 3 Round 1 structural motif clarity and continuous full-span
       checkGate0Integrity(doc, prailed.document, resolver).reasons,
     ).toEqual([]);
   });
+
+  it.each([
+    { outerY: 110, innerY: 130 },
+    { outerY: 70, innerY: 110 },
+  ])(
+    "keeps separate physical VDD trees with the outer trunk at $outerY",
+    ({ outerY, innerY }) => {
+      const doc = circuit(
+        { r1: "resistor", r2: "resistor", r3: "resistor", r4: "resistor" },
+        {
+          inner: ["r2.1", "r3.1"],
+          outer: ["r1.1", "r4.1"],
+          a: ["r1.2"],
+          b: ["r2.2"],
+          c: ["r3.2"],
+          d: ["r4.2"],
+        },
+      );
+      for (const [index, load] of doc.instances.entries()) {
+        load.placement = place(100 + 100 * index, 150);
+      }
+      addVddPowerLabel(doc, "inner", { x: 250, y: 40 });
+      addVddPowerLabel(doc, "outer", { x: 100, y: 40 });
+      // The inner bar can move from y=130 to y=110 only when the
+      // same-name outer supply leaves that track free.
+      const edits = [
+        createRoutePath({
+          id: "short",
+          netId: "inner",
+          start: terminal("r2", "1"),
+          end: terminal("r3", "1"),
+          bends: [],
+          modes: ["auto"],
+        }),
+        createRoutePath({
+          id: "long",
+          netId: "outer",
+          start: terminal("r1", "1"),
+          end: terminal("r4", "1"),
+          bends: [
+            { x: 100, y: outerY },
+            { x: 400, y: outerY },
+          ],
+          modes: ["auto", "auto", "auto"],
+        }),
+      ].map((route) => ({ kind: "set_route_path" as const, route }));
+      const placed = replayEdits(doc, resolver, edits);
+      if (!placed.ok) throw new Error("Initial supply routes must replay");
+      expect(
+        checkGate0Integrity(doc, placed.document, resolver).reasons,
+      ).toEqual([]);
+      const rails = applyPowerRailPresentationV2({
+        source: doc,
+        current: placed.document,
+        edits,
+        resolver,
+        fresh: makeFreshId(doc.id, new Set()),
+      });
+      const result = replayEdits(doc, resolver, rails.edits);
+      if (!result.ok) throw new Error("Rail edits must replay");
+      const report = checkGate0Integrity(doc, result.document, resolver);
+      expect(report.logicalTerminalEquivalent).toBe(true);
+      expect(report.terminalEquivalent).toBe(true);
+      expect(report.reasons).toEqual([]);
+      const geometry = resolveDocumentRoutingGeometry(
+        result.document,
+        resolver,
+      );
+      for (const [netId, height] of [
+        ["inner", innerY],
+        ["outer", outerY],
+      ] as const) {
+        const bars = result.document.routes.filter(
+          (r) => r.netId === netId && r.presentation === "power-rail",
+        );
+        expect(bars.length).toBeGreaterThan(0);
+        for (const bar of bars) {
+          const points = geometry.routes.get(bar.id)?.centerline;
+          expect(points?.every((p) => p.y === height)).toBe(true);
+        }
+      }
+    },
+  );
 
   it("3b. preserves junction-owned VDD name-claims, keeps right-side rail captions near their original X, and seats parallel cascade feedback passives without collision", () => {
     // Part A: Junction-owned VDD name-claim + right-side route-anchored caption at x ~ 320
