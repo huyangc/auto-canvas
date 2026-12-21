@@ -27,6 +27,30 @@ def sortkey(topic, item):
     return digest(packed([topic,item]))
 
 
+def separate_controls(primary, extra, seed):
+    """A reverse control must not be next to the item it is checking.
+
+    Pick gaps in a fixed shuffled order of ordinary questions. Inserting more
+    controls into these gaps can only increase the final separation.
+    """
+    count = len(primary)
+    limit = min((count+2)//2, max(3,count//4))
+    order = sorted(primary,key=lambda v:sortkey(seed,v["id"]))
+    positions = {v["id"]:i for i,v in enumerate(order)}
+    check(len(positions)==count,"duplicate visual question")
+    gaps = [[] for _ in range(count+1)]
+    for v in extra:
+        pos = positions[v["id"]]
+        possible = [g for g in range(count+1) if max(pos+1-g,g-pos)>=limit]
+        put = min(possible,key=lambda g:(len(gaps[g]),sortkey(seed,[v["id"],g])))
+        gaps[put].append(v)
+    result = []
+    for i,v in enumerate(order):
+        result.extend(gaps[i])
+        result.append(v)
+    return result+gaps[-1]
+
+
 def balanced(entries, who, seed):
     """One primary question per family plus counters and shams; no score-dependent sampling."""
     check(entries and len(entries)<=5000,"requires 1 to 5000 comparisons per deck")
@@ -39,7 +63,7 @@ def balanced(entries, who, seed):
     for v in controls[-min(len(raw),max(1,min(4,m))):]:
         i = int(v["swap"])
         samples.append({**v, "identical":True, "images":[v["images"][i]]*2, "a":i,"b":i})
-    samples.sort(key=lambda x:sortkey("form-"+who+seed,[x["id"],x.get("repeat"),x.get("identical")]))
+    samples = separate_controls(raw,samples[len(raw):],"form-"+who+seed)
     display = {}
     for n,v in enumerate(samples,1):
         ids = [v["a"],v["b"]]

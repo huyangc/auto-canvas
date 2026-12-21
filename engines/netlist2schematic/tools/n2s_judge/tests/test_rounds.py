@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from n2s_judge import aggregate, fresh, rounds, replay, delivery, lab_book
+from n2s_judge import sheet
 from n2s_judge.evidence import digest, packed
 from n2s_judge.release import activate, challenger, read, save
 
@@ -40,6 +41,17 @@ class Registration(unittest.TestCase):
                 self.assertEqual(first[r["id"]]["images"],r["images"][::-1])
             if r.get("identical"):
                 self.assertEqual(r["images"][0],r["images"][1])
+
+    def test_no_immediate_reversals(self):
+        for n in (1,2,3,4,5,11,40,100,700):
+            records = [{"id":str(i),"images":["a"+str(i),"b"+str(i)]} for i in range(n)]
+            for reader in "AB":
+                a=list(fresh.balanced(records,reader,"same").values())
+                pos={v["id"]:i for i,v in enumerate(a) if not (v.get("repeat") or v.get("identical"))}
+                for i,v in enumerate(a):
+                    if v.get("identical") or v.get("repeat"):
+                        self.assertGreaterEqual(abs(i-pos[v["id"]]),min((n+2)//2,max(3,n//4)))
+        self.assertRaises(ValueError,fresh.balanced,records+records[:1],"A","seed")
 
     def test_incomplete_stats(self):
         only=[dict(id="sample",status="candidate_missing")]
@@ -238,6 +250,22 @@ class Evidence(unittest.TestCase):
     def test_missing_vote(self):
         deck,pin=self.packet()
         self.assertRaises(ValueError,fresh.resolve,deck,pin,[self.fill(deck,omit=True)],"AI")
+
+    def test_pixels_do_not_need_the_key(self):
+        deck, _ = self.packet()
+        only=self.p/"独立表单.html"
+        only.write_bytes((deck/"A.html").read_bytes())
+        raw=sheet.masked(only)
+        self.assertEqual(set(raw), {"reader","formHash","form","assets"})
+        self.assertTrue(all(len(q)==3 for q in raw["form"]))
+        self.assertEqual(len(raw["form"]),3)
+        for _,a,b in raw["form"]:
+            for ref in (a,b):
+                svg=sheet.svg(raw["assets"],ref)
+                self.assertNotIn(b'<title id="schematic-title">',svg)
+        self.assertRaises(ValueError,sheet.sheet,only,4,1)
+        self.assertRaises(ValueError,sheet.sheet,only,1,4)
+        self.assertRaises(ValueError,sheet.masked,self.src)
 
     def test_untrusted_deck(self):
         deck,pin=self.packet()

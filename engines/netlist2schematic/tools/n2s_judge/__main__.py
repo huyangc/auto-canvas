@@ -61,6 +61,11 @@ def commands():
     p.add_argument("dest",type=Path)
     p.add_argument("--proposal",default="r32",help="challenger version to seal before seeing opinions")
     p.add_argument("--sample",type=int,default=100)
+    p = cmd("sheet","read up to three masked questions as pixels only (needs Node and Playwright)")
+    p.add_argument("form",type=Path)
+    p.add_argument("--start",type=int,default=1,help="one-based question number")
+    p.add_argument("--rows",type=int,default=3)
+    p.add_argument("--png",type=Path,help="new preview; otherwise base64 to stdout")
     p = cmd("resolve","decode independently supplied votes for the registered predictions")
     p.add_argument("deck",type=Path)
     p.add_argument("answers",nargs="+",type=Path)
@@ -75,6 +80,10 @@ def run(args):
     if args.out:
         check(not args.out.exists(), "choose a NEW output file")
     task = args.action
+    if task=="sheet":
+        from .sheet import sheet
+        check(not args.out, "pipe pixels directly or use --png")
+        return sheet(args.form,args.start,args.rows,args.png)
     if task=="pack":
         return runtime(study/"runtime",study)
     activate(study)
