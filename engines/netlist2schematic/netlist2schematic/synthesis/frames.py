@@ -147,4 +147,7 @@ def frame(circuit, wide, seed, steps, deadline, layout_budget, preflight, report
             report["reason"] = "branch_contract"
             return None
     metadata = "embedded" if modular else "tiered"
-    return static_pose(c, metadata, pl, data, deadline)
+    pose = static_pose(c, metadata, pl, data, deadline)
+    if pose is not None:
+        pose.draft_slot = str(pitch + 1)
+    return pose

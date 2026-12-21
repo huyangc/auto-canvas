@@ -180,7 +180,7 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
                     and column_layout == branch_layout == 'auto'
                     and os.environ.get(DEFAULTS_FLAG, 'on') == 'on'):
                 from netlist2schematic.synthesis.engine import Limits, synthesize
-                limits = Limits(quality_seconds, repair_seconds if policy == 'auto' else 0.,
+                limits = Limits(quality_seconds, repair_seconds,
                                 rescue_seconds if rescue_policy == 'auto' else 0.,
                                 spacing_seconds if policy == 'auto' else 0.,
                                 spacing_scale, finishing_reserve)

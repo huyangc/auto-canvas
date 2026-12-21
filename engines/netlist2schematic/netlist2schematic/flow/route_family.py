@@ -13,7 +13,8 @@ from netlist2schematic.routing.orthogonal_router import RoutingFailure
 from netlist2schematic.routing.sa_routing import RoutingValidationError
 
 
-def prepare(families, par, source, cell, row, options, policy, seconds, tradeoff, deadline):
+def prepare(families, par, source, cell, row, options, policy, seconds, tradeoff, deadline,
+            *, cleaner=None):
     """Generate before cleanup and comparisons, with the original still eligible."""
     _, pl, comps, nets, index, data, primary, _, key = row
     if (not enabled()
@@ -66,7 +67,7 @@ def prepare(families, par, source, cell, row, options, policy, seconds, tradeoff
         # accepted geometry. Reserve a margin for that final bookkeeping.
         left = min(.32, .68 * (deadline - perf_counter()))
         if left > .02:
-            variants, cleanup = _clean_primary_results(
+            variants, cleanup = (cleaner or _clean_primary_results)(
                 source, cell, par, [proposal], [], options, policy, seconds, tradeoff, budget_limit=left)
             if perf_counter() <= deadline:
                 entry.update(row=variants[0], cleanup=cleanup)

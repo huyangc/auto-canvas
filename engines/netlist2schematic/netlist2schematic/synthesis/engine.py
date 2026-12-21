@@ -10,7 +10,7 @@ from netlist2schematic.routing.routing_rules import RoutingOptions
 from netlist2schematic.routing.sa_routing import final_route
 
 from .channels import allocate
-from .delivery import SLOT, VERSION, context, package, polish, verify
+from .delivery import CleanupBudget, SLOT, VERSION, context, package, polish, verify
 from .frames import open_channels
 from .geometry import pressure, relax
 from .plan import Circuit
@@ -37,13 +37,21 @@ def _error(exc):
 class Search:
     """Own all mutable search state. No access to previously generated drawings."""
 
-    def __init__(self, circuit, budget, limits, check, presentation, cleanup):
+    def __init__(self, circuit, budget, limits, check, presentation, cleanup, on_checkpoint=None):
         self.c = circuit
         self.budget = budget
         self.limits = limits
         self.check = check
         self.present = presentation
         self.cleanup = cleanup
+        self.cleaner = CleanupBudget()
+        self.on_checkpoint = on_checkpoint
+        reserve_finish = getattr(on_checkpoint, "reserve_finish", None)
+        if reserve_finish:
+            # A failed attempt may consume the normal allocation. Leave room
+            # for the bridge to validate a draft before export, without
+            # extending the diagram deadline or spending the export margin.
+            reserve_finish(budget.remaining(min(5., limits.reserve)))
         self.frontier = Frontier(circuit)
         self.history = []
         self.report = dict(version=VERSION, search=self.frontier.stats, attempts=self.history)
@@ -61,7 +69,7 @@ class Search:
         stamp.update(router=routed[2]["router"], metrics=routed[1])
         blocked = {}
         completed = polish(self.c, row, self.present, self.budget, self.limits.reserve,
-                           *self.cleanup, stamp, blocked)
+                           *self.cleanup, stamp, blocked, cleaner=self.cleaner)
         if not completed and blocked:
             note = stamp["name_channels"] = {}
             deadline = perf_counter() + min(2., self.budget.remaining(self.limits.reserve))
@@ -71,7 +79,7 @@ class Search:
                 if self.present(adjusted)["status"] != "valid":
                     continue
                 completed = polish(self.c, adjusted, self.present, self.budget,
-                                   self.limits.reserve, *self.cleanup, stamp)
+                                   self.limits.reserve, *self.cleanup, stamp, cleaner=self.cleaner)
                 if completed:
                     stamp.update(router=wires[2]["router"], metrics=wires[1])
                     break
@@ -131,7 +139,18 @@ class Search:
             routed = final_route(c.par, c.nets, pose.placement, c.index, c.options, deadline)
         except FAILURES as exc:
             stamp.update(outcome="rejected", **_error(exc))
-            self.witnesses.append((state, getattr(exc, "_rescue_context", None)))
+            checkpoint = getattr(exc, "_rescue_context", None)
+            self.witnesses.append((state, checkpoint))
+            slot = pose.draft_slot
+            if (slot is not None and callable(self.on_checkpoint)
+                    and self.budget.remaining(min(5., self.limits.reserve)) > 0):
+                self.check()
+                # Isolate the bridge from the state used for in-process rescue.
+                # The bridge separately checks all devices and completed nets.
+                row = deepcopy(dict(candidate_id=slot, context=state, checkpoint=checkpoint,
+                                    options=c.options))
+                row["context"][4]["candidate_id"] = slot
+                self.on_checkpoint(slot, rows=[row])
             return None
         finally:
             stamp["seconds"] = round(perf_counter() - started, 6)
@@ -245,14 +264,14 @@ class Search:
         # No saved answer exists here. A legal static layout can still be
         # routable off the sparse board. Reopen its channels with A* only now.
         poses = ([relaxed] if relaxed else []) + frontier.unrouted
-        visited = set()
-        for pose in poses:
-            if self.remaining() <= .05 or len(visited) == 2:
+        distinct = list({id(pose): pose for pose in poses}.values())[:2]
+        for index, pose in enumerate(distinct):
+            if self.remaining() <= .05:
                 break
-            if id(pose) in visited:
-                continue
-            visited.add(id(pose))
-            chosen = self.detail(pose, perf_counter() + .47 * self.remaining())
+            deadline = self.normal_end
+            if index + 1 < len(distinct):
+                deadline = perf_counter() + .47 * self.remaining()
+            chosen = self.detail(pose, deadline)
             if chosen:
                 return chosen
         tried = frontier.stats.get("relaxations", ())
@@ -287,7 +306,7 @@ def synthesize(source, par, *, cell, options, iterations, seed, budget, limits, 
     if archive:
         archive.begin(SLOT)
     c = Circuit.read(par, source, cell, options or RoutingOptions())
-    session = Search(c, budget, limits, check_source, presentation, cleanup)
+    session = Search(c, budget, limits, check_source, presentation, cleanup, on_checkpoint)
     answer = session.solve(seed, iterations, layout_budget, preflight)
     check_source()
     elapsed = round(perf_counter() - started, 6)
