@@ -3,7 +3,7 @@
 - Branch: `codex/T287-v2-global-flow`
 - Development base: `b636eba56ddd0c5ee6d927a9b7b91b0d1a363b6c` (T284)
 - Integration base: `0e5d350c34a5352036b93646ccdced8e57efc867` (T288)
-- Review base: `29bff11219f8524eccd1aef56b99ee35d23b95a2` (T290)
+- Review base: `9aa2d08cb358ddf1464cdd9020d92a113cee2a26` (T291)
 - Status: approved
 - Plan review: self-checked against placement, route selection and the editor
 
@@ -102,6 +102,14 @@ first trial on sparse drawings and the existing initial, functional and
 post-topology structural searches. Add regression checks for the budget,
 the order of both displacements and retention of the finished winner.
 Keep all deadlines and final guards. Repeat the panel and both seeds.
+
+T291 changed the public scorer, visual checks and allowance for functional
+repairs. Rebase on the integrated tree. Keep those changes on both sides,
+and re-run all three editor settings and reference scoring. Verify that
+the only runtime differences are placement, its track index and scheduling.
+Report the T290 and T291 comparisons separately. Reuse blind votes only
+on byte-identical, same-order diagrams from the same input. Include a
+breakdown of the half-cost target and how often independent readers agree.
 
 The T286 measurement alone was 54.5% above early V2. Test early stopping
 inside the existing projection limits. Keep the full alignment and
