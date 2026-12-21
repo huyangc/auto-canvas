@@ -18,6 +18,13 @@ NEIGHBORS = ((0, -1), (0, 1), (-1, 0), (1, 0),
              (-1, -1), (-1, 1), (1, -1), (1, 1))
 
 
+def _can_turn_for_supply(component):
+    # The bridge gives each Y card its own rotatable port geometry. As for
+    # sources, only an inward rail stub permits trying an in-place rotation.
+    symbol = component['symbol']
+    return symbol in SOURCES or symbol.startswith('footprint_')
+
+
 def _wire_estimate(pl, nets, index, par):
     total = 0.0
     for net, members in nets.items():
@@ -71,7 +78,7 @@ def _valid_state(trial, original, comps, fixed, movable, *, source_orientations=
         row, column = trial.cell_of[i]
         if not (0 <= row < rows and 0 <= column < columns):
             return False
-        source_turn = i in source_orientations and comp['symbol'] in SOURCES
+        source_turn = i in source_orientations and _can_turn_for_supply(comp)
         if source_turn and (trial.cell_of[i] != original.cell_of[i]
                             or trial.pos_of(i) != original.pos_of(i)):
             return False
@@ -148,7 +155,7 @@ def repair_static_ports(par, pl, comps, nets, index, options=None, *, deadline=N
                         seconds=1.0, max_trials=64):
     """Keep safe inputs untouched; otherwise try at most two local actions.
 
-    V/I may only rotate in place when their default rail stub reenters their
+    V/I and native footprints may rotate in place only if a rail stub reenters their
     own body. Other repairs retain the original passive-only movement scope.
 
     Every successful result passes the same complete static oracle as the
@@ -206,7 +213,7 @@ def repair_static_ports(par, pl, comps, nets, index, options=None, *, deadline=N
         original_faults = _static_faults(par, pl, nets, index, options, stop)
         source_orientations = {f['component'] for f in original_faults['violations']
                                if f['kind'] == 'power_stub_body'
-                               and comps[f['component']]['symbol'] in SOURCES}
+                               and _can_turn_for_supply(comps[f['component']])}
         report['original_violations'] = original_faults['violations'][:16]
         report['original_static_fault_count'] = original_faults['count']
         baseline = _wire_estimate(pl, nets, index, par)

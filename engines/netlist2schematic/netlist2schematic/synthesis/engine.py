@@ -233,6 +233,7 @@ class Search:
         steps = iterations // 3
         spent = 0
         relaxed = None
+        widened = None
         if reasons and self.remaining() > .05:
             left = min(10. if frontier.shortlist else 23., self.remaining() * .46)
             relaxed = relax(frontier, perf_counter() + left,
@@ -248,9 +249,9 @@ class Search:
             if ((lead.detail.get("over", 0) > 18 * self.c.options.cross_clearance
                  and bends >= len(self.c.comps))
                     or lead.metrics["crossings"] > max(2, len(self.c.comps) * .33)):
-                relax(frontier, perf_counter() + min(10., self.remaining() * .35),
-                      seed=seed, steps=steps, layout_budget=layout_budget,
-                      preflight=preflight, wide=True)
+                widened = relax(frontier, perf_counter() + min(10., self.remaining() * .35),
+                                seed=seed, steps=steps, layout_budget=layout_budget,
+                                preflight=preflight, wide=True)
                 spent += steps
         frontier.prioritize_blocks(self.normal_end)
         frontier.stats["ranked"] = [
@@ -263,7 +264,9 @@ class Search:
 
         # No saved answer exists here. A legal static layout can still be
         # routable off the sparse board. Reopen its channels with A* only now.
-        poses = ([relaxed] if relaxed else []) + frontier.unrouted
+        # Projection failures can fill the bounded frontier before either
+        # primary frame is built. Both frames remain eligible for detail.
+        poses = [p for p in (relaxed, widened) if p is not None] + frontier.unrouted
         distinct = list({id(pose): pose for pose in poses}.values())[:2]
         for index, pose in enumerate(distinct):
             if self.remaining() <= .05:

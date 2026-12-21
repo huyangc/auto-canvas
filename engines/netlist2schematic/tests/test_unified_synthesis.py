@@ -103,6 +103,13 @@ class UnifiedTests(unittest.TestCase):
         self.assertEqual("not_checked", result["candidate_pipeline"]["synthesis"][
             "attempts"][-1]["presentation"][-1]["status"])
 
+    def test_explicit_unified_request_never_silently_replays_old_planner(self):
+        with self.assertRaisesRegex(ValueError, "composition auto requires"):
+            self.generate(composition="auto", branch_layout="off")
+        with patch.dict("os.environ", NETLIST2SCHEMATIC_RSI_DEFAULTS="off"):
+            with self.assertRaisesRegex(ValueError, "composition auto requires"):
+                self.generate(composition="auto")
+
     def test_sparse_success_does_not_run_detailed_search(self):
         with patch("netlist2schematic.synthesis.engine.final_route",
                    side_effect=AssertionError("unneeded detailed solve")):
@@ -187,6 +194,26 @@ class UnifiedTests(unittest.TestCase):
         limits = synthesize.call_args.kwargs["limits"]
         self.assertEqual((limits.repair, limits.spacing), (4., 0.))
 
+    def test_congested_frame_keeps_wider_pose_when_projection_queue_is_full(self):
+        c = self.circuit()
+        budget = Mock()
+        budget.allocate.return_value = 20
+        session = Search(c, budget, Limits(20, 2, 0, 0, 1.5, 2), Mock(), None,
+                         ("off", 0, "strict"))
+        compact, expanded = object(), object()
+        session.frontier.unrouted = [object(), object(), object()]
+        session.frontier.shortlist = [SimpleNamespace(
+            metrics=dict(crossings=9, bends=7), pose=SimpleNamespace(family="columns"),
+            detail={}, score=200)]
+        with patch.object(Frontier, "explore"), patch.object(Frontier, "prioritize_blocks"), patch(
+                "netlist2schematic.synthesis.engine.pressure", return_value=["crowding"]), patch(
+                "netlist2schematic.synthesis.engine.open_channels", return_value=False), patch(
+                "netlist2schematic.synthesis.engine.relax", side_effect=[compact, expanded]), patch.object(
+                session, "confirm", return_value=None), patch.object(
+                session, "detail", side_effect=[None, "verified"]) as detail:
+            self.assertEqual(session.solve(1, 20, None, True), "verified")
+        self.assertEqual([call.args[0] for call in detail.call_args_list], [compact, expanded])
+
     def test_cleanup_budget_is_shared_even_after_rejection(self):
         clean = CleanupBudget()
         with patch("netlist2schematic.synthesis.delivery.perf_counter",
@@ -246,6 +273,7 @@ class UnifiedTests(unittest.TestCase):
                        preflight=True, wide=True)
         self.assertIsNotNone(result)
         self.assertTrue(plan.stats["relaxations"][-1]["release_modules"])
+        self.assertIsInstance(result.metadata["pure_node_modules"], dict)
         self.assertEqual(before, c.levels["device_levels"])
         self.assertEqual(syms, [p["id"] for p in result.placement.comps])
         self.assertEqual(len(result.placement.comp_at), len(c.comps))

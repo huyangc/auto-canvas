@@ -18,6 +18,7 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 | T285 | `netlist2schematic/plugins/composition/search.py` | Factor unrouted column ordering and contraction from the historical routed search. |
 | T285 | `netlist2schematic/plugins/passive_skeleton/bay_channels.py` | Share the 64 placement trials and bound channel work to the original first second. |
 | T285 | `netlist2schematic/plugins/passive_skeleton/candidates.py` | Share a geometry-only frame packer without fabricating candidate identities for unified runs. |
+| T285 | `netlist2schematic/plugins/preflight/placement_preflight.py` | Permit an in-place turn of rotatable native footprints when a supply stub would reenter the symbol. Keep the full static checks. |
 | T285 | `netlist2schematic/rendering/nearby_labels.py` | Report wire-obstructed label rectangles only when no compliant assignment exists, without weakening slot guards. |
 | T285 | `netlist2schematic/synthesis/__init__.py` | Shared synthesis program for new structured drawings. |
 | T285 | `netlist2schematic/synthesis/channels.py` | Refine congested terminal tracks while the electrical plan is still provisional, with local rollback and bounded memory. |
