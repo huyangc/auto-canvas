@@ -52,13 +52,18 @@ def validate(cfg):
 def configure(patch):
     seed = judge.policy()
     allowed = {"version","weights","scene","ltr","protect","agreement","deadband",
-               "strong","limits","min_non_label"}
+               "strong","limits","min_non_label","caution"}
     check(set(patch) <= allowed and {"scene","ltr","protect","version"} <= set(patch),
           "invalid revision patch")
     check(patch["version"] != seed["version"], "cannot reuse parent name")
     cfg = dict(parent=seed.pop("id"), **seed)
     cfg.update(deepcopy(patch))
     validate(cfg)
+    if "caution" in cfg:
+        check(set(cfg["caution"]) == {"span", "opposed", "pressure", "sole"},
+              "unknown corroboration rule")
+        for key in cfg["caution"]:
+            check(numeric(cfg["caution"][key], .02, 10), "bad corroboration bounds")
     cfg["extractor"] = feature_key()
     cfg["source"] = digest(Path(__file__).read_bytes().replace(b"\r\n",b"\n"))
     cfg["id"] = digest(packed(cfg))
@@ -134,6 +139,28 @@ def _worse(a,b,cfg):
     if sum(t["side"] for t in b["composition"]["tails"]) > sum(
             t["side"] for t in a["composition"]["tails"]):
         reasons.append("tail.displaced")
+    if "caution" in cfg:
+        settings = cfg["caution"]
+        x,y = a["raw"], b["raw"]
+        # Compression or redistributing crossings may be worthwhile. Lengthening
+        # without saving a single bend warrants a second look, not a preference.
+        if (None not in (x["length"],y["length"],x["bends"],y["bends"]) and
+                y["length"]-x["length"] > max(1.,settings["span"]*x["length"]) and
+                y["bends"] >= x["bends"]):
+            reasons.append("longer_without_simplification")
+        if (a["orientation"] is not None and b["orientation"] is not None and
+                a["orientation"]-b["orientation"] >= 1.5 and
+                b["index"]-a["index"] < settings["opposed"]):
+            reasons.append("reading_direction_tradeoff")
+        if (a["task_load"] is not None and b["task_load"] is not None and
+                b["task_load"] > (1.+settings["pressure"])*a["task_load"]):
+            reasons.append("tracing_tradeoff")
+        if (x["crossings"] == y["crossings"] and x["bends"] == y["bends"] and
+                None not in (x["length"],y["length"]) and
+                abs(x["length"]-y["length"]) < settings["sole"]*max(x["length"],y["length"])):
+            gains = [b["axes"][k]-a["axes"][k] for k in b["coverage_axes"] if k!="trace"]
+            if max(gains,default=0.) < 1.:
+                reasons.append("trace_only_threshold")
     return reasons
 
 
@@ -173,6 +200,8 @@ def order(entries,cfg):
     check(ids == sorted(set(ids)), "proposal order or duplicate")
     if not entries:
         return dict(anchor=None, first=None, order=[], comparisons={}, reason="no_verified_proposals")
+    if "scene" not in cfg:
+        return judge.rank([(e["rank"],e["sketch"]) for e in entries],cfg)
     anchor = ids[0]
     scores = {e["rank"]:evaluate(e["sketch"],cfg) for e in entries}
     comp = {i:compare(scores[anchor],scores[i],cfg) for i in ids[1:]}
