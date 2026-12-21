@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import lru_cache
 import math
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
@@ -22,6 +23,12 @@ from .trial import sketch_entries
 DIRECT = ("A", "B")
 CONTROL = ("seed", "iterations", "source_cell")
 SIZE_LIMIT = 64*1024**2
+
+
+def displayed(blob):
+    """Ignore only the known non-painted document title, *after* verifying exact bytes."""
+    return re.sub(rb'<title id="schematic-title">[^<]*</title>', b"",
+                  blob.replace(b"\r\n",b"\n"),count=1)
 
 
 @dataclass(frozen=True)
@@ -168,7 +175,8 @@ def duel(a, b, *, cfg=None, experiment=False, study=None, detail=False):
         A=a.inspect(cfg, study=study, detail=detail),
         B=b.inspect(cfg, study=study, detail=detail),
         judge=d, drivers=rank_explanation(d),
-        same_picture=a.proof["svg"] == b.proof["svg"],
+        same_file=a.proof["svg"] == b.proof["svg"],
+        same_picture=displayed(a.image) == displayed(b.image),
         matched_controls=a.params["controls"] == b.params["controls"],
         suggested=d["decision"] if d["decision"] in DIRECT else None,
     )
