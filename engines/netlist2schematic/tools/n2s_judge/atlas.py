@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import aggregate, replay, revision
+from . import aggregate, bias, replay, revision
 from .delivery import displayed
 from .evidence import check, digest, packed
 from .exchange_trial import images
@@ -148,6 +148,10 @@ def build(root, folder, args):
 def publish(root,folder):
     payload = read(folder/"payload.json")
     check(set(payload)=={"stats","pages"},"unexpected asset")
+    # Recalculate the equal-cost diagnostic. It only changes the report;
+    # no retrospective confidence rule is a selectable policy.
+    audit = bias.evidence(root,challenger("r32"))
+    payload["budgets"] = {k:v["same_budget"] for k,v in audit["panels"].items()}
     raw = packed(payload)
     check(b"<" not in raw, "HTML in encoded appendix")
     html = (HERE/"atlas.html").read_bytes()

@@ -11,7 +11,7 @@ from collections import Counter
 from .ballot import interval
 from .delivery import DIRECT
 from .evidence import check
-from .replay import performance, ratio, sign
+from .replay import geometry, performance, ratio, sign
 
 VERSION = "audit-coverage-v1"
 
@@ -106,11 +106,56 @@ def paired_audits(rows):
                 ("challenger","proposed_decision","current_judge_decision"))}
 
 
+def budget(rows, images):
+    """Retrospective sensitivity only. Freeze the count *before* consulting outcomes.
+
+    Absolute gap within a version is the simple competing confidence heuristic.
+    Different methods may answer different problems; keep ties/splits in the budget.
+    """
+    from .judge import r21_projection
+    check(rows and len(rows)==len({t["family"] for t in rows}),"one row per family needed")
+    k = sum(r["current_judge_decision"] in DIRECT for r in rows)
+
+    def gap(row,name):
+        if name.endswith("_direction"):
+            return abs(row[name.removesuffix("_direction")+"_delta"])
+        a,b = images[row["id"]]
+        def number(q):
+            if name=="geometry":
+                return geometry(q)
+            return r21_projection(q) if q["stage"]=="sketch" else q["r21"]
+        return abs(number(a)-number(b))
+
+    out = {}
+    for method in ("current_judge_decision","r21","geometry",
+                   "current_judge_direction","proposed_direction"):
+        choices = [r for r in rows if r[method] in DIRECT]
+        if method!="current_judge_decision":
+            choices.sort(key=lambda r:(-gap(r,method),r["family"]))
+        chosen = choices[:k]
+        perf = performance(chosen,method)
+        left = sum(r["target"]=="T" for r in chosen)
+        boundary = (method!="current_judge_decision" and 0<k<len(choices) and
+                    gap(choices[k-1],method)==gap(choices[k],method))
+        out[method]=dict(trials=len(chosen),reference_ties=left,
+                         unresolved=len(chosen)-left-perf["both"], boundary_tie=boundary,
+                         shortfall=k-len(chosen),
+                         **{a:perf[a] for a in ("both","hit","miss","net","agreement")})
+    return dict(requested=k,total=len(rows), by_rule=out, descriptive_only=True)
+
+
 def evidence(study, challenger):
     from .replay import fixed_groups
+    from .lab_book import samples
     groups = fixed_groups(study,challenger)
     chosen = ("field/finished/random","field/sketch/random","field/finished/vs-current","C")
     panels = {k:paired_audits(groups[k]) for k in chosen}
+    pool = {(s,v["id"],v.get("ordinal")):obs for s,v,obs in samples(study)
+            if s.startswith("field/") or s=="C"}
+    for key in chosen:
+        rows = groups[key]
+        data = {r["id"]:pool[r["section"],r["id"],r["ordinal"]] for r in rows}
+        panels[key]["same_budget"]=budget(rows,data)
     return dict(
         version=VERSION, challenger=challenger["id"],
         roles={"field/finished/random":"A is the earlier ranked image; not a solver comparison",

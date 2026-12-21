@@ -263,6 +263,12 @@ function evaluation(){
  ${comparison(q.C,['B　/　跨算法版本','78 对不同成品 · 一份 AI 盲评','登记 120 例，旧版缺 1 张，41 对相同。其余 78 对中有 12 对评为相当，66 对给出明确偏好。'])}
  </div>
  <div class="card mb">
+ <div class="two"><div><h2>让每个方法答一样多的题</h2><p>先统计 R3.1 总共表态几次，再让其余方法按分差从大到小选相同题数。先挑题，随后才核对视觉答案。这里允许方法选不同题，上表最后一列则固定题目。</p>
+ <p class="caption">每格按“一致 / 相反 / 盲评无明确方向”列出。与其只比一致率，更应看相同判断次数下究竟多选对了几次。此处是事后诊断，不作为调参依据。</p></div>
+ <div class="tablewrap"><table><thead><tr><th>方案</th><th>随机题 · 39 次</th><th>跨版 · 26 次</th></tr></thead>
+ <tbody>${[['geometry','布线指标分差'],['r21','R2.1 分差'],['current_judge_direction','R3.1 只用分差'],['current_judge_decision','R3.1 审慎判断']].map(([k,t])=>'<tr class="'+(k==='current_judge_decision'?'highlight':'')+'"><td>'+t+'</td>'+['field/finished/random','C'].map(n=>{const v=data.cost[n].by_rule[k];return '<td>'+[v.hit,v.miss,v.unresolved+v.reference_ties].join(' / ')+'</td>'}).join('')+'</tr>').join('')}</tbody></table></div></div>
+ <div class="note mt">在 R3.1 愿意判断且盲评同向的题上，R2.1 与 R3.1 甚至选错了相同的题。若改成每种方法各自挑题，R3.1 的保护规则在跨版本图对上更有效，在随机候选题上未能超过简单分差法。</div></div>
+ <div class="card mb">
  <div class="two">
    <div><h2>为什么 80.8% 一致，仍不能宣布新版获胜？</h2><p>在跨版本对照里，R3.1 首先注意到了统一版的优点。被它搁置的 40 题中，盲评有 <b>26 题更喜欢旧版</b>，14 题更喜欢新版。漏掉的样本方向不均，足以改变结论。</p><div class="flex mt">${btn('查看被搁置的 40 对','examples/C/none/missed','s')}${btn('跨版本误判','examples/C/none/wrong','s')}</div></div>
    <div><h3>同一批 66 对，结论相反</h3>${stack(18,8,40,'裁判选新版','选旧版','未表态')}<div class="mt">${stack(29,37,0,'盲评选新版','选旧版','未表态')}</div></div>
@@ -366,7 +372,7 @@ function route(){
  try{({summary,examples:gallery,evaluation,loops})[current](...params)}catch(e){panic(e);throw e}
 }
 async function start(){
- const vault=JSON.parse($('#payload').textContent);$('#payload').remove();assets=vault.pages;data=JSON.parse(new TextDecoder().decode(await unzip(vault.stats)));rows=data.pairs;
+ const vault=JSON.parse($('#payload').textContent);$('#payload').remove();assets=vault.pages;data=JSON.parse(new TextDecoder().decode(await unzip(vault.stats)));rows=data.pairs;data.cost=vault.budgets;
  $('#foot').textContent=rows.length+' 条比较记录 · '+Object.keys(assets).length.toLocaleString()+' 张不同 SVG · 无外部请求';
  document.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;

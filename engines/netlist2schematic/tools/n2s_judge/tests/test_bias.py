@@ -63,3 +63,15 @@ class Coverage(unittest.TestCase):
         self.assertEqual(p["vs"]["r21"]["both_correct"],29)
         self.assertEqual(p["vs"]["r21"]["common"],34)
         self.assertEqual(p["vs"]["r21"]["gain"]+p["vs"]["r21"]["loss"],0)
+        primary=panels["field/finished/random"]["same_budget"]
+        self.assertEqual(primary["requested"],39)
+        methods=primary["by_rule"]
+        self.assertEqual(methods["current_judge_decision"]["hit"],29)
+        self.assertEqual(methods["r21"]["hit"],30)
+        self.assertEqual(methods["current_judge_direction"]["hit"],31)
+        self.assertEqual(methods["geometry"]["both"],26)
+        for method,t in methods.items():
+            self.assertEqual(t["reference_ties"]+t["unresolved"]+t["both"],39)
+        previous=panels["C"]["same_budget"]
+        self.assertEqual(previous["requested"],26)
+        self.assertEqual(previous["by_rule"]["r21"]["hit"],18)

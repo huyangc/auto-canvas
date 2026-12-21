@@ -13,7 +13,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .ballot import panel
-from .bias import paired_audits
+from .bias import budget, paired_audits
 from .delivery import DIRECT, displayed
 from .evidence import check, digest, packed
 from .material import dump_zipped, compressed
@@ -220,5 +220,6 @@ def resolve(deck,fingerprint,answers,kind):
     return dict(deck=fingerprint,kind=kind,forms=receipt,sample=len(q),summary=score,notes=notes,
                 version=meta["challenger"]["version"],aggregate_votes=evidence,judge_net=on_all,
                 by_direction=checks,
+                same_budget=budget(q,{k:v["inputs"] for k,v in rows.items()}),
                 release=False,source=meta["parent"],observations=meta["observations"],
                 opinions=dict(Counter(t["target"] for t in q)), pairs=q)
