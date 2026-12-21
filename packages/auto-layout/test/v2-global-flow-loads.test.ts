@@ -61,6 +61,17 @@ function stage(mode: string, supply = false) {
     input.push("extra.G");
     out.push(mode === "two" ? "extra.D" : "extra.S");
   }
+  if (mode === "labelled") {
+    nets.a = ["first" + pin];
+    nets.remote = ["device.S"];
+  }
+  if (mode === "second-labelled") {
+    parts.extra = kind;
+    parts.feed = "resistor";
+    nets.remote = ["extra.S", "feed.1"];
+    input.push("extra.G", "feed.2");
+    out.push("extra.D");
+  }
   if (mode === "trunk") {
     parts.bleed = "resistor";
     input.push("bleed.1");
@@ -75,6 +86,27 @@ function stage(mode: string, supply = false) {
     ["input", "input", "drive"],
     ["out", "output", "read"],
   ]);
+  if (nets.remote) {
+    const netId = "remote";
+    doc.annotations.push({
+      id: "source",
+      kind: "net-label",
+      netId,
+      binding: { kind: "net-name", netId },
+      anchor: { kind: "free", position: { x: 100, y: 50 } },
+      alignment: "middle",
+      rotation: 0,
+      locked: false,
+    });
+    doc.connectivityEvidence.push({
+      id: "name-source",
+      kind: "name-claim",
+      netId,
+      name: supply ? "AVDD" : "0",
+      scope: "global",
+      owner: { kind: "net-label", annotationId: "source" },
+    });
+  }
   for (const objectId of parts.second ? ["first", "second"] : ["first"]) {
     const netId = objectId === "first" || mode === "clusters" ? "a" : "b";
     doc.connectivityEvidence.push({
@@ -140,6 +172,30 @@ it.each([false, true])(
   "counts only eligible drains before checking for a unique shunt driver (high rail %s)",
   (high) => {
     const { plan } = stage("source", high);
+    expect(
+      plan.patterns.localLoads.map(([u, v]) => [u.device.id, v.device.id]),
+    ).toEqual([["device", "tap"]]);
+  },
+);
+
+it.each([false, true])(
+  "counts a driver powered by a label on a separate tree (high rail %s)",
+  (high) => {
+    const { ir, plan } = stage("second-labelled", high);
+    expect(ir.roles.pinNet("extra", "S")).not.toBe(
+      ir.roles.pinNet("device", "S"),
+    );
+    expect(ir.logicalRoles.pinNet("extra", "S")).toBe(
+      ir.logicalRoles.pinNet("tap", "2"),
+    );
+    expect(plan.patterns.localLoads).toHaveLength(0);
+  },
+);
+
+it.each([false, true])(
+  "recognizes a single driver even when its supply label is on its source alone (high rail %s)",
+  (high) => {
+    const { plan } = stage("labelled", high);
     expect(
       plan.patterns.localLoads.map(([u, v]) => [u.device.id, v.device.id]),
     ).toEqual([["device", "tap"]]);

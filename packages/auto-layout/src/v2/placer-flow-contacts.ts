@@ -175,12 +175,23 @@ function groups(
     const channel = p.device.channel;
     const pair = channel && key(p, [channel.drain, channel.source]);
     if (pair) hosts.set(pair, [...(hosts.get(pair) ?? []), p]);
-    if (p.device.kind !== "block") continue;
-    const nets = new Set(
-      [...p.pose.pinOffsets.keys()].map((k) => ir.roles.pinNet(p.device.id, k)),
-    );
+    if (p.device.kind !== "block" || !feedback.length) continue;
+    // A differential observer can touch both trees without owning the
+    // return. Require the block to drive one end and sense the other.
+    const inputs = new Set<string>(),
+      outputs = new Set<string>();
+    for (const [name, pin] of p.pose.pinOffsets) {
+      const net = ir.roles.pinNet(p.device.id, name);
+      if (!pin.visible || !net) continue;
+      if (pin.role.includes("input")) inputs.add(net);
+      if (pin.role.includes("output")) outputs.add(net);
+    }
     for (const { memberIds, netA, netB } of feedback) {
-      if (!nets.has(netA) || !nets.has(netB)) continue;
+      if (
+        !(inputs.has(netA) && outputs.has(netB)) &&
+        !(inputs.has(netB) && outputs.has(netA))
+      )
+        continue;
       for (const id of memberIds) {
         const q = byId.get(id);
         if (!q || q.home.y === p.home.y) continue;

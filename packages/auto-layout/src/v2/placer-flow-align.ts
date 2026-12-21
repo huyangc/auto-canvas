@@ -278,8 +278,6 @@ function preservePaths(
     const lateral: Rule[] = [];
     for (const end of rest) {
       const next = contact(end, ir.grid);
-      if (prev.axis !== "y" || next.axis !== "y" || prev.sign !== next.sign)
-        return false;
       rules.push(
         ...align("y", prev.body, next.body, prev.offset.y - next.offset.y),
       );

@@ -2312,7 +2312,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
 
   Place the pin contacts on the drawing grid. Preserve paired rows,
   intact stacks, parallel loads and clearance around feedback blocks.
-  Apply feedback clearance only to the block spanning the same two trees.
+  Apply feedback clearance only to a block with an input on one
+  physical tree and an output on the other. A block sensing both ends
+  through two inputs does not own that return.
   Split parallel groups and match channel loads by both physical trees,
   including separate local marker clusters. Translate each bank as one unit,
   preserving the relative positions even when no transistor spans
@@ -2323,13 +2325,19 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   the same way on the same physical signal tree and supply or ground
   tree. Group nonpolar passives separately from like transistor channels
   of the same polarity and terminal role. Exclude pass switches.
+  Regroup the loads by pin direction after each proposed turn. A load
+  that leaves the row must not veto the pose or disband its peers.
+  In the placement estimate, count a split in a previously like-facing
+  row once at the cost of an orientation violation. A better overall
+  placement can still outweigh it.
   Check lateral clearance against required columns before accepting
   a whole row. Leave its horizontal order open to later connections.
 
   A nonpolar shunt alone on a local supply marker can also travel
   with the unique driver whose drain shares its physical signal tree
-  and whose source reaches the same electrical supply. Count only
-  non-switch drivers in this direction before testing uniqueness. Try keeping
+  and whose source reaches the same electrical supply. Count all
+  non-switch drivers in this direction, including sources connected
+  by a name without a local marker, before testing uniqueness. Try keeping
   their initial offset in a separate proposal. Leave the ordinary
   search free to reposition the shunt. Prioritize repeated shunt rows
   for the two optional branch slots in the non-compact search.

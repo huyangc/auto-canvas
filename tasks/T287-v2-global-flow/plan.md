@@ -3,6 +3,7 @@
 - Branch: `codex/T287-v2-global-flow`
 - Development base: `b636eba56ddd0c5ee6d927a9b7b91b0d1a363b6c` (T284)
 - Integration base: `0e5d350c34a5352036b93646ccdced8e57efc867` (T288)
+- Review base: `8372666ce62ae3bad37e2ca9eee38253ca8c8afe` (N2S)
 - Status: approved
 - Plan review: self-checked against placement, route selection and the editor
 
@@ -59,6 +60,12 @@ specialised placement budgets, keep the full search in the absence of
 crossings, extend productive searches, and report
 the speed and drawing tradeoff separately. Choose the schedule on the
 development fold only. Leave hard caps, routing rules and timeouts intact.
+
+Check the review cases with synthetic circuits. Include sources tied to
+a supply through a label, changes to load orientation after seeding and
+differential observers connected across a local feedback path. Charge
+the ordinary orientation cost when a trial splits a row of like-facing
+loads. Preserve the existing candidate and replay test assertions.
 
 ## Steps
 

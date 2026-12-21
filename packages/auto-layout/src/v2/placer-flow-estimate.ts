@@ -158,7 +158,7 @@ export function estimateContacts(
   // the same relative costs as the drawing scorer.
   return (
     cost +
-    6 * (proxy.potInv + proxy.oriViol) +
+    6 * (proxy.potInv + proxy.oriViol + plan.patterns.splitLoadRows) +
     3.3 * proxy.symViol +
     1.5 * (proxy.brokenStacks + proxy.flowInv) +
     proxy.unalignedMir

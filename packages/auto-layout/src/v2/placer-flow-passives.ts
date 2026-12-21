@@ -129,7 +129,7 @@ function feedbackArm(arm: Body, ends: { name: string; tree: Tree }[]) {
 // Match both physical trees. Signals with the same logical name
 // can belong to different stages. A gate on either tree does not
 // count as a channel endpoint.
-function railLoadRows(ir: CompiledCircuitIR, trees: Tree[]) {
+function railLoadGroups(ir: CompiledCircuitIR, trees: Tree[]) {
   const rails = new Map<Body, { key: string; signalPin?: string }>();
   for (const [index, tree] of trees.entries()) {
     if (!tree.rail) continue;
@@ -154,12 +154,9 @@ function railLoadRows(ir: CompiledCircuitIR, trees: Tree[]) {
     for (const end of tree.ends) {
       const rail = rails.get(end.body);
       if (!rail || (rail.signalPin && rail.signalPin !== end.name)) continue;
-      const side = pin(end).outward.y;
-      if (!side) continue;
-      const key = rail.key + "/" + side;
-      const row = loads.get(key) ?? [];
+      const row = loads.get(rail.key) ?? [];
       row.push(end);
-      loads.set(key, row);
+      loads.set(rail.key, row);
     }
     for (const row of loads.values()) {
       if (row.length >= 2)
@@ -169,39 +166,53 @@ function railLoadRows(ir: CompiledCircuitIR, trees: Tree[]) {
   return rows;
 }
 
+// Electrical membership is stable, but a free load can turn during
+// compact search. Align only the contacts still facing the same way.
+function railLoadRows(groups: End[][]) {
+  const rows: End[][] = [];
+  for (const group of groups) {
+    for (const side of [-1, 1]) {
+      const row = group.filter((end) => pin(end).outward.y === side);
+      if (row.length >= 2) rows.push(row);
+    }
+  }
+  return rows;
+}
+
 // A shunt may have its own copy of the supply symbol. Its signal end
 // still has to share a real wire with one identifiable driver. Keep
 // this an optional pose of the group, never a permanent constraint.
 function localLoads(ir: CompiledCircuitIR, trees: Tree[]) {
-  const supply = new Map<Body, string>();
-  const shunts = new Set<Body>();
+  const shunts = new Map<Body, string>();
   for (const tree of trees) {
-    if (!tree.rail || !tree.ends.some((e) => e.body.rail)) continue;
+    if (
+      !tree.rail ||
+      tree.ends.length !== 2 ||
+      !tree.ends.some((e) => e.body.rail)
+    )
+      continue;
     for (const { body, name } of tree.ends) {
-      const { id, channel } = body.device;
+      const { id } = body.device;
+      if (!ir.nonPolarPassiveIds.has(id)) continue;
       const net = ir.logicalRoles.pinNet(id, name);
-      if (!net) continue;
-      if (channel) {
-        if (name !== channel.source || ir.passSwitches.ids.has(id)) continue;
-      } else {
-        if (tree.ends.length !== 2 || !ir.nonPolarPassiveIds.has(id)) continue;
-        shunts.add(body);
-      }
-      supply.set(body, net);
+      if (net) shunts.set(body, net);
     }
   }
   const loads: [Body, Body][] = [];
   if (!shunts.size) return loads;
   for (const tree of trees) {
     if (tree.rail) continue;
-    const drivers = tree.ends.filter(
-      ({ body, name }) =>
-        name === body.device.channel?.drain && supply.has(body),
-    );
+    // A source may be powered through a label without a drawn rail.
+    const drivers = tree.ends.flatMap(({ body, name }) => {
+      const { id, channel } = body.device;
+      if (!channel || name !== channel.drain || ir.passSwitches.ids.has(id))
+        return [];
+      return [{ body, supply: ir.logicalRoles.pinNet(id, channel.source) }];
+    });
     for (const { body } of tree.ends) {
-      if (!shunts.has(body)) continue;
-      const net = supply.get(body);
-      const hosts = drivers.filter((d) => supply.get(d.body) === net);
+      const net = shunts.get(body);
+      if (!net) continue;
+      const hosts = drivers.filter((d) => d.supply === net);
       const host = hosts[0];
       if (host && hosts.length === 1) loads.push([host.body, body]);
     }
@@ -291,10 +302,22 @@ export function passivePatterns(
   }
   // A single local return needs no coordination between stages.
   if (new Set(bridges.map((b) => b.input.body)).size < 2) bridges.length = 0;
+  const loadGroups = railLoadGroups(ir, trees);
+  const originalRows = railLoadRows(loadGroups);
   return {
     shunts,
     bridges,
-    railLoads: railLoadRows(ir, trees),
+    get railLoads() {
+      return railLoadRows(loadGroups);
+    },
+    get splitLoadRows() {
+      let split = 0;
+      for (const row of originalRows) {
+        const side = pin(row[0]!).outward.y;
+        if (!side || row.some((end) => pin(end).outward.y !== side)) split++;
+      }
+      return split;
+    },
     localLoads: localLoads(ir, trees),
   };
 }
