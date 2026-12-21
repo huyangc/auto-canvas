@@ -64,9 +64,9 @@ import { refineRoutedLayoutV2 } from "./post-route-refine.js";
 import { routeVisualCostV2 } from "./router-rails.js";
 import type {
   CompiledCircuitIR,
-  RoutingEnergyV2,
   PlacementCandidateV2,
   RoutedLayoutV2,
+  RoutingEnergyV2,
 } from "./types.js";
 
 /**
@@ -77,6 +77,7 @@ import type {
 function rankEmittedCandidatesV2(
   outcomes: readonly (EmitOutcomeV2 | null)[],
   resolver: SymbolResolver,
+  useFunctional = false,
 ):
   | {
       kind: "passed";
@@ -109,7 +110,9 @@ function rankEmittedCandidatesV2(
       lastFailureReasons = emitted.gate0.reasons;
       continue;
     }
-    const energy = drawingEnergy(emitted.finalDocument, resolver);
+    const energy = useFunctional
+      ? functionalEnergy(emitted.finalDocument, resolver)
+      : drawingEnergy(emitted.finalDocument, resolver);
     if (!bestPassed || compareEnergyV2(energy, bestPassed.energy) < 0) {
       bestPassed = { outcome: emitted, energy, index: i };
     }
@@ -129,7 +132,7 @@ export function selectBestEmittedCandidateV2(
   outcomes: readonly (EmitOutcomeV2 | null)[],
   resolver: SymbolResolver,
 ) {
-  const selected = rankEmittedCandidatesV2(outcomes, resolver);
+  const selected = rankEmittedCandidatesV2(outcomes, resolver, true);
   return selected.kind === "passed"
     ? { kind: selected.kind, result: selected.outcome.result }
     : selected;
@@ -591,7 +594,11 @@ export function planAutoLayoutV2(
           }
           if (recovery && stopped())
             return { kind: "failed" as const, reasons: [] };
-          const selected = rankEmittedCandidatesV2(emittedOutcomes, resolver);
+          const selected = rankEmittedCandidatesV2(
+            emittedOutcomes,
+            resolver,
+            Boolean(allFixed || recovery),
+          );
           if (selected.kind !== "passed") {
             if (selected.kind === "failed" && clearanceFailure) {
               selected.reasons.push(clearanceFailure);
@@ -713,12 +720,43 @@ export function planAutoLayoutV2(
           // Build independent initial layouts from the unplaced circuit.
           // Even generation is optional until the incumbent is secure.
           if (retain(incumbent)) return passed(incumbent);
+          let bestVisualPrimitive:
+            | { candidate: PlacementCandidateV2; energy: RoutingEnergyV2 }
+            | undefined;
+          const selectedFunctional = functionalEnergy(
+            selected.outcome.finalDocument,
+            resolver,
+          );
+          for (let j = 0; j < emittedOutcomes.length; j++) {
+            if (j === selected.index) continue;
+            const altOutcome = emittedOutcomes[j];
+            const altLayout = layouts[j];
+            if (!altOutcome?.gate0.ok || !altLayout) continue;
+            const altFunc = functionalEnergy(
+              altOutcome.finalDocument,
+              resolver,
+            );
+            if (
+              altFunc.details.crossings <= selected.energy.details.crossings &&
+              compareEnergyV2(altFunc, selectedFunctional) < 0 &&
+              (!bestVisualPrimitive ||
+                compareEnergyV2(altFunc, bestVisualPrimitive.energy) < 0)
+            ) {
+              bestVisualPrimitive = {
+                candidate: altLayout.candidate,
+                energy: altFunc,
+              };
+            }
+          }
           const alternatives = generateFunctionalCandidatesV2(
             compiled,
             options,
             lockedDrafting,
             originals,
           );
+          const candidatePool = bestVisualPrimitive
+            ? [bestVisualPrimitive.candidate, ...alternatives]
+            : alternatives;
           const compare = (
             seeds: PlacementCandidateV2[],
             drawing: typeof original,
@@ -735,8 +773,10 @@ export function planAutoLayoutV2(
                   finishTrial,
                   stopped,
                   retain,
+                  undefined,
+                  true,
                 );
-          const winnerLayout = compare(alternatives, incumbent);
+          const winnerLayout = compare(candidatePool, incumbent);
           const polishFixed = (
             drawing: typeof original,
             allowDevicePolish = false,
@@ -769,7 +809,13 @@ export function planAutoLayoutV2(
               b.misalignedDrives <= a.misalignedDrives &&
               b.reverseControls <= a.reverseControls &&
               b.misalignedLoads <= a.misalignedLoads &&
-              b.tailOffset <= a.tailOffset + 1e-9;
+              b.tailOffset <= a.tailOffset + 1e-9 &&
+              b.wireStruckLabels <= a.wireStruckLabels &&
+              b.wireSeparatedLabels <= a.wireSeparatedLabels &&
+              b.elevatedGroundMarkers <= a.elevatedGroundMarkers &&
+              b.buriedRailSources <= a.buriedRailSources &&
+              b.tightGrazedPorts <= a.tightGrazedPorts &&
+              b.fourWayJunctions <= a.fourWayJunctions;
             let best = drawing;
             let currentDoc = best.final;
             let priorFunc = functionalEnergy(currentDoc, resolver);

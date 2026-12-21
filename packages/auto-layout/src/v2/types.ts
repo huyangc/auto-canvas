@@ -35,6 +35,12 @@ export interface EnergyBreakdownV2 extends RoutingEnergyV2 {
     reverseControls: number;
     misalignedLoads: number;
     tailOffset: number;
+    wireStruckLabels: number;
+    wireSeparatedLabels: number;
+    elevatedGroundMarkers: number;
+    buriedRailSources: number;
+    tightGrazedPorts: number;
+    fourWayJunctions: number;
   };
 }
 

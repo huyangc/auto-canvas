@@ -203,7 +203,10 @@ export function computeForwardFlowV2(
   );
 
   const motifSets: Set<string>[] = [];
-  for (const group of recognizeStructures(proxy.doc, roles)) {
+  for (const group of recognizeStructures(
+    { ...proxy.doc, layoutGroups: [] },
+    roles,
+  )) {
     motifSets.push(
       new Set([
         ...group.members,
@@ -598,7 +601,10 @@ export function countMotifIntrusionsV2(
 ): number {
   let motifIntrusions = 0;
   const boxById = new Map(boxes.map((b) => [b.id, b.bounds]));
-  const recognizerDoc = toRecognizerProxyDoc(document, resolver, project).doc;
+  const recognizerDoc = {
+    ...toRecognizerProxyDoc(document, resolver, project).doc,
+    layoutGroups: [],
+  };
   const netsById = new Map(
     document.instances.map((instance) => [
       instance.id,
@@ -668,15 +674,17 @@ export function countMotifIntrusionsV2(
         continue;
       }
       const b = other.bounds;
+      const vertOverlap = Math.min(maxY, b.y + b.height) - Math.max(minY, b.y);
+      const minHeight = Math.min(maxY - minY, b.height);
       const inside = compact
         ? b.x >= minX &&
           b.y >= minY &&
           b.x + b.width <= maxX &&
           b.y + b.height <= maxY
         : b.x > minX &&
-          b.y > minY &&
           b.x + b.width < maxX &&
-          b.y + b.height < maxY;
+          minHeight > 0 &&
+          vertOverlap >= 0.5 * minHeight;
       if (inside) {
         motifIntrusions++;
       }
