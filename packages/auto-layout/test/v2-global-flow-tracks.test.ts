@@ -83,7 +83,7 @@ function bentDrive() {
 // A signal crossing and a rail crossing have different costs. The total
 // also counts exempt cross-coupled intersections, so vary all three.
 it.each(["drawingEnergy", "functionalEnergy"] as const)(
-  "only skips a costlier trial when a crossing category or both geometry counts worsen (%s)",
+  "preserves close alternatives and screens costlier crossings and detours (%s)",
   (metric) => {
     const { ir, resolver, seed, guide } = bentDrive();
     const outcome = emitAndPolishLayoutV2(ir, guide, resolver, {});
@@ -96,6 +96,7 @@ it.each(["drawingEnergy", "functionalEnergy"] as const)(
       railCrossings: number,
       exempt = 0,
       extraCorners = 0,
+      wireChange = 0,
     ) => ({
       ...measured,
       total,
@@ -106,6 +107,7 @@ it.each(["drawingEnergy", "functionalEnergy"] as const)(
         railCrossings,
         crossCoupledExemptCrossings: exempt,
         visibleCorners: measured.details.visibleCorners + extraCorners,
+        wireLength: measured.details.wireLength + wireChange,
       },
     });
     const base = energy(100, 1, 1);
@@ -116,6 +118,7 @@ it.each(["drawingEnergy", "functionalEnergy"] as const)(
       energy(101, 0, 2),
       energy(101, 2, 1),
       energy(101, 1, 2),
+      energy(105, 1, 1, 0, 2, 10),
     ];
     const refined = [
       energy(109, 1, 1, 0, 1),
@@ -125,6 +128,11 @@ it.each(["drawingEnergy", "functionalEnergy"] as const)(
       energy(101, 1, 1),
       energy(100, 1, 2),
       energy(99, 2, 1),
+      energy(104, 1, 1, 0, 2, 10),
+      energy(105, 1, 1, 0, 1, 10),
+      energy(105, 1, 1, 0, 2, 0),
+      energy(105, 1, 1, 0, 2, -10),
+      energy(105, 0, 1, 0, 2, 10),
     ];
     const trials = [...skipped, ...refined].map((cost) => {
       const finalDocument = { ...original.final };

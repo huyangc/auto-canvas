@@ -87,6 +87,14 @@ the prior rule for exempt crossings, and the original comparison pool.
 Retain the existing assertions and add both energy modes and changes
 of crossing type. Validate the final scheduling choice on every input.
 
+The two builds above produced identical planning results, drawings and
+integrity checks on all 256 inputs, but neither met the cumulative time
+allowance. Test shortening the recovery window for an extra detour.
+Keep the first added corner, a shorter or equal wire, and a reduction in
+total crossings eligible under this additional check. Test both metrics
+on either side of the window, measure possible lost improvements on the
+development fold and compare the whole editor run and both seeds again.
+
 The T286 measurement alone was 54.5% above early V2. Test early stopping
 inside the existing projection limits. Keep the full alignment and
 specialised placement budgets, keep the full search in the absence of
