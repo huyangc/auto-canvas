@@ -1,4 +1,4 @@
-import { createEmptyProject } from "@icm/model";
+import { createEmptyProject, SchematicDocumentSchema } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { expect, it } from "vitest";
 import { placement } from "../src/geometry.js";
@@ -272,34 +272,32 @@ it.each(["row", "staggered", "separate"])(
 function referenceColumn(feedY: number, evaluations: number, contacts = 4) {
   const options = { search: { seed: 1, evaluations } };
   const taps = Array.from({ length: contacts - 4 }, (_, i) => "tap" + i);
-  const ir = compileCircuitV2(
-    circuit(
-      {
-        ref: "pmos",
-        copy: "pmos",
-        feed: "nmos",
-        v: "vdd-port",
-        g: "ground",
-        ...Object.fromEntries(taps.map((id) => [id, "capacitor"])),
-      },
-      {
-        power: ["v.P", "ref.S", "copy.S"],
-        reference: [
-          "ref.D",
-          "ref.G",
-          "copy.G",
-          "feed.D",
-          ...taps.map((id) => id + ".1"),
-        ],
-        out: ["copy.D"],
-        in: ["feed.G"],
-        ground: ["g.0", "feed.S"],
-        ...Object.fromEntries(taps.map((id) => [id, [id + ".2"]])),
-      },
-    ),
-    resolver,
-    options,
+  const doc = circuit(
+    {
+      ref: "pmos",
+      copy: "pmos",
+      feed: "nmos",
+      v: "vdd-port",
+      g: "ground",
+      ...Object.fromEntries(taps.map((id) => [id, "capacitor"])),
+    },
+    {
+      power: ["v.P", "ref.S", "copy.S"],
+      reference: [
+        "ref.D",
+        "ref.G",
+        "copy.G",
+        "feed.D",
+        ...taps.map((id) => id + ".1"),
+      ],
+      out: ["copy.D"],
+      in: ["feed.G"],
+      ground: ["g.0", "feed.S"],
+      ...Object.fromEntries(taps.map((id) => ["sense-" + id, [id + ".2"]])),
+    },
   );
+  SchematicDocumentSchema.parse(doc);
+  const ir = compileCircuitV2(doc, resolver, options);
   if ("error" in ir) throw Error(ir.error.message);
   const seed: PlacementCandidateV2 = {
     tag: "reference",

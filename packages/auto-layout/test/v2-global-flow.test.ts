@@ -1,4 +1,8 @@
-import { createEmptyProject, type SchematicDocument } from "@icm/model";
+import {
+  createEmptyProject,
+  SchematicDocumentSchema,
+  type SchematicDocument,
+} from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { describe, expect, it } from "vitest";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
@@ -21,6 +25,7 @@ const resolver = createProjectSymbolResolver(
 const options = { search: { seed: 1, evaluations: 2 } };
 
 function compile(document: SchematicDocument) {
+  SchematicDocumentSchema.parse(document);
   const result = compileCircuitV2(document, resolver, options);
   if ("error" in result) throw new Error(result.error.message);
   return result;
@@ -209,22 +214,30 @@ describe("signal path starts", () => {
     "groups corresponding loads on one return, excluding parallel loads (parallel %s)",
     (parallel) => {
       const ir = compile(
-        circuit(
-          {
-            first: "inverter",
-            next: "inverter",
-            zero: "ground",
-            drive: "port",
-            a: "resistor",
-            b: "resistor",
-            other: "resistor",
-          },
-          {
-            low: ["zero.0", "a.2", "b.1", "other.2"],
-            input: ["drive.P", "first.A", ...(parallel ? [] : ["other.1"])],
-            out: ["first.Y", "next.A", "a.1", ...(parallel ? ["other.1"] : [])],
-            end: ["next.Y", "b.2"],
-          },
+        namedPorts(
+          circuit(
+            {
+              first: "inverter",
+              next: "inverter",
+              zero: "ground",
+              drive: "port",
+              a: "resistor",
+              b: "resistor",
+              other: "resistor",
+            },
+            {
+              low: ["zero.0", "a.2", "b.1", "other.2"],
+              input: ["drive.P", "first.A", ...(parallel ? [] : ["other.1"])],
+              out: [
+                "first.Y",
+                "next.A",
+                "a.1",
+                ...(parallel ? ["other.1"] : []),
+              ],
+              end: ["next.Y", "b.2"],
+            },
+          ),
+          [["input", "input", "drive"]],
         ),
       );
       const seed = generatePlacementCandidatesV2(ir, options)[0]!;
