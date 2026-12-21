@@ -290,6 +290,7 @@ export function checkedDrawing(
     "R181" | "R182" | "R183" | "R184" | "R184-drafting" | "R186" | "v2-reroute",
   functional?: {
     regrouped: number;
+    regroupedNets?: ReadonlySet<string>;
     extraWire: number;
     extraCorners?: number;
   },
@@ -353,6 +354,31 @@ export function checkedDrawing(
       if (stopped()) return;
       const next = centredJunctions(after, resolver);
       if (pass === "v2-reroute") {
+        if (functional?.regroupedNets) {
+          const finalNetByJunc = new Map(
+            final.junctions.map((j) => [j.id, j.netId]),
+          );
+          const afterNetByJunc = new Map(
+            after.junctions.map((j) => [j.id, j.netId]),
+          );
+          const countProtected = (
+            entries: ReadonlySet<string>,
+            netByJunc: ReadonlyMap<string, string>,
+          ) => {
+            let count = 0;
+            for (const entry of entries) {
+              const parsed = JSON.parse(entry) as [string, string, string];
+              const netId = netByJunc.get(parsed[0]);
+              if (netId && !functional.regroupedNets?.has(netId)) count++;
+            }
+            return count;
+          };
+          if (
+            countProtected(next, afterNetByJunc) <
+            countProtected(centred, finalNetByJunc)
+          )
+            return;
+        }
         if (next.size + (functional?.regrouped ?? 0) < centred.size) return;
       } else for (const key of centred) if (!next.has(key)) return;
     }

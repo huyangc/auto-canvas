@@ -436,6 +436,208 @@ describe("T292 Cycle 3 Round 1 structural motif clarity and continuous full-span
     ).toEqual([]);
   });
 
+  it("3b. preserves junction-owned VDD name-claims, keeps right-side rail captions near their original X, and seats parallel cascade feedback passives without collision", () => {
+    // Part A: Junction-owned VDD name-claim + right-side route-anchored caption at x ~ 320
+    const doc = circuit(
+      {
+        r1: "resistor",
+        r2: "resistor",
+        r3: "resistor",
+        g1: "ground",
+        g2: "ground",
+        g3: "ground",
+      },
+      {
+        vdd: ["r1.1", "r2.1", "r3.1"],
+        gnd1: ["r1.2", "g1.0"],
+        gnd2: ["r2.2", "g2.0"],
+        gnd3: ["r3.2", "g3.0"],
+      },
+    );
+    for (const [id, x, y] of [
+      ["r1", 200, 140],
+      ["r2", 280, 170],
+      ["r3", 360, 170],
+      ["g1", 200, 230],
+      ["g2", 280, 230],
+      ["g3", 360, 230],
+    ] as const) {
+      const inst = doc.instances.find((i) => i.id === id);
+      if (inst) inst.placement = place(x, y);
+    }
+    doc.junctions.push({
+      id: "j-r2-claim",
+      netId: "vdd",
+      position: { x: 280, y: 120 },
+      role: "branch",
+    });
+    const rA = createRoutePath({
+      id: "rt-vdd-a",
+      netId: "vdd",
+      start: terminal("r1", "1"),
+      end: { kind: "junction", junctionId: "j-r2-claim" },
+      bends: [
+        { x: 200, y: 90 },
+        { x: 280, y: 90 },
+      ],
+      modes: ["manual", "manual", "manual"],
+    });
+    const rB = createRoutePath({
+      id: "rt-vdd-b",
+      netId: "vdd",
+      start: { kind: "junction", junctionId: "j-r2-claim" },
+      end: terminal("r2", "1"),
+      bends: [],
+      modes: ["manual"],
+    });
+    const rC = createRoutePath({
+      id: "rt-vdd-c",
+      netId: "vdd",
+      start: { kind: "junction", junctionId: "j-r2-claim" },
+      end: terminal("r3", "1"),
+      bends: [{ x: 360, y: 120 }],
+      modes: ["manual", "manual"],
+    });
+    doc.routes.push(
+      rA,
+      rB,
+      rC,
+      createRoutePath({
+        id: "rt-g1",
+        netId: "gnd1",
+        start: terminal("r1", "2"),
+        end: terminal("g1", "0"),
+        bends: [],
+        modes: ["manual"],
+      }),
+      createRoutePath({
+        id: "rt-g2",
+        netId: "gnd2",
+        start: terminal("r2", "2"),
+        end: terminal("g2", "0"),
+        bends: [],
+        modes: ["manual"],
+      }),
+      createRoutePath({
+        id: "rt-g3",
+        netId: "gnd3",
+        start: terminal("r3", "2"),
+        end: terminal("g3", "0"),
+        bends: [],
+        modes: ["manual"],
+      }),
+    );
+    // Junction-owned VDD name-claim + right-hand leg caption on rt-vdd-c (x in [280, 360])
+    doc.connectivityEvidence.push({
+      id: "claim-junc-vdd",
+      kind: "name-claim",
+      name: "VDD",
+      netId: "vdd",
+      scope: "local",
+      owner: { kind: "power-marker", objectId: "j-r2-claim" },
+      powerDomain: "vdd",
+    });
+    doc.annotations.push({
+      id: "label-right-vdd",
+      kind: "power-label",
+      netId: "vdd",
+      binding: { kind: "net-name", netId: "vdd" },
+      anchor: {
+        kind: "route",
+        routeId: "rt-vdd-c",
+        legId: rC.legs[0]?.id ?? "",
+        t: 0.5,
+        normalOffset: -10,
+        direction: "forward",
+        orientation: "horizontal",
+        fallbackPosition: { x: 320, y: 110 },
+      },
+      alignment: "middle",
+      rotation: 0,
+      locked: false,
+    });
+
+    const reserved = new Set<string>([
+      ...doc.instances.map((i) => i.id),
+      ...doc.routes.map((r) => r.id),
+      ...doc.junctions.map((j) => j.id),
+      ...doc.annotations.map((a) => a.id),
+    ]);
+    const prailed = applyPowerRailPresentationV2({
+      source: doc,
+      current: doc,
+      edits: [],
+      resolver,
+      fresh: makeFreshId(doc.id, reserved),
+    });
+    expect(
+      checkGate0Integrity(doc, prailed.document, resolver).reasons,
+    ).toEqual([]);
+    const migratedLabel = prailed.document.annotations.find(
+      (a) => a.id === "label-right-vdd",
+    );
+    const labelX =
+      migratedLabel?.anchor.kind === "free"
+        ? migratedLabel.anchor.position.x
+        : (migratedLabel?.anchor.fallbackPosition.x ?? 0);
+    // Must stay on the right half (>= 280), never jumping to the left overhang (180..200)
+    expect(labelX).toBeGreaterThanOrEqual(280);
+
+    // Part B: 2-stage CMOS inverter cascade with two parallel feedback passives (rfb || cfb)
+    const dualFb = wirePortTerminals(
+      circuit(
+        {
+          p1: "pmos",
+          n1: "nmos",
+          p2: "pmos",
+          n2: "nmos",
+          rfb: "resistor",
+          cfb: "capacitor",
+          g1: "ground",
+          g2: "ground",
+          inPort: "port",
+          outPort: "port",
+        },
+        {
+          vdd: ["p1.S", "p1.B", "p2.S", "p2.B"],
+          nIn: ["inPort.P", "p1.G", "n1.G", "rfb.2", "cfb.2"],
+          nMid: ["p1.D", "n1.D", "p2.G", "n2.G"],
+          nOut: ["p2.D", "n2.D", "rfb.1", "cfb.1", "outPort.P"],
+          gnd1: ["g1.0", "n1.S", "n1.B", "n2.B"],
+          gnd2: ["g2.0", "n2.S"],
+        },
+      ),
+    );
+    addVddPowerLabel(dualFb, "vdd", { x: 360, y: 240 });
+    const dualSeed: PlacementCandidateV2 = {
+      placements: new Map([
+        ["p1", place(430, 350)],
+        ["n1", place(430, 420)],
+        ["p2", place(330, 290)],
+        ["n2", place(310, 360)],
+        ["rfb", place(380, 460)],
+        ["cfb", place(360, 310)],
+        ["g1", place(440, 470)],
+        ["g2", place(320, 410)],
+        ["inPort", place(270, 450)],
+        ["outPort", place(500, 360, 0, "horizontal")],
+      ]),
+      reservedLabelBoxes: [],
+      addedMarkers: [],
+      proxyEnergy: 0,
+      tag: "dual-fb-cmos",
+    };
+    const { polished } = runStructuralPolishOnSeed(dualFb, dualSeed);
+    const p1X =
+      polished.final.instances.find((i) => i.id === "p1")?.placement?.position
+        .x ?? 0;
+    const p2X =
+      polished.final.instances.find((i) => i.id === "p2")?.placement?.position
+        .x ?? 0;
+    expect(p1X).toBeLessThan(p2X);
+    expect(checkGate0Integrity(dualFb, polished.final, resolver).ok).toBe(true);
+  });
+
   it("4. centers an off-center horizontal feedback / Miller bridge passive over its active host", () => {
     const doc = wirePortTerminals(
       circuit(

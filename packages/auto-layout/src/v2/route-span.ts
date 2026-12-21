@@ -284,6 +284,7 @@ export function bestRoutedDrawingV2(
     const drawing = finish(outcome);
     if (stopped()) break;
     let regrouped = 0;
+    let regroupedNets: Set<string> | undefined;
     let extraWire = 0;
     let extraCorners = 0;
     let next: RoutingEnergyV2;
@@ -327,7 +328,40 @@ export function bestRoutedDrawingV2(
         b.seriesSeparation < a.seriesSeparation - 1e-6 ||
         b.parallelSeparation < a.parallelSeparation - 1e-6;
       if (repairedDefect) {
-        regrouped = ir.nets.size;
+        const movedIds = new Set<string>();
+        for (const inst of original.final.instances) {
+          const p0 = inst.placement;
+          const p1 = alternate.placements.get(inst.id);
+          if (
+            !p0 ||
+            !p1 ||
+            p0.position.x !== p1.position.x ||
+            p0.position.y !== p1.position.y ||
+            p0.rotation !== p1.rotation ||
+            p0.mirror !== p1.mirror
+          ) {
+            movedIds.add(inst.id);
+          }
+        }
+        const touchedBaseNets = new Set<string>();
+        const touchedLogicalNets = new Set<string>();
+        for (const net of ir.nets.values()) {
+          if (net.terminals.some((t) => movedIds.has(t.instanceId))) {
+            touchedBaseNets.add(net.netId);
+            touchedLogicalNets.add(net.logicalNetId);
+          }
+        }
+        for (const net of original.final.nets) {
+          const irNet = ir.nets.get(net.id);
+          if (
+            net.terminals.some((t) => movedIds.has(t.instanceId)) ||
+            (irNet && touchedLogicalNets.has(irNet.logicalNetId))
+          ) {
+            touchedBaseNets.add(net.id);
+          }
+        }
+        regroupedNets = touchedBaseNets;
+        regrouped = touchedBaseNets.size;
         extraWire = Math.min(
           36 * ir.grid,
           Math.max(10 * ir.grid, Math.round(a.wireLength * 0.35)),
@@ -369,7 +403,14 @@ export function bestRoutedDrawingV2(
         resolver,
         stopped,
         "v2-reroute",
-        baseFunc ? { regrouped, extraWire, extraCorners } : undefined,
+        baseFunc
+          ? {
+              regrouped,
+              ...(regroupedNets ? { regroupedNets } : {}),
+              extraWire,
+              extraCorners,
+            }
+          : undefined,
       )
     )
       continue;
