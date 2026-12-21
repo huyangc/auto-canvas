@@ -1,8 +1,10 @@
 import {
   isVisibleEndpoint,
+  netLabelSideOffset,
   resolveDocumentLogicalNets,
   resolveDocumentRoutingGeometry,
   resolveEndpointConnection,
+  resolveRouteAttachment,
 } from "@icm/derived";
 import {
   MAX_SCHEMATIC_EDITS_PER_TRANSACTION,
@@ -122,19 +124,29 @@ function endpointAtPoint(
   return undefined;
 }
 
+interface ReplacementBarSegment {
+  route: Route;
+  x0: number;
+  x1: number;
+  y: number;
+  isWing?: boolean;
+}
+
 /**
  * Re-anchor or free unlocked annotations referencing removed routes/junctions so
- * `remove_route_geometry` / `remove_junction` never violates referential integrity.
+ * `remove_route_geometry` / `remove_junction` never violates referential integrity,
+ * projecting route-anchored captions onto the nearest replacement horizontal bar
+ * segment at their resolved horizontal position so captions do not jump across the rail.
  * Returns `undefined` when a locked annotation references a removed object (R5).
  */
 function migrateAnnotationsOffRemovedGeometry(
   doc: SchematicDocument,
+  routing: ReturnType<typeof resolveDocumentRoutingGeometry>,
   removedRouteIds: ReadonlySet<string>,
   removedJunctionIds: ReadonlySet<string>,
-  replacementBarRoute: Route | undefined,
+  barSegments: readonly ReplacementBarSegment[],
 ): SchematicEdit[] | undefined {
   const edits: SchematicEdit[] = [];
-  const firstLegId = replacementBarRoute?.legs[0]?.id;
   for (const ann of doc.annotations) {
     if (ann.anchor.kind === "free") continue;
     const onRemovedRoute =
@@ -144,35 +156,95 @@ function migrateAnnotationsOffRemovedGeometry(
       removedJunctionIds.has(ann.anchor.objectId);
     if (!onRemovedRoute && !onRemovedJunction) continue;
     if (ann.locked) return undefined;
-    if (
-      onRemovedRoute &&
-      ann.anchor.kind === "route" &&
-      replacementBarRoute &&
-      firstLegId
-    ) {
-      edits.push({
-        kind: "upsert_schematic_annotation",
-        annotation: {
-          ...ann,
-          anchor: {
-            ...ann.anchor,
-            routeId: replacementBarRoute.id,
-            legId: firstLegId,
-          },
-        },
-      });
-    } else {
-      edits.push({
-        kind: "upsert_schematic_annotation",
-        annotation: {
-          ...ann,
-          anchor: {
-            kind: "free",
-            position: ann.anchor.fallbackPosition,
-          },
-        },
-      });
+
+    let origPt: Point = ann.anchor.fallbackPosition;
+    if (ann.anchor.kind === "route") {
+      const geom = routing.routes.get(ann.anchor.routeId);
+      const resolved = geom
+        ? resolveRouteAttachment(geom, ann.anchor)
+        : undefined;
+      if (resolved) {
+        origPt = {
+          x: Math.round(resolved.labelPoint.x),
+          y: Math.round(resolved.labelPoint.y),
+        };
+      }
+    } else if (ann.anchor.kind === "object") {
+      const targetObjId = ann.anchor.objectId;
+      const localOff = ann.anchor.localOffset;
+      const junc = doc.junctions.find((j) => j.id === targetObjId);
+      if (junc) {
+        origPt = {
+          x: Math.round(junc.position.x + localOff.x),
+          y: Math.round(junc.position.y + localOff.y),
+        };
+      }
     }
+
+    if (onRemovedRoute && ann.anchor.kind === "route" && barSegments.length) {
+      const coreSegs = barSegments.filter((s) => !s.isWing);
+      const pool = coreSegs.length ? coreSegs : barSegments;
+      let bestSeg: ReplacementBarSegment | undefined;
+      let bestDist = Infinity;
+      for (const seg of pool) {
+        const lo = Math.min(seg.x0, seg.x1);
+        const hi = Math.max(seg.x0, seg.x1);
+        const d =
+          origPt.x < lo ? lo - origPt.x : origPt.x > hi ? origPt.x - hi : 0;
+        if (d < bestDist) {
+          bestDist = d;
+          bestSeg = seg;
+        }
+      }
+      const firstLegId = bestSeg?.route.legs[0]?.id;
+      if (bestSeg && firstLegId) {
+        const lo = Math.min(bestSeg.x0, bestSeg.x1);
+        const hi = Math.max(bestSeg.x0, bestSeg.x1);
+        const span = Math.max(1, hi - lo);
+        const clampedX = Math.min(hi, Math.max(lo, origPt.x));
+        const rawT =
+          bestSeg.x1 >= bestSeg.x0
+            ? (clampedX - bestSeg.x0) / span
+            : (bestSeg.x0 - clampedX) / span;
+        const t = Math.min(0.9, Math.max(0.1, rawT));
+        const dist = Math.max(4, Math.abs(ann.anchor.normalOffset));
+        const normalOffset = netLabelSideOffset(
+          { x: bestSeg.x0, y: bestSeg.y },
+          { x: bestSeg.x1, y: bestSeg.y },
+          dist,
+        );
+        const projX = Math.round(bestSeg.x0 + (bestSeg.x1 - bestSeg.x0) * t);
+        edits.push({
+          kind: "upsert_schematic_annotation",
+          annotation: {
+            ...ann,
+            anchor: {
+              ...ann.anchor,
+              routeId: bestSeg.route.id,
+              legId: firstLegId,
+              t,
+              normalOffset,
+              fallbackPosition: {
+                x: projX,
+                y: Math.round(bestSeg.y - dist),
+              },
+            },
+          },
+        });
+        continue;
+      }
+    }
+
+    edits.push({
+      kind: "upsert_schematic_annotation",
+      annotation: {
+        ...ann,
+        anchor: {
+          kind: "free",
+          position: origPt,
+        },
+      },
+    });
   }
   return edits;
 }
@@ -368,6 +440,7 @@ function buildFullSpanPowerRailEdits(
   }
 
   let firstBarRoute: Route | undefined;
+  const barSegments: ReplacementBarSegment[] = [];
   for (let i = 1; i < barXs.length; i++) {
     const x0 = barXs[i - 1];
     const x1 = barXs[i];
@@ -385,12 +458,15 @@ function buildFullSpanPowerRailEdits(
       modes: ["manual"],
       presentation: "power-rail",
     });
-    firstBarRoute ??= barRoute;
+    const isWing = withOverhangs && (i === 1 || i === barXs.length - 1);
+    if (!isWing) firstBarRoute ??= barRoute;
+    barSegments.push({ route: barRoute, x0, x1, y: barY, isWing });
     edits.push({
       kind: "set_route_path",
       route: barRoute,
     });
   }
+  firstBarRoute ??= barSegments[0]?.route;
 
   // Group drops sharing the same colX so stacked vertical drops chain cleanly
   const dropsByCol = new Map<number, ColumnDrop[]>();
@@ -529,7 +605,8 @@ function buildFullSpanPowerRailEdits(
       if (
         ev.kind === "name-claim" &&
         ev.owner.kind === "power-marker" &&
-        removedRouteIds.has(ev.owner.objectId)
+        (removedRouteIds.has(ev.owner.objectId) ||
+          removedJunctionIds.has(ev.owner.objectId))
       ) {
         edits.push({
           kind: "upsert_connectivity_evidence",
@@ -544,9 +621,10 @@ function buildFullSpanPowerRailEdits(
 
   const annEdits = migrateAnnotationsOffRemovedGeometry(
     doc,
+    routing,
     removedRouteIds,
     removedJunctionIds,
-    firstBarRoute,
+    barSegments,
   );
   if (!annEdits) return [];
   edits.push(...annEdits);
@@ -796,6 +874,7 @@ function buildSingleNetPowerRailEdits(
     let segStartIdx = 0;
     let segStartEp: RouteEndpoint = startEp;
     let firstBarRoute: Route | undefined;
+    const splitBarSegments: ReplacementBarSegment[] = [];
 
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1];
@@ -842,6 +921,12 @@ function buildSingleNetPowerRailEdits(
         presentation: "power-rail",
       });
       firstBarRoute ??= barRoute;
+      splitBarSegments.push({
+        route: barRoute,
+        x0: a.x,
+        x1: b.x,
+        y: topY,
+      });
       edits.push({
         kind: "set_route_path",
         route: barRoute,
@@ -887,9 +972,10 @@ function buildSingleNetPowerRailEdits(
     }
     const annEdits = migrateAnnotationsOffRemovedGeometry(
       doc,
+      routing,
       new Set([info.route.id]),
       new Set(),
-      firstBarRoute,
+      splitBarSegments,
     );
     if (!annEdits) return [];
     edits.push(...annEdits);

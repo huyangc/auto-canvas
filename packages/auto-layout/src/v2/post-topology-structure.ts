@@ -1158,7 +1158,11 @@ function structuralClarityCandidatesV2(
           }
         }
 
-        // Seat feedback passive bridging (inNet_a, outNet_b) cleanly below the ground row
+        // Seat feedback passive(s) bridging (inNet_a, outNet_b) cleanly below the ground row
+        // Allocate distinct vertical tracks when multiple parallel feedback passives exist (e.g. R_fb || C_fb).
+        const coreStageOverrides = new Map<string, Placement>(overrides);
+        let fbCount = 0;
+        const usedFbSeats = new Set<string>();
         for (const inst of doc.instances) {
           if (
             !inst.placement ||
@@ -1198,13 +1202,21 @@ function structuralClarityCandidatesV2(
           );
           if (!picked) continue;
           const fbX =
-            wideBayIdx >= 0 && stageXs[wideBayIdx] !== undefined
+            wideBayIdx >= 0 &&
+            stageXs[wideBayIdx] !== undefined &&
+            stageXs[wideBayIdx] === leftX
               ? (stageXs[wideBayIdx] ?? leftX) + 8 * grid
               : snapToGrid((leftX + rightX) / 2, grid);
+          let fbY = rowNY + (8 + 3 * fbCount) * grid;
+          while (usedFbSeats.has(`${fbX},${fbY}`)) {
+            fbY += 3 * grid;
+          }
+          usedFbSeats.add(`${fbX},${fbY}`);
+          fbCount++;
           overrides.set(inst.id, {
             position: {
               x: fbX,
-              y: rowNY + 8 * grid,
+              y: fbY,
             },
             rotation: picked.rotation,
             mirror: picked.mirror,
@@ -1222,17 +1234,25 @@ function structuralClarityCandidatesV2(
               isSignalPortV2(pInst) &&
               logicalRoles.pinNet(pInst.id, "P") === lastStage.outNet
             ) {
-              overrides.set(pInst.id, {
+              const outPose: Placement = {
                 position: { x: lastX + 6 * grid, y: midY },
                 rotation: 0,
                 mirror: "horizontal",
-              });
+              };
+              overrides.set(pInst.id, outPose);
+              coreStageOverrides.set(pInst.id, outPose);
               chainIds.add(pInst.id);
             }
           }
         }
 
         pushCandidate(overrides, "order-cmos-inverter-cascade");
+        if (fbCount >= 2) {
+          pushCandidate(
+            coreStageOverrides,
+            "order-cmos-inverter-cascade-stages",
+          );
+        }
       }
     }
   }
