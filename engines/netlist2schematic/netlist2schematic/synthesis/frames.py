@@ -60,7 +60,7 @@ def _flexible(circuit, seed, pitch, steps, deadline):
     pl, nodes = refine(par, pl, parts, nets, idx, options=c.options, deadline=deadline)
     data = c.facts()
     data.update(annealing=schedule, role_adjustments=roles, signal_islands=islands,
-                pure_node_modules=nodes, layout_style="structured",
+                pure_node_modules=nodes or {}, layout_style="structured",
                 layout_branches=branches, candidate_seed=seed,
                 passive_skeleton=dict(plan=c.modules, applied=False),
                 alignment_relations=[dict(devices=[parts[a]["id"], parts[b]["id"]], weight=w)

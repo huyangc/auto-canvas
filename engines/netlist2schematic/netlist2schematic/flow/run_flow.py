@@ -176,9 +176,12 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
             # Resolve here, after finding the ordinary primary pipeline. Saved
             # positions, forced candidates, fallback-only and legacy modes do
             # not enter this branch. Respect explicit layout opt-outs as well.
-            if (composition in (None, 'auto')
-                    and column_layout == branch_layout == 'auto'
-                    and os.environ.get(DEFAULTS_FLAG, 'on') == 'on'):
+            unified_enabled = (column_layout == branch_layout == 'auto'
+                               and os.environ.get(DEFAULTS_FLAG, 'on') == 'on')
+            if composition == 'auto' and not unified_enabled:
+                raise ValueError('composition auto requires automatic column and branch layout '
+                                 'and enabled RSI defaults')
+            if composition in (None, 'auto') and unified_enabled:
                 from netlist2schematic.synthesis.engine import Limits, synthesize
                 limits = Limits(quality_seconds, repair_seconds,
                                 rescue_seconds if rescue_policy == 'auto' else 0.,

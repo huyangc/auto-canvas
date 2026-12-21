@@ -7,7 +7,7 @@
 在 `engines/netlist2schematic` 目录中，使用已安装依赖的 Python。
 
 ```powershell
-python .\run_flow.py .\examples\7.cir --out-dir .\output\example7
+python .\run_flow.py .\examples\3.cir --out-dir .\output\example3
 python .\run_flow.py .\examples\5.cir --cell dut --out-dir .\output\example5
 ```
 
@@ -49,7 +49,7 @@ python .\run_flow.py .\examples\5.cir --cell dut --out-dir .\output\example5
 
 默认 CLI 主搜索限 120 秒。框架修复、局部救援和扩距重试各限 30 秒，按需执行，扩距默认 1.5 倍。默认安全缩线参数是 5 秒。还有输入、成品检查和文件写入的开销，整图另有外层限时。网页可能施加更短的总时限。主要执行开关包括 `--time-seconds`、`--quality-seconds`、`--repair-seconds`、`--rescue-seconds` 和 `--spacing-seconds`。
 
-同一次请求的所有收尾尝试共用缩线时间。详细布线至多尝试两个不同的布局，最后一个可用完主搜索剩余时间。关闭扩距后仍可用 `--repair-seconds` 单独设置框架修复时间。
+同一次请求的所有收尾尝试共用缩线时间。主搜索阶段的详细布线至多尝试两个不同的布局，最后一个可用完主搜索剩余时间。关闭扩距后仍可用 `--repair-seconds` 单独设置框架修复时间。
 
 找不到合格路线时会记录失败和尝试过程。命令行不会把总线版或未完成的草图当作默认成品。网页可从已通过静态检查的分层布局保留可编辑草稿。桥接层会独立核对器件、固定出线和已完成的网络，并标明还需要手工连接的位置。草稿沿用接口的 2、3 号存储位置，不参与正式选图。读取或资源出错仍需修正输入。拓扑过于拥挤、符号损坏或时间不足均可能无法出图。
 
@@ -57,5 +57,5 @@ python .\run_flow.py .\examples\5.cir --cell dut --out-dir .\output\example5
 
 - `--capture-candidates` 保存当次正式交付的单份快照，内部草图不会被当作合格成品。
 - `--composition historical` 显式执行先前的候选 4 优先策略。`--composition off` 显式执行先前的成对策略。指定 `--candidate-id` 仍走对应回放入口。上述路径仅用于明确要求的兼容操作。
-- 显式旧布局、关闭主列或使用其他不兼容的布局实验时，入口按相应模式处理。普通新建结构化布局使用默认开关即可。
+- 普通新建结构化布局使用默认开关即可。关闭主列、支路组织或 RSI 默认策略时，入口按相应模式处理。若同时显式指定 `--composition auto`，入口会报告配置冲突。
 - 已保存布局的重布、缩线和独立重绘不会自动改变器件位置。不修改网表、参考图或历史输出用于生成新结果。
