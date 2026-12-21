@@ -3103,24 +3103,33 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   connected symmetric cascode/load axes, row-aligning parallel `R||L||C`
   passive banks, flanking symmetric drain two-pin loads outside
   cross-coupled pairs, straightening single-branch vertical DC current
-  columns, unfolding same-column stacked acyclic directed-block cascades,
-  and extracting elevated ground markers, buried rail voltage sources and
-  interior signal ports when total functional energy improves without
+  columns while excluding `G`/`B` control pins when locating supply roots,
+  unfolding same-column stacked acyclic directed-block cascades,
+  extracting elevated ground markers, buried rail voltage sources and
+  interior signal ports, and proposing channel-preserving horizontal MOS
+  reflections and same-row crossed device column swaps when crossings or
+  reversed controls remain and total functional energy improves without
   regressing any functional defect count), then run the joint-group,
   orientation and fixed-device searches once more before delivery,
   followed by settled-document multi-root/spine-first Steiner tree
-  re-synthesis, junction-dot crossing clearance and pairwise two-tree
+  re-synthesis (resolving exact post-orientation symbol poses, pricing and
+  splitting degree-4 `+` free cross-junctions into staggered dual
+  `T`-junctions, and trying outer-corridor perimeter bypasses on crossed
+  signal nets), junction-dot crossing clearance and pairwise two-tree
   crossing rip-up, bold `power-rail` supply-bar presentation on top
   horizontal `VDD` supply trunks for `power-label` or source-`power-rail`
-  nets (with obstacle-checked `±2 * grid` overhangs and singleton bar
-  synthesis), and struck/separated-label clearance (counting only visible
-  or locked object-anchored companion rows) whenever an object or wire
-  changed or label defects remain, while requiring every functional defect
-  count and total functional energy not to regress; when fixed objects or
-  constraints skip module movement, run only the fixed-device, settled
-  Steiner route, `power-rail` presentation and label-clearance steps under
-  the same guard. In `supplyPlacements`, symmetric companion expansion
-  deduplicates canonical proposal sets before yielding.
+  nets (falling back to exact span when `±2 * grid` overhangs would cross a
+  wire, migrating route-owned `name-claim`s across L/U route splits, and
+  synthesizing singleton bars), and struck/separated-label clearance
+  (counting only visible or locked object-anchored companion rows) whenever
+  an object or wire changed or label defects remain, while requiring every
+  functional defect count and total functional energy not to regress (with
+  `< 6`-instance functional aspect-ratio exemptions restricted to 1D
+  single-row or single-column layouts); when fixed objects or constraints
+  skip module movement, run only the fixed-device, settled Steiner route,
+  `power-rail` presentation and label-clearance steps under the same guard.
+  In `supplyPlacements`, symmetric companion expansion deduplicates
+  canonical proposal sets before yielding.
 
   After the joint pass, search device orientations on the verified drawing.
   Reflect a channel device only if both drain and source stay in place.

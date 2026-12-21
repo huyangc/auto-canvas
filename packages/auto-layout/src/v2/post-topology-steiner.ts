@@ -48,7 +48,6 @@ import {
   straightenNetPolylines,
   type SteinerTreeOrderV2,
 } from "./pathfinder-router.js";
-import { poseOf } from "./placer-scoring.js";
 import { crossCoupledZonesV2 } from "./router-crossings.js";
 import {
   addNetToCongestion,
@@ -85,10 +84,213 @@ interface TreeCostMetrics {
   crossings: number;
   railCrossings: number;
   crowdedCrossings: number;
+  fourWayJunctions: number;
   bends: number;
   sidewaysDepartures: number;
   wireLength: number;
   cost: number;
+}
+
+function countTreeFourWayJunctions(
+  polylines: readonly (readonly Point[])[],
+  terminals: readonly RoutingPin[],
+): number {
+  const segs: { from: Point; to: Point }[] = [];
+  for (const poly of polylines) {
+    for (let i = 1; i < poly.length; i++) {
+      const a = poly[i - 1];
+      const b = poly[i];
+      if (a && b && (a.x !== b.x || a.y !== b.y)) {
+        segs.push({ from: a, to: b });
+      }
+    }
+  }
+  if (segs.length < 2) return 0;
+
+  const terminalKeys = new Set<string>();
+  for (const t of terminals) {
+    terminalKeys.add(`${t.contact.x},${t.contact.y}`);
+    terminalKeys.add(`${t.landing.x},${t.landing.y}`);
+  }
+
+  const candPts = new Map<string, Point>();
+  const horizSegs: { y: number; lo: number; hi: number }[] = [];
+  const vertSegs: { x: number; lo: number; hi: number }[] = [];
+  for (const { from, to } of segs) {
+    candPts.set(`${from.x},${from.y}`, from);
+    candPts.set(`${to.x},${to.y}`, to);
+    if (from.y === to.y) {
+      horizSegs.push({
+        y: from.y,
+        lo: Math.min(from.x, to.x),
+        hi: Math.max(from.x, to.x),
+      });
+    } else if (from.x === to.x) {
+      vertSegs.push({
+        x: from.x,
+        lo: Math.min(from.y, to.y),
+        hi: Math.max(from.y, to.y),
+      });
+    }
+  }
+  for (const h of horizSegs) {
+    for (const v of vertSegs) {
+      if (v.x >= h.lo && v.x <= h.hi && h.y >= v.lo && h.y <= v.hi) {
+        candPts.set(`${v.x},${h.y}`, { x: v.x, y: h.y });
+      }
+    }
+  }
+
+  let count = 0;
+  for (const [key, pt] of candPts) {
+    if (terminalKeys.has(key)) continue;
+    let mask = 0;
+    for (const h of horizSegs) {
+      if (h.y !== pt.y || pt.x < h.lo || pt.x > h.hi) continue;
+      if (h.lo < pt.x) mask |= 1;
+      if (h.hi > pt.x) mask |= 2;
+    }
+    for (const v of vertSegs) {
+      if (v.x !== pt.x || pt.y < v.lo || pt.y > v.hi) continue;
+      if (v.lo < pt.y) mask |= 4;
+      if (v.hi > pt.y) mask |= 8;
+    }
+    if (mask === 15) count++;
+  }
+  return count;
+}
+
+function staggerFourWayPolylines(
+  polylines: readonly (readonly Point[])[],
+  terminals: readonly RoutingPin[],
+  grid: number,
+): Point[][] | undefined {
+  if (countTreeFourWayJunctions(polylines, terminals) === 0) return undefined;
+  const terminalKeys = new Set<string>();
+  for (const t of terminals) {
+    terminalKeys.add(`${t.contact.x},${t.contact.y}`);
+    terminalKeys.add(`${t.landing.x},${t.landing.y}`);
+  }
+  const horizSpans: { y: number; lo: number; hi: number }[] = [];
+  const vertSpans: { x: number; lo: number; hi: number }[] = [];
+  for (const poly of polylines) {
+    for (let i = 1; i < poly.length; i++) {
+      const a = poly[i - 1];
+      const b = poly[i];
+      if (!a || !b) continue;
+      if (a.y === b.y && a.x !== b.x) {
+        horizSpans.push({
+          y: a.y,
+          lo: Math.min(a.x, b.x),
+          hi: Math.max(a.x, b.x),
+        });
+      } else if (a.x === b.x && a.y !== b.y) {
+        vertSpans.push({
+          x: a.x,
+          lo: Math.min(a.y, b.y),
+          hi: Math.max(a.y, b.y),
+        });
+      }
+    }
+  }
+
+  const onHorizSpine = (x: number, y: number) =>
+    horizSpans.some((h) => h.y === y && x >= h.lo && x <= h.hi);
+  const onVertSpine = (x: number, y: number) =>
+    vertSpans.some((v) => v.x === x && y >= v.lo && y <= v.hi);
+
+  const cloned = polylines.map((poly) => poly.map((p) => ({ x: p.x, y: p.y })));
+  let changed = false;
+
+  let splitPoint: Point | undefined;
+
+  for (const poly of cloned) {
+    if (poly.length < 3) continue;
+    // Check start end `poly[0] -> poly[1] -> poly[2]` or tail end `poly[n-1] -> poly[n-2] -> poly[n-3]`
+    for (const atStart of [true, false]) {
+      const p0 = atStart ? poly[0] : poly[poly.length - 1];
+      const p1 = atStart ? poly[1] : poly[poly.length - 2];
+      const p2 = atStart ? poly[2] : poly[poly.length - 3];
+      if (!p0 || !p1 || !p2) continue;
+      const k0 = `${p0.x},${p0.y}`;
+      if (terminalKeys.has(k0)) continue;
+      const hasFourDirs =
+        horizSpans.some((h) => h.y === p0.y && h.lo < p0.x && p0.x <= h.hi) &&
+        horizSpans.some((h) => h.y === p0.y && h.lo <= p0.x && p0.x < h.hi) &&
+        vertSpans.some((v) => v.x === p0.x && v.lo < p0.y && p0.y <= v.hi) &&
+        vertSpans.some((v) => v.x === p0.x && v.lo <= p0.y && p0.y < v.hi);
+      if (!hasFourDirs) continue;
+
+      if (p0.x === p1.x && p1.y === p2.y && p2.x !== p0.x) {
+        const dir = Math.sign(p2.x - p0.x);
+        for (const step of [dir * grid, -dir * grid, 2 * dir * grid]) {
+          const nx = p0.x + step;
+          if (onHorizSpine(nx, p0.y) && !terminalKeys.has(`${nx},${p0.y}`)) {
+            const targetY = p0.y;
+            p0.x = nx;
+            p1.x = nx;
+            splitPoint = { x: nx, y: targetY };
+            changed = true;
+            break;
+          }
+        }
+        if (changed) break;
+      } else if (p0.y === p1.y && p1.x === p2.x && p2.y !== p0.y) {
+        const dir = Math.sign(p2.y - p0.y);
+        for (const step of [dir * grid, -dir * grid, 2 * dir * grid]) {
+          const ny = p0.y + step;
+          if (onVertSpine(p0.x, ny) && !terminalKeys.has(`${p0.x},${ny}`)) {
+            const targetX = p0.x;
+            p0.y = ny;
+            p1.y = ny;
+            splitPoint = { x: targetX, y: ny };
+            changed = true;
+            break;
+          }
+        }
+        if (changed) break;
+      }
+    }
+    if (changed) break;
+  }
+
+  if (!changed) return undefined;
+  const simplified = cloned
+    .map((poly) => simplifyPolyline(poly))
+    .filter((p) => p.length >= 2);
+  if (!splitPoint) return simplified;
+  const out: Point[][] = [];
+  for (const poly of simplified) {
+    let didSplit = false;
+    for (let i = 1; i < poly.length; i++) {
+      const a = poly[i - 1];
+      const b = poly[i];
+      if (!a || !b) continue;
+      const onHorizInterior =
+        a.y === b.y &&
+        a.y === splitPoint.y &&
+        Math.min(a.x, b.x) < splitPoint.x &&
+        splitPoint.x < Math.max(a.x, b.x);
+      const onVertInterior =
+        a.x === b.x &&
+        a.x === splitPoint.x &&
+        Math.min(a.y, b.y) < splitPoint.y &&
+        splitPoint.y < Math.max(a.y, b.y);
+      if (onHorizInterior || onVertInterior) {
+        const firstHalf = poly.slice(0, i);
+        firstHalf.push({ x: splitPoint.x, y: splitPoint.y });
+        const secondHalf = [
+          { x: splitPoint.x, y: splitPoint.y },
+          ...poly.slice(i),
+        ];
+        out.push(firstHalf, secondHalf);
+        didSplit = true;
+        break;
+      }
+    }
+    if (!didSplit) out.push(poly);
+  }
+  return out;
 }
 
 function nonRegressingFunctional(
@@ -191,13 +393,19 @@ function buildSettledObstacleModel(
     if (!inst.placement) return undefined;
     const compiledInst = ir.instances.get(inst.id);
     const cleanedInst = cleanedById.get(inst.id);
-    const pose =
-      (compiledInst &&
+    const exactCompiledPose =
+      compiledInst &&
       cleanedInst &&
       compiledInst.symbolId === inst.symbolId &&
       cleanedInst.symbolVariantId === inst.symbolVariantId
-        ? poseOf(compiledInst, inst.placement)
-        : undefined) ??
+        ? compiledInst.poses.find(
+            (x) =>
+              x.rotation === inst.placement?.rotation &&
+              x.mirror === inst.placement?.mirror,
+          )
+        : undefined;
+    const pose =
+      exactCompiledPose ??
       buildPoseOption(
         inst,
         {
@@ -551,11 +759,13 @@ function measureTreeInCongestion(
   const crossings = crosses.size;
   const railCrossings = railCrosses.size;
   const crowdedCrossings = crowdedCrosses.size;
+  const fourWayJunctions = countTreeFourWayJunctions(polylines, tree.terminals);
   const cost =
     envelopeBreaches * 720 +
     (crossings - railCrossings) * 840 +
     railCrossings * 1_440 +
     crowdedCrossings * 300 +
+    fourWayJunctions * 240 +
     bends * 300 +
     sidewaysDepartures * 340 +
     (wireLength / Math.max(1, grid)) * 2.5;
@@ -565,6 +775,7 @@ function measureTreeInCongestion(
     crossings,
     railCrossings,
     crowdedCrossings,
+    fourWayJunctions,
     bends,
     sidewaysDepartures,
     wireLength,
@@ -607,6 +818,13 @@ function mutualCrossingDiscount(
 function candidateTreeOrders(tree: SettledTree): SteinerTreeOrderV2[] {
   if (tree.terminals.length < 3) return ["centroid"];
   const orders: SteinerTreeOrderV2[] = ["centroid", "spine"];
+  const usedRoots = new Set<number>();
+  const pushRoot = (idx: number) => {
+    if (!usedRoots.has(idx) && idx >= 0 && idx < tree.terminals.length) {
+      usedRoots.add(idx);
+      orders.push({ rootIndex: idx });
+    }
+  };
   let minXIdx = 0;
   let maxXIdx = 0;
   for (let i = 1; i < tree.terminals.length; i++) {
@@ -630,9 +848,12 @@ function candidateTreeOrders(tree: SettledTree): SteinerTreeOrderV2[] {
       maxXIdx = i;
     }
   }
-  orders.push({ rootIndex: 0 });
-  if (minXIdx !== 0) orders.push({ rootIndex: minXIdx });
-  if (maxXIdx !== 0 && maxXIdx !== minXIdx) orders.push({ rootIndex: maxXIdx });
+  pushRoot(0);
+  pushRoot(minXIdx);
+  pushRoot(maxXIdx);
+  for (let i = 1; i < tree.terminals.length && usedRoots.size < 6; i++) {
+    pushRoot(i);
+  }
   return orders;
 }
 
@@ -668,7 +889,8 @@ export function polishSettledSteinerRoutesV2(
   if (
     priorFunc.details.crossings === 0 &&
     priorFunc.details.crowdedCrossings === 0 &&
-    priorFunc.details.visibleCorners < 2
+    priorFunc.details.fourWayJunctions === 0 &&
+    priorFunc.details.visibleCorners < 1
   ) {
     return { result: currentResult, final: currentDoc };
   }
@@ -742,12 +964,16 @@ export function polishSettledSteinerRoutesV2(
     const crossDrop = priorFunc.details.crossings - candFunc.details.crossings;
     const crowdedDrop =
       priorFunc.details.crowdedCrossings - candFunc.details.crowdedCrossings;
+    const fourWayDrop =
+      priorFunc.details.fourWayJunctions - candFunc.details.fourWayJunctions;
     const extraWire =
       crossDrop > 0
-        ? 12 * grid * crossDrop
+        ? 26 * grid * crossDrop
         : crowdedDrop > 0
           ? 4 * grid * crowdedDrop
-          : 0;
+          : fourWayDrop > 0
+            ? 2 * grid * fourWayDrop
+            : 0;
     const extraCorners = crossDrop > 0 ? 2 * crossDrop : 0;
 
     if (
@@ -882,22 +1108,25 @@ export function polishSettledSteinerRoutesV2(
       tree: SettledTree,
       avoidVertices?: ReadonlyMap<number, number>,
       tryOuterRail = false,
-    ): { polylines: Point[][]; metrics: TreeCostMetrics } | undefined => {
+      allowPerimeter = false,
+      beforeCrossings = 0,
+    ):
+      | {
+          polylines: Point[][];
+          metrics: TreeCostMetrics;
+          crossingReduced?: { polylines: Point[][]; metrics: TreeCostMetrics };
+        }
+      | undefined => {
       const limits = limitsFor(tree);
       let bestCandidate:
         { polylines: Point[][]; metrics: TreeCostMetrics } | undefined;
-      const evaluatePolys = (rawPolys: Point[][]) => {
-        if (rawPolys.length === 0 || stopped()) return;
-        const straightened = straightenNetPolylines(
-          tree.baseNetId,
-          tree.terminals,
-          rawPolys,
-          gridGraph,
-          edgeTable,
-          obstacles,
-          congestion,
-          grid,
-        );
+      let bestCrossingReduced:
+        { polylines: Point[][]; metrics: TreeCostMetrics } | undefined;
+      const considerStraightened = (
+        straightened: Point[][],
+        inCorridor = true,
+      ) => {
+        if (straightened.length === 0 || stopped()) return;
         addNetToCongestion(
           tree.treeId,
           straightened,
@@ -915,14 +1144,51 @@ export function polishSettledSteinerRoutesV2(
             exemptPairs,
           );
           if (
-            !bestCandidate ||
-            metrics.cost < bestCandidate.metrics.cost - 1e-6
+            inCorridor &&
+            (!bestCandidate || metrics.cost < bestCandidate.metrics.cost - 1e-6)
           ) {
             bestCandidate = { polylines: straightened, metrics };
+          }
+          if (
+            beforeCrossings > 0 &&
+            metrics.crossings < beforeCrossings &&
+            (!bestCrossingReduced ||
+              metrics.crossings < bestCrossingReduced.metrics.crossings ||
+              (metrics.crossings === bestCrossingReduced.metrics.crossings &&
+                metrics.cost < bestCrossingReduced.metrics.cost - 1e-6))
+          ) {
+            bestCrossingReduced = { polylines: straightened, metrics };
           }
         }
         removeNetFromCongestion(tree.treeId, congestion);
       };
+      const evaluatePolys = (rawPolys: Point[][], inCorridor = true) => {
+        if (rawPolys.length === 0 || stopped()) return;
+        const straightened = straightenNetPolylines(
+          tree.baseNetId,
+          tree.terminals,
+          rawPolys,
+          gridGraph,
+          edgeTable,
+          obstacles,
+          congestion,
+          grid,
+        );
+        considerStraightened(straightened, inCorridor);
+        const staggered = staggerFourWayPolylines(
+          straightened,
+          tree.terminals,
+          grid,
+        );
+        if (staggered) considerStraightened(staggered, inCorridor);
+      };
+
+      const staggeredExisting = staggerFourWayPolylines(
+        tree.polylines,
+        tree.terminals,
+        grid,
+      );
+      if (staggeredExisting) considerStraightened(staggeredExisting, true);
 
       const orders = avoidVertices
         ? tree.terminals.length >= 3
@@ -952,11 +1218,51 @@ export function polishSettledSteinerRoutesV2(
             treeOrder,
             avoidVertices,
             dotClearance: true,
+            avoidFourWay: tree.terminals.length >= 4,
             stayInCorridor: true,
           },
         );
         if (!routed.failed && routed.polylines.length > 0) {
-          evaluatePolys(routed.polylines);
+          evaluatePolys(routed.polylines, true);
+        }
+      }
+
+      if (allowPerimeter && !tree.isRail && !stopped()) {
+        const perimOrders =
+          tree.terminals.length >= 3
+            ? (["centroid", "spine"] as const)
+            : (["centroid"] as const);
+        for (const treeOrder of perimOrders) {
+          if (stopped()) break;
+          const routed = routeNetOnGraph(
+            tree.treeId,
+            tree.isRail,
+            tree.terminals,
+            gridGraph,
+            edgeTable,
+            obstacles,
+            congestion,
+            grid,
+            1,
+            true,
+            12_000,
+            limits,
+            tree.isolatedBaseNetId,
+            true,
+            undefined,
+            () => !stopped(),
+            {
+              treeOrder,
+              avoidVertices,
+              dotClearance: true,
+              avoidFourWay: tree.terminals.length >= 4,
+              stayInCorridor: false,
+              perimeterBypass: true,
+            },
+          );
+          if (!routed.failed && routed.polylines.length > 0) {
+            evaluatePolys(routed.polylines, false);
+          }
         }
       }
 
@@ -984,7 +1290,19 @@ export function polishSettledSteinerRoutesV2(
         if (outer && outer.length > 0) evaluatePolys(outer);
       }
 
-      return bestCandidate;
+      return bestCandidate
+        ? {
+            ...bestCandidate,
+            ...(bestCrossingReduced
+              ? { crossingReduced: bestCrossingReduced }
+              : {}),
+          }
+        : bestCrossingReduced
+          ? {
+              ...bestCrossingReduced,
+              crossingReduced: bestCrossingReduced,
+            }
+          : undefined;
     };
 
     if (phase === "single") {
@@ -998,15 +1316,17 @@ export function polishSettledSteinerRoutesV2(
             limitsFor(tree),
             exemptPairs,
           );
-          const minBends = tree.terminals.length >= 3 ? 1 : 2;
           const actionable =
             metrics.crossings > 0 ||
             metrics.crowdedCrossings > 0 ||
-            metrics.bends >= minBends;
+            metrics.fourWayJunctions > 0 ||
+            metrics.bends >= 1 ||
+            metrics.sidewaysDepartures >= 1;
           const severity =
             metrics.railCrossings * 5 +
             metrics.crowdedCrossings * 4 +
             metrics.crossings * 3 +
+            metrics.fourWayJunctions * 3 +
             metrics.bends;
           return { tree, metrics, actionable, severity };
         })
@@ -1028,6 +1348,8 @@ export function polishSettledSteinerRoutesV2(
           tree,
           undefined,
           beforeMetrics.railCrossings > 0,
+          beforeMetrics.crossings > 0,
+          beforeMetrics.crossings,
         );
         addNetToCongestion(
           tree.treeId,
@@ -1041,6 +1363,16 @@ export function polishSettledSteinerRoutesV2(
           bestCand.metrics.envelopeBreaches <= beforeMetrics.envelopeBreaches &&
           bestCand.metrics.cost < beforeMetrics.cost - 1e-6 &&
           tryCommitReplacement([{ tree, polylines: bestCand.polylines }])
+        ) {
+          return true;
+        }
+        if (
+          bestCand?.crossingReduced &&
+          bestCand.crossingReduced.metrics.envelopeBreaches <=
+            beforeMetrics.envelopeBreaches &&
+          tryCommitReplacement([
+            { tree, polylines: bestCand.crossingReduced.polylines },
+          ])
         ) {
           return true;
         }
@@ -1167,7 +1499,7 @@ export function polishSettledSteinerRoutesV2(
 
       for (const { first, second, avoid } of schedules) {
         if (stopped()) break;
-        const firstCand = routeBestForTree(first, avoid, false);
+        const firstCand = routeBestForTree(first, avoid, false, true);
         if (!firstCand) continue;
         addNetToCongestion(
           first.treeId,
@@ -1176,7 +1508,7 @@ export function polishSettledSteinerRoutesV2(
           congestion,
           grid,
         );
-        const secondCand = routeBestForTree(second, undefined, false);
+        const secondCand = routeBestForTree(second, undefined, false, true);
         if (secondCand) {
           addNetToCongestion(
             second.treeId,

@@ -38,19 +38,36 @@ function candidateFromDocument(
   for (const inst of doc.instances) {
     const base = overrides.get(inst.id) ?? inst.placement;
     if (!base) continue;
+    const irInst = ir.instances.get(inst.id);
+    let rotation = base.rotation;
+    let mirror = base.mirror;
+    if (
+      irInst &&
+      !irInst.fixed &&
+      ir.nonPolarPassiveIds.has(inst.id) &&
+      !irInst.poses.some((x) => x.rotation === rotation && x.mirror === mirror)
+    ) {
+      rotation = rotation === 180 ? 0 : rotation === 270 ? 90 : rotation;
+      mirror = "none";
+    }
+    if (
+      irInst &&
+      !irInst.poses.some((x) => x.rotation === rotation && x.mirror === mirror)
+    ) {
+      return undefined;
+    }
     const snapped: Placement = {
       position: {
         x: snapToGrid(base.position.x, grid),
         y: snapToGrid(base.position.y, grid),
       },
-      rotation: base.rotation,
-      mirror: base.mirror,
+      rotation,
+      mirror,
     };
     const posKey = `${snapped.position.x},${snapped.position.y}`;
     if (usedPositions.has(posKey)) return undefined;
     usedPositions.add(posKey);
     placements.set(inst.id, snapped);
-    const irInst = ir.instances.get(inst.id);
     const pose = irInst ? poseOf(irInst, snapped) : undefined;
     if (irInst && pose) {
       const label = placementLabelBoundsV2(irInst, pose, snapped.position);
@@ -463,13 +480,13 @@ function structuralClarityCandidatesV2(
       overrides.set(wedgedLeft.id, {
         ...wedgedLeft.placement,
         position: { x: center - halfMos - 5 * grid, y: leftPos.y },
-        rotation: 270,
+        rotation: 90,
         mirror: "none",
       });
       overrides.set(wedgedRight.id, {
         ...wedgedRight.placement,
         position: { x: center + halfMos + 5 * grid, y: rightPos.y },
-        rotation: 270,
+        rotation: 90,
         mirror: "none",
       });
       pushCandidate(overrides, "flank-cross-coupled-varactors");
@@ -486,7 +503,10 @@ function structuralClarityCandidatesV2(
         doc.nets.some(
           (n) =>
             effectiveRails.get(n.id) === "supply" &&
-            n.terminals.some((t) => t.instanceId === i.id && t.pinName !== "B"),
+            n.terminals.some(
+              (t) =>
+                t.instanceId === i.id && t.pinName !== "G" && t.pinName !== "B",
+            ),
         ),
       );
       if (supplyConnected.length === 1 && supplyConnected[0]?.placement) {
@@ -544,7 +564,7 @@ function structuralClarityCandidatesV2(
               overrides.set(id, {
                 position: {
                   x: snapToGrid(colChanX - dxChan, grid),
-                  y: topStartY + idx * 7 * grid,
+                  y: topStartY + idx * 9 * grid,
                 },
                 rotation: isTwoPinPassive(inst.symbolId) ? 0 : p.rotation,
                 mirror: p.mirror,
@@ -555,14 +575,14 @@ function structuralClarityCandidatesV2(
               if (inst.symbolId === "vdd-port") {
                 overrides.set(inst.id, {
                   ...inst.placement,
-                  position: { x: colChanX, y: topStartY - 6 * grid },
+                  position: { x: colChanX, y: topStartY - 7 * grid },
                 });
               } else if (inst.symbolId === "ground") {
                 overrides.set(inst.id, {
                   ...inst.placement,
                   position: {
                     x: colChanX,
-                    y: topStartY + chain.length * 7 * grid,
+                    y: topStartY + chain.length * 9 * grid,
                   },
                 });
               } else if (
@@ -726,6 +746,160 @@ function structuralClarityCandidatesV2(
         }
       }
       pushCandidate(overrides, "extract-perimeter-power-and-ports");
+    }
+  }
+
+  // 7. Channel-column-preserving MOS gate reflection & same-row crossed device swap planarizer
+  if (d.crossings > 0 || d.reverseControls > 0) {
+    const symMemberIds = new Set<string>();
+    for (const s of structures) {
+      if (s.members.length >= 2) {
+        for (const id of s.members) symMemberIds.add(id);
+      }
+    }
+    const lockedIds = new Set<string>(
+      [...doc.layoutGroups, ...doc.constraints]
+        .filter((g) => g.locked)
+        .flatMap((g) => g.objectIds),
+    );
+    for (const inst of doc.instances) {
+      if (
+        !inst.placement ||
+        !isMos(inst.symbolId) ||
+        symMemberIds.has(inst.id) ||
+        lockedIds.has(inst.id) ||
+        ir.instances.get(inst.id)?.fixed
+      )
+        continue;
+      const gateNet = logicalRoles.pinNet(inst.id, "G");
+      if (!gateNet || effectiveRails.has(gateNet)) continue;
+      const gConn = resolveEndpointConnection(doc, resolver, {
+        kind: "terminal",
+        instanceId: inst.id,
+        pinName: "G",
+      });
+      if (!gConn) continue;
+      const dxChan = channelOffsetX(inst.id);
+      const chanX = inst.placement.position.x + dxChan;
+      const gateSide = Math.sign(gConn.contactPoint.x - chanX);
+      if (gateSide === 0) continue;
+
+      const peerXs: number[] = [];
+      for (const net of doc.nets) {
+        if (net.id !== gateNet) continue;
+        for (const term of net.terminals) {
+          if (term.instanceId === inst.id) continue;
+          const peerConn = resolveEndpointConnection(doc, resolver, {
+            kind: "terminal",
+            ...term,
+          });
+          if (peerConn) peerXs.push(peerConn.contactPoint.x);
+        }
+      }
+      if (
+        peerXs.length > 0 &&
+        peerXs.every((px) => Math.sign(px - chanX) === -gateSide)
+      ) {
+        const overrides = new Map<string, Placement>();
+        overrides.set(inst.id, {
+          position: {
+            x: snapToGrid(chanX + dxChan, grid),
+            y: inst.placement.position.y,
+          },
+          rotation: inst.placement.rotation,
+          mirror: inst.placement.mirror === "none" ? "horizontal" : "none",
+        });
+        pushCandidate(overrides, "reflect-reversed-mos-gate");
+      }
+    }
+
+    // Same-row adjacent non-port unlocked passive/transistor column swap when their off-row peers cross
+    if (d.crossings > 0 && candidates.length < 8) {
+      const swappable = doc.instances
+        .filter(
+          (inst) =>
+            inst.placement &&
+            !symMemberIds.has(inst.id) &&
+            !lockedIds.has(inst.id) &&
+            !ir.instances.get(inst.id)?.fixed &&
+            inst.symbolId !== "ground" &&
+            inst.symbolId !== "vdd-port" &&
+            !isSignalPortV2(inst) &&
+            (isTwoPinPassive(inst.symbolId) || isMos(inst.symbolId)),
+        )
+        .sort(
+          (a, b) =>
+            (a.placement?.position.x ?? 0) - (b.placement?.position.x ?? 0),
+        );
+      for (let i = 0; i + 1 < swappable.length && candidates.length < 8; i++) {
+        const a = swappable[i];
+        const b = swappable[i + 1];
+        if (!a?.placement || !b?.placement) continue;
+        if (
+          Math.abs(a.placement.position.y - b.placement.position.y) >
+          2 * grid
+        )
+          continue;
+        if (
+          b.placement.position.x - a.placement.position.x > 16 * grid ||
+          b.placement.position.x <= a.placement.position.x
+        )
+          continue;
+        const peerMeanX = (
+          instId: string,
+          selfX: number,
+        ): number | undefined => {
+          const xs: number[] = [];
+          for (const net of doc.nets) {
+            if (effectiveRails.has(net.id)) continue;
+            if (!net.terminals.some((t) => t.instanceId === instId)) continue;
+            for (const term of net.terminals) {
+              if (
+                term.instanceId === instId ||
+                term.instanceId === a.id ||
+                term.instanceId === b.id
+              )
+                continue;
+              const conn = resolveEndpointConnection(doc, resolver, {
+                kind: "terminal",
+                ...term,
+              });
+              if (conn) xs.push(conn.contactPoint.x);
+            }
+          }
+          return xs.length > 0
+            ? xs.reduce((s, v) => s + v, 0) / xs.length
+            : selfX;
+        };
+        const meanA = peerMeanX(a.id, a.placement.position.x);
+        const meanB = peerMeanX(b.id, b.placement.position.x);
+        if (
+          meanA !== undefined &&
+          meanB !== undefined &&
+          meanA > meanB + grid
+        ) {
+          const dxA = channelOffsetX(a.id);
+          const dxB = channelOffsetX(b.id);
+          const chanA = a.placement.position.x + dxA;
+          const chanB = b.placement.position.x + dxB;
+          const overrides = new Map<string, Placement>();
+          overrides.set(a.id, {
+            ...a.placement,
+            position: {
+              x: snapToGrid(chanB - dxA, grid),
+              y: a.placement.position.y,
+            },
+          });
+          overrides.set(b.id, {
+            ...b.placement,
+            position: {
+              x: snapToGrid(chanA - dxB, grid),
+              y: b.placement.position.y,
+            },
+          });
+          pushCandidate(overrides, "swap-crossed-row-columns");
+        }
+      }
     }
   }
 
