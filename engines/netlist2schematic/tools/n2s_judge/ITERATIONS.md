@@ -1,0 +1,11 @@
+# R3 decision record
+
+## P0 — original method and early pilot
+
+The six original observations reproduce every archived R2.1 axis and all available overall scores on 8,268 drawings. New neighborhood anchors use only the 4,264 full fit drawings (3,602 family keys). The 1,095 full GT holdout drawings are for a distribution check. Old production images are a separate stratum. No claim that GT is necessarily preferred.
+
+The preliminary hypothesis was that sparse local connections matter more than enclosing area. Measure low-fanout connection reach, lateral offset, closer unrelated neighbors, empty strips and the opportunity to share a supply band. Each network contributes one unit irrespective of its size. The supply term is an observation of aligned terminals, never a prediction of an actual merged rail. Indicator set and P0 are preserved in version control.
+
+With P0 the 54 pilot circuits contributed 498 validated drafts and 494 delivered variants. Five choices changed. Inspection of equal-scale final pairs showed a useful realignment on J006, several common supply opportunities realized on E008, and less compelling IC label spacing on V048. On E089 a raw R2.1 sketch preference added seven turns and broke up the straight positive rail. P0 did not change that one. K018 exchanged an easy horizontal input for a shorter vertical one, a debatable improvement. N018 exposed an underweighted savings of 13 draft turns. These are development observations.
+
+On the single engineer's historical whole drawings, the index followed 15/17 directions (R2.1 14, fewer corners 15, always GT 14). Cautious decisions gave 10 correct, one error, six abstentions. Four supplementary controls with identical traditional costs separated correctly using structure. A separately flagged narrow control is never eligible for actual release. In the older model-voted cohorts the index lost ground (e.g. 63/101 versus 73/101 on the formerly reserved archive). A strong neighborhood weight may reward cramped local groups over overall traceability. This evidence motivates testing a lighter organization term and a workload-sensitive trace measurement. All archived cohorts are retrospective; none is a fresh final test.

@@ -5,7 +5,6 @@ import argparse
 import csv
 import gzip
 import json
-import os
 import tempfile
 from collections import Counter
 from pathlib import Path
@@ -109,7 +108,7 @@ def _gallery():
 
 
 def _signature():
-    return digest(packed([signature(), digest(Path(__file__).read_bytes().replace(b"\r\n", b"\n"))]))
+    return digest(packed([signature(), "R21-rehydration-1", "dual-audit-1"]))
 
 
 def data_root(root):
@@ -224,7 +223,10 @@ def main():
             count["pending"] += 1
             continue
         check(free_ram() > 2, "measurement memory reserve")
-        result = _measure_case(root, key, cfg)
+        try:
+            result = _measure_case(root, key, cfg)
+        except Exception as exc:
+            raise RuntimeError("audit failed: "+key) from exc
         dump_zipped(file, [result])
         singles += 1
         count["circuits"] += 1

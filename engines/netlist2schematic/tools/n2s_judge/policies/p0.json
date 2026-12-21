@@ -1,0 +1,10 @@
+{
+  "version": "R3.0-p0",
+  "weights": {"block": 15, "axis": 19, "order": 8, "access": 11, "trace": 29, "label": 6, "organization": 12},
+  "neighborhood": {"reach": 23, "neighbors": 25, "lateral": 17, "gap": 12, "supply": 23},
+  "deadband": 1.20, "agreement": 0.40, "min_non_label": 0.60,
+  "limits": {"block": 11, "axis": 13, "order": 16, "access": 19, "trace": 7, "label": 14, "organization": 17},
+  "max_bend_factor": 0.24, "max_cross_factor": 0.30, "max_length_factor": 0.20,
+  "min_bend_increase": 2, "min_cross_increase": 1, "min_length_increase": 3.0,
+  "mask_small_label_only": true
+}

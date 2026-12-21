@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .evidence import RELEASE, check, digest, observer, packed
 
-REVISION = "R3-observations-1"
+REVISION = "R3-observations-2"
 HEIGHT = 40.0
 LOCAL_FANOUT = 4
 AXES = ("block", "axis", "order", "access", "trace", "label", "organization")
@@ -97,8 +97,22 @@ def organization(view, *, detail=False):
         for values in zip(*xy.values()):
             z = sorted(values)
             gaps.append(max(b-a for a, b in zip(z, z[1:])) / HEIGHT)
+    # Joint supply bands are *opportunities*, not asserted electrical merges.
+    # Use actual rail taps, not a literal supply name or the eventual rail renderer.
+    bands = []
+    for net in c.rails:
+        taps = c.taps.get(net, ())
+        pins = c.pins.get(net, ())
+        if len({p[0] for p in pins}) < 2 or not taps:
+            continue
+        sides = {c.flow[p[0]].index(p) for p in taps}
+        if len(sides) != 1:
+            continue
+        levels = sorted(view.at[p][1] / HEIGHT for p in pins)
+        mode = max(sum(0 <= z-y <= .125+1e-8 for z in levels) for y in levels)
+        bands.append(1-mode/len(levels))
     r = dict(reach=summarise(reach), neighbors=summarise(crowd),
-             lateral=summarise(bend), gap=summarise(gaps))
+             lateral=summarise(bend), gap=summarise(gaps), supply=summarise(bands))
     if detail:
         r["nets"] = sorted(logged, key=lambda row: (-row["span"], row["net"]))
     return r
