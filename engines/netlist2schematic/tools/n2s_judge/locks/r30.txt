@@ -1,0 +1,7 @@
+Frozen before test, engine 8372666ce62ae3bad37e2ca9eee38253ca8c8afe.
+Measurement and judge code from 01e87d4f. SHA-256 of offline files (LF).
+decision-lock.json d3b51d9ec2b3e1bd44a3b0c437d1610eb9f3470ca9cb8df7cc9851bd3ef4dec0
+R3.0 951f491367dd68df70048d47836229791ba2195ecc1e18a3256977ed41d42269
+Combined anonymous development ballots before test, canonical JSON.
+development 9852e4077eab5f0052af02ee4d6b7af6ed70c1d7a58c449e7d77db0041acc2e1
+validation a86da2661d00121d80ea0cdc2da80480a76314d02eafc51b83067b8b8932ce55
