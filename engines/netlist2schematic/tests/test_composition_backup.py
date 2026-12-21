@@ -31,7 +31,7 @@ class ProjectionRecovery(unittest.TestCase):
             self.net,
             out_dir=self.out,
             capture_candidates=True,
-            composition="auto",
+            composition="historical",
             iterations=0,
             time_seconds=opts.pop("time_seconds", 45),
             **opts,

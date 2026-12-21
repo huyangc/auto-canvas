@@ -1,4 +1,6 @@
-# 主候选的布局与选图
+# 历史复现 · 主候选的布局与选图
+
+> 本页保留原候选流程。默认新布局使用[统一求解](unified-generation.md)，只有显式回放时才比较编号候选。
 
 先按 `bends-crossings-wirelength-v1` 确定基准候选。
 

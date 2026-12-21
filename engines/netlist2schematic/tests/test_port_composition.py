@@ -244,7 +244,7 @@ class TestPortComposition(unittest.TestCase):
         for i, (options, env) in enumerate(
             [
                 ({"composition": "off"}, {}),
-                ({"formal_output": "off"}, {}),
+                ({"formal_output": "off", "composition": "off"}, {}),
                 ({"column_layout": "off"}, {}),
                 ({"branch_layout": "off"}, {}),
                 ({}, {DEFAULTS_FLAG: "off"}),

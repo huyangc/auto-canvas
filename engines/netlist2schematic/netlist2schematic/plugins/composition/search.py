@@ -77,19 +77,23 @@ def packed(par, m, cutoff):
             yield squeeze(par, m, pl, 0.88, 0.89), True
 
 
-def search(par, m, nets, index, options, deadline, report, *, trials=24):
+def column_poses(par, m, nets, index, options, deadline, report, *, seen=None, shape_limit=None):
+    """Rank statically legal placements without drawing a signal net."""
+    if seen is None:
+        seen = set()
     choices = []
     report.update(tried=0, completed=0, shapes=0, feasible=0)
-    seen = set()
     from netlist2schematic.routing.interior import enabled
     from .channel_reading import coupling_cost
     plan_lanes = enabled() and bool(m.gates)
     begun = perf_counter()
-    cutoff = min(deadline, begun + 0.75)
+    cutoff = min(deadline, begun + (.75 if shape_limit is None else 1.45))
     if plan_lanes:
         # Leave a fraction of this same window for the actual wire plans.
         cutoff = min(cutoff, begun + (deadline - begun) * 0.65)
     for pl, compact in packed(par, m, cutoff):
+        if shape_limit is not None and report["shapes"] >= shape_limit:
+            break
         if perf_counter() >= deadline:
             return
         if plan_lanes and choices and perf_counter() >= cutoff:
@@ -166,8 +170,24 @@ def search(par, m, nets, index, options, deadline, report, *, trials=24):
     for val, pl, scene, assessed, compact in sorted(by_order, key=lambda c: c[0]):
         ordered.append((lanes[compact], pl, scene, assessed))
         lanes[compact] += 2 if compact else 1
+    return sorted(ordered, key=lambda c: c[0])
+
+
+def contractions(par, m, seed):
+    """Respace promising columns without changing transistor order."""
+    from .compress import contracts
+    from .fold import squeeze
+
+    yield from contracts(par, m, seed)
+    for x, y in ((0.95, 0.84), (0.87, 1), (0.96, 0.92)):
+        yield squeeze(par, m, seed, x, y)
+
+
+def search(par, m, nets, index, options, deadline, report, *, trials=24):
+    seen = set()
+    ordered = column_poses(par, m, nets, index, options, deadline, report, seen=seen)
     best = None
-    for _, pl, scene, assessed in sorted(ordered, key=lambda c: c[0])[:trials]:
+    for _, pl, scene, assessed in (ordered or [])[:trials]:
         if report["completed"] >= 9:
             break
         if perf_counter() >= deadline:
@@ -193,13 +213,8 @@ def search(par, m, nets, index, options, deadline, report, *, trials=24):
             yield score, pl, result, assessed
     if best is None:
         return
-    from .compress import contracts
-    from .fold import squeeze
-
     seed = best[1]
-    tight = list(contracts(par, m, seed)) + [
-        squeeze(par, m, seed, x, y) for x, y in ((0.95, 0.84), (0.87, 1), (0.96, 0.92))
-    ]
+    tight = list(contractions(par, m, seed))
     for pl in tight:
         if perf_counter() >= deadline or report["tried"] >= trials:
             return

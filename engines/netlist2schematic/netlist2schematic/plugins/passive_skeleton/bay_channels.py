@@ -20,19 +20,23 @@ FLAG = 'NETLIST2SCHEMATIC_RSI_BAY_CHANNEL'
 MODE = 'reserve'
 
 
-def refine_with_channel(par, frame, comps, nets, index, plan, options, *, deadline=None):
-    """Use only the unused part of the existing one-second/64-trial window."""
+def refine_with_channel(par, frame, comps, nets, index, plan, options, *, deadline=None,
+                        module_seconds=1.):
+    """Keep 64 shared trials. Channel reservation only spends the first second's remainder."""
     from .normal_choice import refine_modules
-    stop = min(deadline, perf_counter()+1.) if deadline is not None else perf_counter()+1.
+    start = perf_counter()
+    stop = start + module_seconds
+    if deadline is not None:
+        stop = min(stop, deadline)
     current, normal = refine_modules(par, frame, comps, nets, index, plan, options,
-                                     deadline=stop)
+                                     deadline=stop, seconds=module_seconds)
     if normal['trials'] >= normal['max_trials']:
         channel = dict(version=VERSION, applied=False, trials=0, max_trials=1,
                        actions=[], stop_reason='shared_trial_budget', elapsed_seconds=0.,
                        logical_frame_preserved=True)
     else:
         current, channel = reserve_channel(par, current, comps, nets, index, plan, options,
-                                           deadline=stop)
+                                           deadline=min(stop, start + 1.))
     channel['shared_trials'] = normal['trials'] + channel['trials']
     return current, normal, channel
 

@@ -18,8 +18,8 @@
       "sha256": "544a9fde6185c72de8afb9fdc41c5c1446b96b3ef8837027b55a2d8006d55f0f",
       "upstreamBlob": "7acc460ce968166d230fcbfb329ee81dd42024f9",
       "local": {
-        "sha256": "fb459135c4ca95fab497a5e10c363b7ae57ca09426ead1389ae915ff8c86ff58",
-        "task": "RSI-layout-round5; RSI-selection-taps; T277"
+        "sha256": "fff84e857fb07e8c25617da9dbd3d3f0f32b34163b1b7e2f0642d2df534daec5",
+        "task": "RSI-layout-round5; RSI-selection-taps; T277; T285"
       }
     },
     "THIRD_PARTY_NOTICES.md": {
@@ -494,8 +494,8 @@
       "sha256": "8cf2dd65912a69e0f519bbdef1cb31da4f57ad0d5f8be0994e3ab5a9bcbe9f15",
       "upstreamBlob": "47397fdcb8a7e14e26fc444d373324c9cced73eb",
       "local": {
-        "sha256": "b7b2025a701d5c69100b9e7363cba9fcbaafd4df7f4b3ed0366f592dd171ec8a",
-        "task": "RSI-eval100; RSI-eval100-round3"
+        "sha256": "5f91419275f0cf2c53a368aa4808a1f6287bb4d4029ba03a2983694f8201aac0",
+        "task": "RSI-eval100; RSI-eval100-round3; T285"
       }
     },
     "docs/attachment-integration.md": {
@@ -522,16 +522,16 @@
       "sha256": "dce1c2f27b07d84168c017dfffaeef8348b6dbedcfa9de2b3fac025222f31bb3",
       "upstreamBlob": "9f2fdac7806865b4b95b347524b5b6a13a8eda63",
       "local": {
-        "sha256": "70d15cb96c182999e6cb56ac3346b0e668f4ace7e4e45cb34daf77bf1ac4572e",
-        "task": "RSI-eval100; RSI-selection-taps"
+        "sha256": "3363d63774477c9b909a82b4150dc0eae93e5d8e1e9b87078b7754c24f1a7fca",
+        "task": "RSI-eval100; RSI-selection-taps; T285"
       }
     },
     "docs/candidate-selection.md": {
       "sha256": "777bc52f9e3baa57689df701c6935a476aa456efd0be8b599b974ecd7ea48f16",
       "upstreamBlob": "8770edd4a053a8a505772be29a7d4c5e2e5f4436",
       "local": {
-        "sha256": "5391024a36541ad36bbb76c2fe67058a3ad8fa703f89e2a887c1dba0052c8209",
-        "task": "RSI-selection-taps"
+        "sha256": "c6381bf934e4daa312e63ead5827c6832d109f2731abe2989b93323dc1802ab8",
+        "task": "RSI-selection-taps; T285"
       }
     },
     "docs/column-pin-alignment.md": {
@@ -550,16 +550,16 @@
       "sha256": "1955a07cf2051e22a5726c0a7e4ce3342847d4aa9b5f5e9976cc036929812ca7",
       "upstreamBlob": "9239a0839d442045502815bb67b9feb7d0d3cd35",
       "local": {
-        "sha256": "5ab31e6c7afe3f1a50e6fb1b05208fe7667fe2708753c33d7ff7cab9c946897d",
-        "task": "RSI-selection-taps; T277"
+        "sha256": "9cd35a887e16e0c5dac89e274eeb115cc73026036520e4bfbf8717e35e590ea9",
+        "task": "RSI-selection-taps; T277; T285"
       }
     },
     "docs/flow-walkthrough.md": {
       "sha256": "3c8994f8164b41d6fff70f43c1fd935b55ce2a419e4f41568bb5df7d0762ae05",
       "upstreamBlob": "9289d85ca9d08f1403c089695925ad2fd5ea7db8",
       "local": {
-        "sha256": "374fb3c156f3ff5e24d73d16c3f76395af70a0b5ee8cb8cc5ea6ec8e38dd6e5d",
-        "task": "RSI-selection-taps"
+        "sha256": "bc831091fe88fa839afb749ba076e61ff72580d4d9a15ea0f444d262cb7f3b1e",
+        "task": "RSI-selection-taps; T285"
       }
     },
     "docs/formal-figures.md": {
@@ -1260,8 +1260,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "8c26ff57cf326b93e4c0c4a1741a69c7d6219db0af302aad7baa50c1c6da559d",
-        "task": "RSI-layout-round5; RSI-selection-taps; T274; T277",
+        "sha256": "17dc10e744e591a96ab4d51b2bd4cb7e5fc095c195825b5e165cd3024a8d538a",
+        "task": "RSI-layout-round5; RSI-selection-taps; T274; T277; T285",
         "added": true
       }
     },
@@ -1282,8 +1282,8 @@
       "sha256": "fb9b83398f382028e149ee112bf26341b0bce11369472192ee55ffb5a716ed43",
       "upstreamBlob": "21f871ba0316790f218c3826ef0db8855ff050ce",
       "local": {
-        "sha256": "a98366ddd3ef0bb42f1c662af48f606df64f143ee322394ed84b6e7e75f45a45",
-        "task": "RSI-eval100; RSI-round4; RSI-layout-round5; T274; T275; T276; T277; T281"
+        "sha256": "1d4b90deb1abf91f878150a0cc4367342aaef85b63b270bcbdf0a831ef4fadc5",
+        "task": "RSI-eval100; RSI-round4; RSI-layout-round5; T274; T275; T276; T277; T281; T285"
       }
     },
     "netlist2schematic/layout/__init__.py": {
@@ -1743,8 +1743,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "425e91f1a43753c202f0276bfe2a4686ced59512094a31885cbff33ebe1ae7a7",
-        "task": "RSI-eval100-round3; RSI-round4",
+        "sha256": "315121ca3eee72e7e14209ad91080927a6872fc2007401b196e49364759a8394",
+        "task": "RSI-eval100-round3; RSI-round4; T285",
         "added": true
       }
     },
@@ -1779,8 +1779,8 @@
       "sha256": "62785bfe4cac0b1960083ec4b490a098456b1ed89e3def7c8c01c400041b6d1a",
       "upstreamBlob": "3f46f67ec0321adc55ca6f828b2fd65f99327ea7",
       "local": {
-        "sha256": "2885a0852afbe93a5388e4d7ade92f17cc8945aa282b775f9173f74659d93a53",
-        "task": "T244; RSI-eval100; RSI-eval100-round3; RSI-local-axis"
+        "sha256": "ba725234b91d067c83f7797b31bd6b3a0e04f9e88ab07bb9ca64c6c22e285ef0",
+        "task": "T244; RSI-eval100; RSI-eval100-round3; RSI-local-axis; T285"
       }
     },
     "netlist2schematic/plugins/passive_skeleton/endpoint_taps.py": {
@@ -2207,8 +2207,8 @@
       "sha256": "f3e3475ed421293da1e6f15d7128eda70049a793cace05661a5a07011ddec837",
       "upstreamBlob": "e805dbd0985e9168535cd493c84527468e0cac7b",
       "local": {
-        "sha256": "09ef7bc8ae50c3cd89324f764ac4060286c4af7920cfaf6b70503e470531179c",
-        "task": "RSI-eval100-round3; Routing-reliability-20261212; T277"
+        "sha256": "317945c19ed5ae2f20e1a304214cc089b8ab1fb3c5a334222a103d8aaf86e14a",
+        "task": "RSI-eval100-round3; Routing-reliability-20261212; T277; T285"
       }
     },
     "netlist2schematic/rendering/presentation.py": {
@@ -2457,7 +2457,11 @@
     },
     "tests/test_aesthetic_flow.py": {
       "sha256": "e9255476977c70b3a1868172623b7537db11f25a315d86ee57989ab347875543",
-      "upstreamBlob": "f03b9707b5ae20db7b5495a2d2585ea58a52df72"
+      "upstreamBlob": "f03b9707b5ae20db7b5495a2d2585ea58a52df72",
+      "local": {
+        "sha256": "ae896683e3e98c7c80b182ff49e386e3056a6c9fdd86f2b51717d4aa313d595b",
+        "task": "T285"
+      }
     },
     "tests/test_attachment_access.py": {
       "sha256": "a3cb348fd1d8349c337d1613eac44de5a66ddcffb2dff3d3cea2a8092d36c198",
@@ -2670,7 +2674,11 @@
     },
     "tests/test_branch_defaults.py": {
       "sha256": "a0dbe14ccf15bf1bc5389b5c834eceb9686d99121f3c80c0b45a45cbea9ce60b",
-      "upstreamBlob": "2ca3aae9e9eeb3358b98dcb5bd48bfa6ccc4c7df"
+      "upstreamBlob": "2ca3aae9e9eeb3358b98dcb5bd48bfa6ccc4c7df",
+      "local": {
+        "sha256": "0e74271b29f317e516628aec4cd3657684f517be343c88fcf86a22324d98ac6a",
+        "task": "T285"
+      }
     },
     "tests/test_branch_flow.py": {
       "sha256": "e958020ad3bf0f0ec4a3988254391f8e1f251c000a969d2e68b129a739c1a260",
@@ -2727,8 +2735,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "06e780652616660249a89164f491bba1b839222364ff270046b9aa99242b8fcf",
-        "task": "RSI-round4; RSI-layout-round5; T274",
+        "sha256": "c93c0e2007aa435f1dd09623f247be34aebb801f50641842ad005bf7a99b30d0",
+        "task": "RSI-round4; RSI-layout-round5; T274; T285",
         "added": true
       }
     },
@@ -3135,15 +3143,27 @@
     },
     "tests/test_presentation_flow.py": {
       "sha256": "a03114d67b6ec0dc0f6b058da10aec93d32866b81618f62cb1211f336edbe1bb",
-      "upstreamBlob": "5c8aa092801e3586761e551e501c898ec47e4c9d"
+      "upstreamBlob": "5c8aa092801e3586761e551e501c898ec47e4c9d",
+      "local": {
+        "sha256": "7944c67d47919802785c22513b2452360935ca05c02d2ac1ddeaeb3ac9c2f22b",
+        "task": "T285"
+      }
     },
     "tests/test_primary_candidates.py": {
       "sha256": "9dd0d131bcebbb96e79e7e7596f73507b2bd05a493d19dacbf8493d692236edf",
-      "upstreamBlob": "5da479ac866c111f9a01c6c9ed8a42218d0fdc7c"
+      "upstreamBlob": "5da479ac866c111f9a01c6c9ed8a42218d0fdc7c",
+      "local": {
+        "sha256": "554499f2bd904229349bfc0e16f3d07912ed5bee668fdf0ad99c32090ab3b8cf",
+        "task": "T285"
+      }
     },
     "tests/test_primary_failure_repair.py": {
       "sha256": "af4fe1cca5d7828bf959b26cf3a1a6dc8e47c1790d42b8565d904b99f30b61ac",
-      "upstreamBlob": "8f0a6ab8ce4d7861678ff68224dbee58a028e6a5"
+      "upstreamBlob": "8f0a6ab8ce4d7861678ff68224dbee58a028e6a5",
+      "local": {
+        "sha256": "0f3970cb5e87b4ef8d8d2df7cb3dc724baf78f9c5ac51d48de9569a436088810",
+        "task": "T285"
+      }
     },
     "tests/test_readability_banks.py": {
       "sha256": "4970fc13704437e0e1b274164bd26ef12022103a8930f38d1bbbee192724cb52",
@@ -4157,8 +4177,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "07543f5dd7d7b6cdbe15a0fdee54e749680a4fc640cd471e1899df8b457ff359",
-        "task": "T274; T281",
+        "sha256": "7b83d08dad630e5d46544cb0139e679da15e9c962820dd75bab542e4a952a9f5",
+        "task": "T274; T281; T285",
         "added": true
       }
     },
@@ -4202,8 +4222,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "64654a6314f85f7db32be3bc0c90951f56e495d29fec651a8bbc80a39ab6645e",
-        "task": "T274; T276",
+        "sha256": "daa6f2fd0d614c52021747664da423284e88a7a94f898ff34145f0df7c50a7c7",
+        "task": "T274; T276; T285",
         "added": true
       }
     },
@@ -4319,8 +4339,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "4dea4671508fdbc13633f4ffd2a7b5f2f609df1f4e41af5aa953f2b8044cdc20",
-        "task": "T274",
+        "sha256": "211d3a90a14ef736f09e732838c1a6860ebad280a92600d78c81c12351aabce0",
+        "task": "T274; T285",
         "added": true
       }
     },
@@ -4580,8 +4600,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "8011de06b278e00d23c05a836fd44b332508786f8e1278365fb0fdc0d197de0a",
-        "task": "T274; T276",
+        "sha256": "4dd1587fa8080dbfcc98764dc1298c469f8194bf9e6e647bce95dfd7dff4cee3",
+        "task": "T274; T276; T285",
         "added": true
       }
     },
@@ -4890,7 +4910,106 @@
         "task": "T281",
         "added": true
       }
+    },
+    "netlist2schematic/synthesis/__init__.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "b55f9218a43adf6d930c3674c935417f86526c98af409a81332ed6d1270a91cc",
+        "task": "T285",
+        "added": true
+      }
+    },
+    "netlist2schematic/synthesis/plan.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "f0502da49158aaafa0822f080250b075b9d899bdaac113fa20ded976c0aa24ad",
+        "task": "T285",
+        "added": true
+      }
+    },
+    "netlist2schematic/synthesis/search.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "bcfe5fb288201f5b2c40b33b808f52de2cffcb562243fd2bcae810729667fbe5",
+        "task": "T285",
+        "added": true
+      }
+    },
+    "netlist2schematic/synthesis/frames.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "102c25bd2476c1b681bf388d131f0f16aac5acb2377f88bf7f0385d3a33fbb7b",
+        "task": "T285",
+        "added": true
+      }
+    },
+    "netlist2schematic/synthesis/geometry.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "5506e13e1331587d3563b44cbc0f69231da8157f63e4bc06ad6a80525812a1c6",
+        "task": "T285",
+        "added": true
+      }
+    },
+    "netlist2schematic/synthesis/delivery.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "832b26812d7e808e6aaefcfa3a3252d41fc49f62e8a0d9ff7c3bb280897b7bdb",
+        "task": "T285",
+        "added": true
+      }
+    },
+    "netlist2schematic/synthesis/engine.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "46eb4c12b3cfa1e023ed27a7e865deeb25fbcf8688a0e08460da13a5511699f6",
+        "task": "T285",
+        "added": true
+      }
+    },
+    "tests/test_unified_synthesis.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "f831a313ace81c6b939e0026f1eed687fdea91b6ec87b0f2219dca7c15def113",
+        "task": "T285",
+        "added": true
+      }
+    },
+    "netlist2schematic/synthesis/channels.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "2408e7e33912fd5d9dc498aa62dc0e9a840e845e1e1e9e5188675179429a0fcb",
+        "task": "T285",
+        "added": true
+      }
+    },
+    "netlist2schematic/synthesis/pockets.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "d0d76f9fb5340876819eb5f83e804c8a504858524e1ce584ece52f5db7e3eea6",
+        "task": "T285",
+        "added": true
+      }
+    },
+    "docs/unified-generation.md": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "f6f5f0858848157fefe3e0bc031e680d53d3e4a4b4c654fd629a2f0f38455950",
+        "task": "T285",
+        "added": true
+      }
     }
   },
-  "localChangesSha256": "748b293e8a0e14b9812ef81f7d194e6901d2585d75df6bcaf352804066d628a5"
+  "localChangesSha256": "bac6849c8b8dc73b2be7f0aec95da9193a31504db757e6673569cf039fa1f934"
 }

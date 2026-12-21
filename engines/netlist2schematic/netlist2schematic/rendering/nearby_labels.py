@@ -97,6 +97,9 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
     indexed = strategy_mode('NETLIST2SCHEMATIC_RSI_LABEL_INDEX') == 'local'
     started=perf_counter();deadline=started+seconds
     pools=[];completed=[];completion_attempts=0
+    # A wire may be the only obstacle to an otherwise valid local name.
+    # Retain a bounded sample for empty pools only, never a relaxed slot.
+    blocked = {}
     allow_pair = (slot_completion == 'joint-boundary' or
                   (slot_completion == 'boundary' and
                    strategy_mode('NETLIST2SCHEMATIC_RSI_LABEL_PAIR') == 'boundary'))
@@ -138,7 +141,7 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
             local_components = {k:b for k,b in scan(component_boxes.items()) if _overlap(near,b,1)}
             local_boxes = [b for b in scan(boxes) if _overlap(near,b,1)]
             local_wires = [(a,b) for a,b in scan(wires) if _wire_in_box(a,b,near,margin=1)]
-        seen=set();pool=[]
+        seen=set();pool=[];wire_only=[]
         def add_candidate(order, x, y, align):
             key=(x,y,align)
             if key in seen:return
@@ -155,7 +158,10 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
             if component is not None and any(box_distance(bounds,b)<gap-1e-8
                     for name,b in scan(owners.items()) if name!=component):return
             if any(_overlap(bounds,b,2) for b in scan(obstacles)):return
-            if any(_wire_in_box(a,b,bounds,margin=2) for a,b in scan(leads)):return
+            if any(_wire_in_box(a,b,bounds,margin=2) for a,b in scan(leads)):
+                if component and not pool and len(wire_only) < 96:
+                    wire_only.append(bounds)
+                return
             pool.append(((0,0,gap,order),x,y,align,bounds,0,0,0))
         for order,(x,y,align) in enumerate(scan(candidates)):
             add_candidate(order,x,y,align)
@@ -172,6 +178,8 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
                 x,y=round(x-ox,2)+ox,round(y-oy,2)+oy
                 add_candidate(order,x,y,align)
             if len(pool)>before:completed.append(index)
+        if not pool and wire_only:
+            blocked[component] = tuple(wire_only)
         pool.sort(key=lambda item:item[0])
         # Keep several directions available instead of letting one row of
         # almost identical nearby slots consume all options.
@@ -182,7 +190,10 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
     missing=[dict(kind=r['kind'],text=r['text'],component=r.get('component'))
              for r,p in zip(records,pools) if not p]
     if missing:
-        raise LabelAssignmentError('No nearby readable label position: '+repr(missing))
+        error = LabelAssignmentError('No nearby readable label position: '+repr(missing))
+        if all(m['component'] in blocked for m in missing):
+            error.wire_slots = blocked
+        raise error
     selected={};states=0
 
     def solve(pending, previous=None, latest=None):
