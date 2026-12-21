@@ -66,6 +66,9 @@ a supply through a label, changes to load orientation after seeding and
 differential observers connected across a local feedback path. Charge
 the ordinary orientation cost when a trial splits a row of like-facing
 loads. Preserve the existing candidate and replay test assertions.
+Exercise bias-reference spacing through the compact search entry point.
+Check that a full shunt pool can coexist with vacant general slots after
+deduplication. Retain the original winners and the wire-length limit.
 
 ## Steps
 

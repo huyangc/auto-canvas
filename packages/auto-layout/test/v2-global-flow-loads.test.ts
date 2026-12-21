@@ -202,8 +202,8 @@ it.each([false, true])(
   },
 );
 
-it("uses the seed's reference interval when a symbol needs more than one row", () => {
-  const options = { search: { seed: 1, evaluations: 8 } };
+function referenceColumn(feedY: number, evaluations: number) {
+  const options = { search: { seed: 1, evaluations } };
   const ir = compileCircuitV2(
     circuit(
       { ref: "pmos", copy: "pmos", feed: "nmos", v: "vdd-port", g: "ground" },
@@ -227,15 +227,52 @@ it("uses the seed's reference interval when a symbol needs more than one row", (
     placements: new Map([
       ["ref", placement(100, 100)],
       ["copy", placement(300, 100, "horizontal")],
-      ["feed", placement(100, 270)],
+      ["feed", placement(100, feedY)],
       ["v", placement(110, 20)],
-      ["g", placement(110, 350)],
+      ["g", placement(110, feedY + 80)],
     ]),
   };
   const paths = initialBranchPaths(ir, initialTracks(ir, [seed], options), [
     seed,
   ]);
   const bias = biasColumns(ir, paths, seed);
+  return { ir, seed, paths, bias, options };
+}
+
+it.each([4, 24])(
+  "keeps an aligned reference interval in compact pose search with %i evaluations",
+  (evaluations) => {
+    const { ir, seed, paths, bias, options } = referenceColumn(
+      180,
+      evaluations,
+    );
+    const span = bias?.references[0];
+    if (!span) throw Error("missing reference interval");
+    const choices = initialFlowLayouts(ir, options, [seed], seed, paths);
+    expect(choices.length).toBeGreaterThan(0);
+    expect(choices.length).toBeLessThanOrEqual(evaluations);
+    for (const { placements } of choices) {
+      const pin = ({ id, name }: typeof span.a) => {
+        const at = placements.get(id);
+        const d = ir.instances.get(id);
+        const p = at && d && poseOf(d, at)?.pinOffsets.get(name);
+        if (!at || !p) throw Error("missing reference pin");
+        return {
+          x: at.position.x + p.contact.x,
+          y: at.position.y + p.contact.y,
+        };
+      };
+      const a = pin(span.a),
+        b = pin(span.b);
+      expect(b.x).toBe(a.x);
+      expect(b.y - a.y).toBeGreaterThanOrEqual(span.min);
+      expect(b.y - a.y).toBeLessThanOrEqual(span.max);
+    }
+  },
+);
+
+it("uses the seed's reference interval when a symbol needs more than one row", () => {
+  const { ir, seed, bias } = referenceColumn(270, 8);
   const plan = contactPlan(ir, seed, bias);
   const upper = plan?.byId.get("ref");
   const span = bias?.references[0];
