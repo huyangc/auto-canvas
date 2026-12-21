@@ -1,6 +1,10 @@
 import { equalJsonValue } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
-import { checkedDrawing, drawingEnergy } from "../drawing-guards.js";
+import {
+  checkedDrawing,
+  drawingEnergy,
+  functionalEnergy,
+} from "../drawing-guards.js";
 import { draftingGroups } from "../drafting-groups.js";
 import { auditRouting } from "../routing-audit.js";
 import type { AutoLayoutOptions } from "../types.js";
@@ -22,6 +26,7 @@ import type {
   CompiledCircuitIR,
   PlacementCandidateV2,
   RoutedLayoutV2,
+  RoutingEnergyV2,
 } from "./types.js";
 
 type Axis = "x" | "y";
@@ -257,11 +262,17 @@ export function bestRoutedDrawingV2(
   finish: (outcome: EmitOutcomeV2) => Drawing,
   stopped: () => boolean,
   onWinner?: (drawing: Drawing) => void,
-  energy = drawingEnergy(original.final, resolver),
+  energy?: RoutingEnergyV2,
+  useFunctional = false,
 ) {
   const deadline = options.search?.deadline;
+  const baseFunc = useFunctional
+    ? functionalEnergy(original.final, resolver)
+    : undefined;
+  const baseEnergy =
+    baseFunc ?? energy ?? drawingEnergy(original.final, resolver);
   let best = original,
-    minimum = energy;
+    minimum: RoutingEnergyV2 = baseEnergy;
   for (const alternate of alternatives) {
     if (stopped() || (deadline !== undefined && Date.now() + 40 >= deadline))
       break;
@@ -272,11 +283,39 @@ export function bestRoutedDrawingV2(
     if (!outcome?.gate0.ok || stopped()) continue;
     const drawing = finish(outcome);
     if (stopped()) break;
-    const next = drawingEnergy(drawing.final, resolver);
+    let extraWire = 0;
+    let extraCorners = 0;
+    let next: RoutingEnergyV2;
+    if (baseFunc) {
+      const nextFunc = functionalEnergy(drawing.final, resolver);
+      next = nextFunc;
+      const a = baseFunc.details;
+      const b = nextFunc.details;
+      const repairedDefect =
+        b.crossings < a.crossings ||
+        b.crowdedCrossings < a.crowdedCrossings ||
+        b.splitDividers < a.splitDividers ||
+        b.displacedBridges < a.displacedBridges ||
+        b.splitOutputColumns < a.splitOutputColumns ||
+        b.reverseControls < a.reverseControls ||
+        b.elevatedGroundMarkers < a.elevatedGroundMarkers ||
+        b.buriedRailSources < a.buriedRailSources ||
+        b.wireStruckLabels < a.wireStruckLabels ||
+        b.wireSeparatedLabels < a.wireSeparatedLabels ||
+        b.tightGrazedPorts < a.tightGrazedPorts ||
+        b.fourWayJunctions < a.fourWayJunctions ||
+        b.interiorSignalPorts < a.interiorSignalPorts;
+      if (repairedDefect) {
+        extraWire = Math.min(8 * ir.grid, Math.round(a.wireLength * 0.15));
+        extraCorners = 2 * Math.max(0, a.crossings - b.crossings);
+      }
+    } else {
+      next = drawingEnergy(drawing.final, resolver);
+    }
     if (
       next.total >= minimum.total ||
       compareEnergyV2(next, minimum) >= 0 ||
-      next.details.wireLength > energy.details.wireLength ||
+      next.details.wireLength > baseEnergy.details.wireLength + extraWire ||
       !unchangedDrafting(original.final, drawing.final, resolver)
     )
       continue;
@@ -288,6 +327,7 @@ export function bestRoutedDrawingV2(
         resolver,
         stopped,
         "v2-reroute",
+        baseFunc ? { regrouped: 0, extraWire, extraCorners } : undefined,
       )
     )
       continue;

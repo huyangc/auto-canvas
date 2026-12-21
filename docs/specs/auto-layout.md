@@ -2955,6 +2955,25 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
     bias, a switch or a control tied to its own conduction path.
     Count physical signal trees separately. Supply returns can share
     a logical rail across local markers.
+  - On routed drawings (`computeEnergyV2`), also charge scale-normalized
+    visual aesthetics and readability terms: 900 per visible annotation
+    struck by a drawn wire centreline or non-owning rendered wire ink
+    (`wireStruckLabels`), 360
+    per visible instance label separated from its owning symbol body by a
+    drawn wire (`wireSeparatedLabels`), 450 per non-mirrored elevated ground
+    marker seated above active core devices in the same column neighborhood
+    (`elevatedGroundMarkers`) or rail-connected voltage source wedged
+    horizontally inside the active circuit core (`buriedRailSources`),
+    240 per strictly interior signal port, 450 per enclosed signal port
+    tightly grazed within `2.5 * grid` by a foreign net (`tightGrazedPorts`),
+    240 per subdivision-invariant four-way free wire cross-junction
+    (`fourWayJunctions`), and a bounded logarithmic aspect-ratio penalty
+    on `>= 6`-device drawings outside `[0.5, 3.0]`. Topological motif
+    intrusion detection ignores persisted `layoutGroups` metadata and
+    detects `>= 50%` vertical corridor overlap inside horizontally split
+    pair cores. Direct Stage-4 emitted candidate selection
+    (`selectBestEmittedCandidateV2`) and finished functional floorplan
+    comparisons rank complete drawings using `computeEnergyV2`.
 
 - **V2 alternatives for long connections.** After finishing the native
   winner, try to shorten connections across columns or rows. Work from

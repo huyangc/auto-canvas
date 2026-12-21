@@ -1,4 +1,5 @@
 import { functionalDefects } from "./energy-functional.js";
+import { assessVisualReadabilityV2 } from "./energy-visual-readability.js";
 import { classifyPassSwitchesV2 } from "./energy-conventions.js";
 import {
   buildProjectConnectivityIndex,
@@ -350,7 +351,7 @@ export function computeEnergyV2(
     "drawing",
     project,
   );
-  const { alreadyStacked, ...details } = assess();
+  const { alreadyStacked, visualCost, ...details } = assess();
   // Charge an interrupted signal branch at the same rate as a
   // broken stack and cap the penalty for a long link at one turn.
   const extra =
@@ -364,7 +365,8 @@ export function computeEnergyV2(
       details.reverseControls * 300 +
       details.misalignedLoads * 300 +
       details.tailOffset * 300) /
-    scale;
+      scale +
+    visualCost;
   const route = energy.route + extra;
   return {
     ...energy,
@@ -779,24 +781,43 @@ function measureDrawing(
   return {
     energy,
     scale,
-    assess: () => ({
-      ...functionalDefects(
-        {
-          document,
-          devices,
-          pins: contacts,
-          base: baseRoles,
-          logical: logicalRoles,
-          rails: effectiveRails,
-          resolver,
-          passSwitches: passSwitchIds,
-          project,
-        },
-        missing,
+    assess: () => {
+      const visual = assessVisualReadabilityV2({
+        document,
+        resolver,
+        devices,
+        boxes,
+        contacts,
+        logicalRoles,
+        effectiveRails,
+        horizontalMirror,
         routePairs,
-      ),
-      crowdedCrossings: crowded?.size ?? 0,
-    }),
+        interiorSignalPorts,
+        aspectRatio,
+        scale,
+        project,
+      });
+      return {
+        ...functionalDefects(
+          {
+            document,
+            devices,
+            pins: contacts,
+            base: baseRoles,
+            logical: logicalRoles,
+            rails: effectiveRails,
+            resolver,
+            passSwitches: passSwitchIds,
+            project,
+          },
+          missing,
+          routePairs,
+        ),
+        ...visual.defects,
+        visualCost: visual.extraCost,
+        crowdedCrossings: crowded?.size ?? 0,
+      };
+    },
   };
 }
 
@@ -856,7 +877,7 @@ export function compareWithHumanReference(
   ).components;
   const hMotifSets: Set<string>[] = [
     ...hSymComps.map((c) => new Set([...c.pairs.flat(), ...c.axis])),
-    ...recognizeStructures(hProxy.doc, hRoles).map(
+    ...recognizeStructures({ ...hProxy.doc, layoutGroups: [] }, hRoles).map(
       (g) =>
         new Set([
           ...g.members,

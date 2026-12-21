@@ -105,7 +105,13 @@ function nonRegressingFunctional(
     b.misalignedDrives <= a.misalignedDrives &&
     b.reverseControls <= a.reverseControls &&
     b.misalignedLoads <= a.misalignedLoads &&
-    b.tailOffset <= a.tailOffset + 1e-9
+    b.tailOffset <= a.tailOffset + 1e-9 &&
+    b.wireStruckLabels <= a.wireStruckLabels &&
+    b.wireSeparatedLabels <= a.wireSeparatedLabels &&
+    b.elevatedGroundMarkers <= a.elevatedGroundMarkers &&
+    b.buriedRailSources <= a.buriedRailSources &&
+    b.tightGrazedPorts <= a.tightGrazedPorts &&
+    b.fourWayJunctions <= a.fourWayJunctions
   );
 }
 
