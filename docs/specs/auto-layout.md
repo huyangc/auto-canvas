@@ -3117,15 +3117,24 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   (with up to 256 routes and 128 junctions), first run a bounded
   post-topology structural-clarity pass (aligning horizontally offset
   connected symmetric cascode/load axes, row-aligning parallel `R||L||C`
-  passive banks, flanking symmetric drain two-pin loads outside
-  cross-coupled pairs, straightening single-branch vertical DC current
-  columns while excluding `G`/`B` control pins when locating supply roots,
-  unfolding same-column stacked acyclic directed-block cascades,
-  extracting elevated ground markers, buried rail voltage sources and
-  interior signal ports, and proposing channel-preserving horizontal MOS
-  reflections and same-row crossed device column swaps when crossings or
-  reversed controls remain and total functional energy improves without
-  regressing any functional defect count), then run the joint-group,
+  passive banks, seating wedged cross-coupled varactors/loads in an upper
+  tier or outer flanks while carrying top drain loads onto the moved channel
+  columns, straightening single-branch vertical DC current columns while
+  excluding `G`/`B` control pins when locating supply roots, ordering
+  multi-stage complementary transistor inverter cascades onto strict
+  left-to-right columns and uniform pull-up/pull-down rows, unfolding
+  same-column stacked acyclic directed-block cascades, centering off-center
+  horizontal feedback bridge passives over their active host, symmetrizing
+  differential active-RC input and feedback passive pairs across the
+  amplifier horizontal axis, aligning kinked series resistor voltage-divider
+  ladders and stacking tap-driven blocks into a uniform column, extracting
+  elevated ground markers, buried rail voltage sources and interior signal
+  ports, and proposing channel-preserving horizontal MOS/BJT control
+  reflections (individual and batch) and per-row crossed device column swaps
+  when crossings, reversed controls or standalone right-facing gates remain
+  and total functional energy improves without regressing guarded functional
+  defect counts, treating `sidewaysDepartures` consistently with `bends` and
+  `visibleCorners` under `extraCorners`), then run the joint-group,
   orientation and fixed-device searches once more before delivery,
   followed by settled-document multi-root/spine-first Steiner tree
   re-synthesis (resolving exact post-orientation symbol poses, pricing and
@@ -3134,9 +3143,13 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   signal nets), junction-dot crossing clearance and pairwise two-tree
   crossing rip-up, bold `power-rail` supply-bar presentation on top
   horizontal `VDD` supply trunks for `power-label` or source-`power-rail`
-  nets (falling back to exact span when `±2 * grid` overhangs would cross a
-  wire, migrating route-owned `name-claim`s across L/U route splits, and
-  synthesizing singleton bars), and struck/separated-label clearance
+  nets (synthesizing continuous full-span top bars with vertical column drops
+  and local `B -> S` ties when multi-drop supply routes step across
+  elevations, falling back to exact or partial span when `±2 * grid`
+  overhangs or obstacles would cross a wire, migrating route-owned
+  `name-claim`s and re-anchoring/freeing unlocked route-anchored annotations
+  before removing replaced routes, and synthesizing singleton bars), and
+  struck/separated-label clearance
   (counting only visible or locked object-anchored companion rows) whenever
   an object or wire changed or label defects remain, while requiring every
   functional defect count and total functional energy not to regress (with

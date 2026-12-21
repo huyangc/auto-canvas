@@ -283,6 +283,7 @@ export function bestRoutedDrawingV2(
     if (!outcome?.gate0.ok || stopped()) continue;
     const drawing = finish(outcome);
     if (stopped()) break;
+    let regrouped = 0;
     let extraWire = 0;
     let extraCorners = 0;
     let next: RoutingEnergyV2;
@@ -291,8 +292,15 @@ export function bestRoutedDrawingV2(
       next = nextFunc;
       const a = baseFunc.details;
       const b = nextFunc.details;
+      const nonExemptCrossDrop = Math.max(
+        0,
+        a.crossings - b.crossings,
+        a.signalCrossings +
+          a.railCrossings -
+          (b.signalCrossings + b.railCrossings),
+      );
       const repairedDefect =
-        b.crossings < a.crossings ||
+        nonExemptCrossDrop > 0 ||
         b.crowdedCrossings < a.crowdedCrossings ||
         b.brokenStacks < a.brokenStacks ||
         b.misalignedLoads < a.misalignedLoads ||
@@ -314,19 +322,34 @@ export function bestRoutedDrawingV2(
         b.offCenterPassives < a.offCenterPassives ||
         b.standaloneRightGates < a.standaloneRightGates ||
         b.tightSymbolWires < a.tightSymbolWires ||
-        b.interiorSignalPorts < a.interiorSignalPorts;
+        b.interiorSignalPorts < a.interiorSignalPorts ||
+        b.diffPassiveAsymmetry < a.diffPassiveAsymmetry - 1e-6 ||
+        b.seriesSeparation < a.seriesSeparation - 1e-6 ||
+        b.parallelSeparation < a.parallelSeparation - 1e-6;
       if (repairedDefect) {
+        regrouped = ir.nets.size;
         extraWire = Math.min(
-          18 * ir.grid,
-          Math.max(8 * ir.grid, Math.round(a.wireLength * 0.25)),
+          36 * ir.grid,
+          Math.max(10 * ir.grid, Math.round(a.wireLength * 0.35)),
         );
         const structDrop =
           Math.max(0, a.misalignedLoads - b.misalignedLoads) +
           Math.max(0, a.brokenStacks - b.brokenStacks) +
           Math.max(0, a.symmetryViolations - b.symmetryViolations) +
-          Math.max(0, a.displacedBridges - b.displacedBridges);
-        extraCorners =
-          2 * Math.max(0, a.crossings - b.crossings) + 4 * structDrop;
+          Math.max(0, a.motifIntrusions - b.motifIntrusions) +
+          Math.max(0, a.displacedBridges - b.displacedBridges) +
+          Math.max(0, a.offCenterPassives - b.offCenterPassives) +
+          Math.max(0, a.splitDividers - b.splitDividers) +
+          Math.max(0, a.splitOutputColumns - b.splitOutputColumns) +
+          Math.max(0, a.reverseControls - b.reverseControls) +
+          Math.max(0, a.standaloneRightGates - b.standaloneRightGates) +
+          Math.max(0, a.elevatedGroundMarkers - b.elevatedGroundMarkers) +
+          Math.max(0, a.interiorSignalPorts - b.interiorSignalPorts) +
+          Math.ceil(
+            Math.max(0, a.diffPassiveAsymmetry - b.diffPassiveAsymmetry - 1e-6),
+          );
+        const compactBonus = a.wireLength - b.wireLength >= 6 * ir.grid ? 2 : 0;
+        extraCorners = 2 * nonExemptCrossDrop + 4 * structDrop + compactBonus;
       }
     } else {
       next = drawingEnergy(drawing.final, resolver);
@@ -346,7 +369,7 @@ export function bestRoutedDrawingV2(
         resolver,
         stopped,
         "v2-reroute",
-        baseFunc ? { regrouped: 0, extraWire, extraCorners } : undefined,
+        baseFunc ? { regrouped, extraWire, extraCorners } : undefined,
       )
     )
       continue;
