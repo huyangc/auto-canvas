@@ -452,6 +452,11 @@ export function checkedDrawing(
         (key === "bends" || key === "visibleCorners") &&
         b.visibleCorners <= allowedCorners
       ) &&
+      !(
+        functional &&
+        b.crossings < a.crossings &&
+        key === "outOfCorridorGrids"
+      ) &&
       !relativeMeasure(key) &&
       b[key] > a[key]
     )
@@ -467,10 +472,29 @@ export function checkedDrawing(
     return;
   if (pass === "R184" && b.labelClearance === a.labelClearance) return;
   if (pass === "R183" && b.wireLength === a.wireLength) return;
+  const placedXs = after.instances.flatMap((inst) =>
+    inst.placement ? [inst.placement.position.x] : [],
+  );
+  const placedYs = after.instances.flatMap((inst) =>
+    inst.placement ? [inst.placement.position.y] : [],
+  );
+  const xSpan =
+    placedXs.length > 0 ? Math.max(...placedXs) - Math.min(...placedXs) : 0;
+  const ySpan =
+    placedYs.length > 0 ? Math.max(...placedYs) - Math.min(...placedYs) : 0;
+  const grid = Math.max(1, final.presentation.grid);
+  const singleRowSmall =
+    functional !== undefined && final.instances.length < 6 && ySpan <= 4 * grid;
+  const singleColSmall =
+    functional !== undefined && final.instances.length < 6 && xSpan <= 6 * grid;
+  const maxAllowedAr = Math.max(
+    functional ? 3.0 : 1.9,
+    a.aspectRatio,
+    1 / a.aspectRatio,
+  );
   if (
-    (!functional || final.instances.length >= 6) &&
-    Math.max(b.aspectRatio, 1 / b.aspectRatio) >
-      Math.max(functional ? 3.0 : 1.9, a.aspectRatio, 1 / a.aspectRatio)
+    (!singleRowSmall && b.aspectRatio > maxAllowedAr) ||
+    (!singleColSmall && 1 / b.aspectRatio > maxAllowedAr)
   )
     return;
   return next;

@@ -200,7 +200,9 @@ export interface RouteTreePolishOptionsV2 {
   readonly treeOrder?: SteinerTreeOrderV2 | undefined;
   readonly avoidVertices?: ReadonlyMap<number, number> | undefined;
   readonly dotClearance?: boolean | undefined;
+  readonly avoidFourWay?: boolean | undefined;
   readonly stayInCorridor?: boolean | undefined;
+  readonly perimeterBypass?: boolean | undefined;
 }
 
 type Workspace = {
@@ -289,7 +291,9 @@ function routeTree(
     const y = ys[Math.floor(vk / W)];
     if (x !== undefined && y !== undefined) treeList.push({ x, y });
   };
-  const trackOwnDots = Boolean(polish && polishOptions?.dotClearance);
+  const trackOwnDots = Boolean(
+    polish && (polishOptions?.dotClearance || polishOptions?.avoidFourWay),
+  );
   const ownDegree = trackOwnDots ? new Uint8Array(W * H) : undefined;
   const ownDotNear = trackOwnDots ? new Set<number>() : undefined;
   const ownCrossPts: Point[] = [];
@@ -526,6 +530,15 @@ function routeTree(
               my - (termBox.maxY + padY),
             );
             if (outCorr > 0) cost += 800 * len;
+          } else if (polishOptions?.perimeterBypass) {
+            const exc = Math.max(
+              0,
+              termBox.minX - mx,
+              mx - termBox.maxX,
+              termBox.minY - my,
+              my - termBox.maxY,
+            );
+            if (exc > 2 * gridSize) cost += 2 * len;
           } else {
             const exc = Math.max(
               0,
@@ -572,15 +585,21 @@ function routeTree(
           trackOwnDots &&
           isOwnTreeGoal &&
           ownDegree &&
-          ownDegree[nVk] === 2 &&
-          !ownLandingMap.has(nVk) &&
-          ownCrossPts.some(
-            (cp) =>
-              (cp.x - p1x) * (cp.x - p1x) + (cp.y - p1y) * (cp.y - p1y) <=
-              gridSize * gridSize,
-          )
+          !ownLandingMap.has(nVk)
         ) {
-          cost += (300 / 2.5) * gridSize;
+          if (polishOptions?.avoidFourWay && (ownDegree[nVk] ?? 0) >= 3) {
+            cost += (240 / 2.5) * gridSize;
+          } else if (
+            polishOptions?.dotClearance &&
+            ownDegree[nVk] === 2 &&
+            ownCrossPts.some(
+              (cp) =>
+                (cp.x - p1x) * (cp.x - p1x) + (cp.y - p1y) * (cp.y - p1y) <=
+                gridSize * gridSize,
+            )
+          ) {
+            cost += (300 / 2.5) * gridSize;
+          }
         }
         if (polishOptions?.avoidVertices) {
           cost += polishOptions.avoidVertices.get(nVk) ?? 0;

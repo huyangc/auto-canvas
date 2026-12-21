@@ -16,6 +16,7 @@ import {
   type SchematicDocument,
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
+import { drawingEnergy } from "../drawing-guards.js";
 import { auditWithPairs } from "../routing-audit.js";
 import { preview } from "../transaction.js";
 
@@ -352,9 +353,9 @@ function buildSingleNetPowerRailEdits(
     const endEp = ends[1];
     if (!startEp || !endEp) continue;
 
-    edits.push({ kind: "remove_route_geometry", routeId: info.route.id });
     let segStartIdx = 0;
     let segStartEp: RouteEndpoint = startEp;
+    let firstBarRouteId: string | undefined;
 
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1];
@@ -390,10 +391,12 @@ function buildSingleNetPowerRailEdits(
 
       const barEndEp =
         i === pts.length - 1 ? endEp : ensureJunction(b, "branch");
+      const barRouteId = fresh("v2-prail-bar", netId, info.route.id, `bar${i}`);
+      firstBarRouteId ??= barRouteId;
       edits.push({
         kind: "set_route_path",
         route: createRoutePath({
-          id: fresh("v2-prail-bar", netId, info.route.id, `bar${i}`),
+          id: barRouteId,
           netId,
           start: segStartEp,
           end: barEndEp,
@@ -423,6 +426,25 @@ function buildSingleNetPowerRailEdits(
         }),
       });
     }
+
+    if (firstBarRouteId) {
+      for (const ev of doc.connectivityEvidence) {
+        if (
+          ev.kind === "name-claim" &&
+          ev.owner.kind === "power-marker" &&
+          ev.owner.objectId === info.route.id
+        ) {
+          edits.push({
+            kind: "upsert_connectivity_evidence",
+            evidence: {
+              ...ev,
+              owner: { kind: "power-marker", objectId: firstBarRouteId },
+            },
+          });
+        }
+      }
+    }
+    edits.push({ kind: "remove_route_geometry", routeId: info.route.id });
   }
 
   if (withOverhangs) {
@@ -506,6 +528,7 @@ export function applyPowerRailPresentationV2(params: {
 
   for (const netId of eligible) {
     if (stop?.()) break;
+    const beforeCrossings = drawingEnergy(accDoc, resolver).details.crossings;
     for (const withOverhangs of [true, false]) {
       const extra = buildSingleNetPowerRailEdits(
         accDoc,
@@ -524,7 +547,9 @@ export function applyPowerRailPresentationV2(params: {
       if (
         trial.ok &&
         auditWithPairs(trial.document, resolver, undefined, stop)
-          ?.unsafeProblems.length === 0
+          ?.unsafeProblems.length === 0 &&
+        drawingEnergy(trial.document, resolver).details.crossings <=
+          beforeCrossings
       ) {
         accEdits = [...accEdits, ...extra];
         accDoc = trial.document;
