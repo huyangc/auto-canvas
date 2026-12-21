@@ -242,6 +242,42 @@ class Evidence(unittest.TestCase):
         self.assertEqual(r["opinions"],{"split":1})
         self.assertEqual(r["summary"]["metrics"]["current_judge_decision"]["both"],0)
 
+    def test_revisit_votes(self):
+        deck,pin=self.packet()
+        votes=[self.fill(deck,x,choice="B") for x in "AB"]
+        verdict=fresh.resolve(deck,pin,votes,"fixture")
+        saved=self.p/"resolved.json"
+        save(saved,verdict)
+        fp=digest(saved.read_bytes())
+        for v in votes:
+            v.unlink()
+        same=fresh.revisit(deck,saved,fp,challenger("r32"))
+        self.assertEqual(same["summary"]["metrics"],verdict["summary"]["metrics"])
+        self.assertEqual(same["same_budget"],verdict["same_budget"])
+        new=fresh.revisit(deck,saved,fp,challenger("r30"))
+        self.assertEqual(new["opinions"],{"B":1})
+        self.assertFalse(new["independent"] or new["release"])
+        self.assertEqual(new["kind"],"fixture")
+        self.assertIn("engineering_test_only",new["original_warnings"])
+        self.assertNotEqual(new["registered_opponent"],new["proposal"]["id"])
+        verdict["pairs"][0]["target"]="A"
+        saved.write_bytes(packed(verdict))
+        self.assertRaises(ValueError,fresh.revisit,deck,saved,fp,challenger("r30"))
+        self.assertRaises(ValueError,fresh.revisit,deck,saved,digest(saved.read_bytes()),challenger("r30"))
+
+    def test_revisit_controlled_split(self):
+        deck,pin=self.packet()
+        vs=[self.fill(deck,x,choice=x) for x in "AB"]
+        r=fresh.resolve(deck,pin,vs,"fixture")
+        record=self.p/"resolution.json"
+        save(record,r)
+        fp=digest(record.read_bytes())
+        new=fresh.revisit(deck,record,fp,challenger("r30"))
+        self.assertEqual(new["summary"]["metrics"]["current_judge_decision"]["both"],0)
+        self.assertIn("reader_B",new["summary"])
+        (deck/"A.html").write_bytes(b"edited")
+        self.assertRaises(ValueError,fresh.revisit,deck,record,fp,challenger("r30"))
+
     def test_duplicate_readers(self):
         deck,pin=self.packet()
         a=self.fill(deck)

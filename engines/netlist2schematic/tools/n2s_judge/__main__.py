@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 
 from . import aggregate, bias, delivery, fresh, replay, rounds
-from .evidence import check, packed
+from .evidence import check, digest, packed
 from .release import activate, challenger, checkup, read, runtime, save
 
 
@@ -72,6 +72,11 @@ def commands():
     p.add_argument("answers",nargs="+",type=Path)
     p.add_argument("--seal",required=True,help="digest published before reviewing")
     p.add_argument("--kind",required=True,choices=("human","AI","fixture"))
+    p = cmd("revisit","try a future rule against an already resolved panel, never as unseen data")
+    p.add_argument("deck",type=Path)
+    p.add_argument("record",type=Path,help="frozen output of resolve")
+    p.add_argument("--fingerprint",required=True,help="SHA-256 saved when resolving the answers")
+    p.add_argument("--proposal",required=True,help="r30, r32 or a versioned rule JSON")
     return cli
 
 
@@ -124,6 +129,8 @@ def run(args):
                              args.dest,challenger(args.proposal),sample=args.sample)
     if task=="resolve":
         return fresh.resolve(args.deck,args.seal,args.answers,args.kind)
+    if task=="revisit":
+        return fresh.revisit(args.deck,args.record,args.fingerprint,challenger(args.proposal))
     raise ValueError("unrecognized experiment")
 
 
@@ -138,6 +145,9 @@ def main():
                 message.update(new_failures=result["new_failures"], outcomes=result["results"]["results"])
             if args.action in ("freeze","blind"):
                 message.update(fingerprint=result.get("sha256") or result["seal"])
+            if args.action=="resolve":
+                message.update(fingerprint=digest(args.out.read_bytes()),kind=result["kind"],
+                               sample=result["sample"],notes=result["notes"])
             sys.stdout.buffer.write(packed(message)+b"\n")
         if args.action == "algorithm-loop" and set(result["results"]["results"])-{"paired","recovered"}:
             return 3

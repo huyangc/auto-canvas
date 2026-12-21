@@ -18,7 +18,7 @@ from .delivery import DIRECT, displayed
 from .evidence import check, digest, packed
 from .material import dump_zipped, compressed
 from .plates import viewport
-from .release import HERE, champion, read, save, hashes
+from .release import HERE, champion, parse, read, save, hashes
 from .replay import coded, summarize
 from .rounds import match, opening, sealed_payload, case_id
 
@@ -159,16 +159,21 @@ def collect(study,pin,folder,observed,dest,opponent,*,sample=100):
                 note="Keep seal before viewing. Give each reader only their own standalone HTML.")
 
 
-def resolve(deck,fingerprint,answers,kind):
-    """Conditions for an additional independent test come from the research design."""
-    check(kind in ("AI","human","fixture"), "missing reader provenance")
+def _bound(deck,fingerprint):
     f = read(deck/"seal.json")
     check(f["sha256"]==fingerprint==digest(packed(f["payload"])), "deck seal mismatch")
     meta = f["payload"]
     check(meta["judge"]==champion()["id"],"prior standard missing")
     hashes(deck,meta["files"])
     rows = {r["id"]:r for r in compressed(deck/"features.gz")}
-    check(set(rows)==set(meta["selection"]), "missing features")
+    check(len(rows)==len(meta["selection"]) and set(rows)==set(meta["selection"]), "missing features")
+    return meta, rows
+
+
+def resolve(deck,fingerprint,answers,kind):
+    """Conditions for an additional independent test come from the research design."""
+    check(kind in ("AI","human","fixture"), "missing reader provenance")
+    meta,rows = _bound(deck,fingerprint)
     labels = []
     check(len(answers) in (1,2),"requires one or two form responses")
     with TemporaryDirectory(prefix="judge-ballot-") as name:
@@ -197,7 +202,8 @@ def resolve(deck,fingerprint,answers,kind):
         item = coded("new",dict(id=pair["id"],target=""),pair["inputs"],
                      dict(current_judge=champion(),proposed=meta["challenger"]))
         check(packed(pair["prediction"])==packed(item), "predictions changed after exposure")
-        q.append({**item,**v,"human":kind=="human"})
+        q.append({**item,**v,"human":kind=="human",
+                  **{"reader_"+k:t["vote"] for k,t in v["readers"].items()}})
     score = summarize("new",q,detail=True)
     notes = []
     if len(labels)<2:
@@ -223,3 +229,39 @@ def resolve(deck,fingerprint,answers,kind):
                 same_budget=budget(q,{k:v["inputs"] for k,v in rows.items()}),
                 release=False,source=meta["parent"],observations=meta["observations"],
                 opinions=dict(Counter(t["target"] for t in q)), pairs=q)
+
+
+def revisit(deck, record, fingerprint, candidate):
+    """Retrospective outer-loop replay. A seen panel never becomes a new test."""
+    raw = record.read_bytes()
+    check(digest(raw)==fingerprint, "different frozen ballot result")
+    r = parse(raw)
+    meta,rows = _bound(deck,r["deck"])
+    check(r["source"]==meta["parent"] and r["observations"]==meta["observations"],
+          "answers bound to another experiment")
+    check(r["kind"] in ("human","AI","fixture") and r["release"] is False,
+          "unregistered resolution")
+    seen = set(r["forms"]) & {"A","B"}
+    check(seen and len(rows)==len(r["pairs"])==r["sample"] and
+          set(rows)=={v["id"] for v in r["pairs"]}, "incomplete panel")
+    q = []
+    for v in r["pairs"]:
+        row = rows[v["id"]]
+        check(set(v["readers"])==seen and all(t["images"]==row["images"]
+              for t in v["readers"].values()), "unmatched drawing pair or reader")
+        labels = {t["vote"] for t in v["readers"].values()}
+        expected = next(iter(labels)) if len(labels)==1 else "split"
+        check(v["target"]==expected and labels <= {"A","B","U","T"}, "changed consensus")
+        # The incumbent's judgement must agree with its pre-vote prediction.
+        new = coded("replay", v, row["inputs"], dict(current_judge=champion(), proposed=candidate))
+        check(all(new[k]==val for k,val in row["prediction"].items()
+                  if k.startswith("current_judge_")), "incumbent drift")
+        q.append(new)
+    check(Counter(t["target"] for t in q)==r["opinions"], "changed opinions")
+    return dict(source=r["source"],receipt=fingerprint,deck=r["deck"],kind=r["kind"],
+                sample=len(q),registered_opponent=meta["challenger"]["id"],
+                frozen=meta["judge"],proposal=candidate,original_controls=r["forms"],
+                original_warnings=r["notes"],opinions=r["opinions"],
+                summary=summarize("replay",q,detail=True),by_direction=paired_audits(q),
+                same_budget=budget(q,{k:v["inputs"] for k,v in rows.items()}),
+                phase="previously_seen",independent=False,release=False)
