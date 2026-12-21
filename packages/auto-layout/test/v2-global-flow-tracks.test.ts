@@ -1,5 +1,19 @@
-import { expect, it } from "vitest";
+import { createEmptyProject } from "@icm/model";
+import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
+import { expect, it, vi } from "vitest";
+import { placement } from "../src/geometry.js";
+import * as branches from "../src/v2/functional-branches.js";
+import { functionalRelations } from "../src/v2/functional-relations.js";
+import * as signals from "../src/v2/intent-signal.js";
+import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
+import { routeLayoutV2 } from "../src/v2/pathfinder-router.js";
+import * as costs from "../src/v2/topology-cost.js";
 import { nearby, segment, trackBands } from "../src/v2/topology-cost.js";
+import { guideGraph } from "../src/v2/topology-graph.js";
+import * as shifts from "../src/v2/topology-moves.js";
+import * as projection from "../src/v2/topology-routes.js";
+import { initialLayouts } from "../src/v2/topology-search.js";
+import { circuit } from "./document-fixture.js";
 
 // Use negative positions, both sides of a band boundary, the two
 // saturated buckets and runs that are longer than the entire index.
@@ -26,3 +40,141 @@ it("screens long placements without dropping close tracks or changing their orde
     }
   }
 });
+
+function bentDrive() {
+  const resolver = createProjectSymbolResolver(
+    createEmptyProject("drive", "Bent drive"),
+    builtInSymbols,
+  );
+  const ir = compileCircuitV2(
+    circuit(
+      { driver: "buffer", sink: "buffer" },
+      {
+        drive: ["driver.Y", "sink.A"],
+        input: ["driver.A"],
+        output: ["sink.Y"],
+      },
+    ),
+    resolver,
+    { engine: "v2" },
+  );
+  if ("error" in ir) throw Error(ir.error.message);
+  const seed = {
+    placements: new Map([
+      ["driver", placement(80, 100)],
+      ["sink", placement(360, 160)],
+    ]),
+    tag: "bent",
+    addedMarkers: [],
+    reservedLabelBoxes: [],
+    proxyEnergy: 0,
+  };
+  const guide = routeLayoutV2(ir, seed, resolver, {});
+  const graph = guideGraph(ir, guide);
+  if (!graph) throw Error("Missing bent drive");
+  const related = functionalRelations(ir, graph, resolver, () => false);
+  if (!related) throw Error("Missing relations");
+  return { ir, resolver, seed, graph, related };
+}
+
+it.each([
+  ["compact", 0, 0, 512],
+  ["compact", 3, 1, 576],
+  ["branches", 0, 0, 768],
+  ["branches", 200, 50, 4768],
+  ["branches", 500, 100, 8192],
+  ["signals", 0, 0, 1200],
+  ["align", 0, 0, 3200],
+  ["explore", 0, 0, 768],
+] as const)(
+  "bounds stalled %s projections with %i crossings including %i rails",
+  (goal, crossings, railCrossings, count) => {
+    const { ir, resolver, seed, graph, related } = bentDrive();
+    // Keep each shift unique so deduplication cannot end the sweep.
+    function* blocked() {
+      for (let i = 0; i < 9000; i++) {
+        yield [{ id: "sink", at: placement(80 + i * ir.grid, 100) }];
+      }
+    }
+    function* offers() {
+      for (const move of blocked())
+        yield { move, signature: JSON.stringify(move) };
+    }
+    const original = costs.measure(ir, graph);
+    const measure = vi.spyOn(costs, "measure").mockReturnValue({
+      ...original,
+      crossings,
+      railCrossings,
+    });
+    const attempts = vi
+      .spyOn(projection, "movedParts")
+      .mockReturnValue(undefined);
+    const regular = vi.spyOn(shifts, "moves").mockImplementation(offers);
+    const joint = vi
+      .spyOn(branches, "jointPlacements")
+      .mockImplementation(offers);
+    const specific = vi
+      .spyOn(signals, "signalPlacements")
+      .mockImplementation(blocked);
+    try {
+      const objective =
+        goal === "signals" || goal === "branches" ? { goal, related } : goal;
+      expect(
+        initialLayouts(
+          ir,
+          graph,
+          seed,
+          resolver,
+          () => false,
+          undefined,
+          objective,
+        ).next().done,
+      ).toBe(true);
+      expect(attempts).toHaveBeenCalledTimes(count);
+    } finally {
+      measure.mockRestore();
+      attempts.mockRestore();
+      regular.mockRestore();
+      joint.mockRestore();
+      specific.mockRestore();
+    }
+  },
+);
+
+it.each([2, 6])(
+  "retains %i successive gains without exceeding the compact limit",
+  (count) => {
+    const { ir, resolver, seed, graph } = bentDrive();
+    // Moving the receiver a few steps left keeps the same two turns.
+    // All but the first improvement fall beyond the first window.
+    let examined = 0;
+    const regular = vi.spyOn(shifts, "moves").mockImplementation(function* () {
+      for (let i = 1; i <= 4000; i++) {
+        const at =
+          i % 500 === 0 && i <= count * 500
+            ? placement(360 - 20 * (i / 500), 160)
+            : placement(80, 100);
+        yield { move: [{ id: "sink", at }], signature: String(i) };
+        examined++;
+      }
+    });
+    try {
+      const first = initialLayouts(
+        ir,
+        graph,
+        seed,
+        resolver,
+        () => false,
+        undefined,
+        "compact",
+      ).next();
+      if (!first.value) throw Error("Missing compact placement");
+      expect(first.value.candidate.placements.get("sink")).toEqual(
+        placement(360 - count * 20, 160),
+      );
+      expect(examined).toBe(Math.min(count * 500 + 512, 3200));
+    } finally {
+      regular.mockRestore();
+    }
+  },
+);

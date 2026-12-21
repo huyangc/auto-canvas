@@ -2458,7 +2458,16 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   length limit. Skip repeated objectives on the same drawing.
 
   Limit a start to three sweeps with up to 3,200 proposals per sweep and
-  ten moves per batch. Allow four to ten trials for each of the two main
+  ten moves per batch. Stop a compaction sweep after 512 proposals
+  without a new highest positive projected gain. For exploration,
+  including joint branch moves, use 768 proposals. Add 16 proposals
+  to either interval for each initial crossing in that sweep, plus 16
+  more for each crossing involving a rail. A new best gain restarts
+  the interval without extending the sweep cap. Keep the full search
+  for alignment and for the separate signal, supply, column, series,
+  spacing and track objectives.
+
+  Allow four to ten trials for each of the two main
   starts according to the search budget and up to four per restart. On
   drawings without annotations or drafting, rank the emitted layouts
   first and refine at most one finalist. Prefer the least total energy
@@ -2702,7 +2711,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   of reference designators.
 
   From a finished drawing with bends or crossings, allow up to three
-  sweeps of 8,192 distinct proposals per branch search. Compare up to
+  sweeps of 8,192 distinct proposals per branch search, with the
+  exploration stopping interval described above. Compare up to
   eight emitted trials from the first search,
   with up to four more only if none of the first eight were accepted.
   Then compare the early branch placements in start order. After an
