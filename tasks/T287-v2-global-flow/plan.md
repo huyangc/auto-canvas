@@ -2,7 +2,7 @@
 
 - Branch: `codex/T287-v2-global-flow`
 - Development base: `b636eba56ddd0c5ee6d927a9b7b91b0d1a363b6c` (T284)
-- Integration base: `d569f1b4e26e3999b84e703a9250ffcd2e21eb42` (T285)
+- Integration base: `79af7c53266334ee461b4581fe3dc7e9a55a9341` (T286)
 - Status: approved
 - Plan review: self-checked against placement, route selection and the editor
 
@@ -47,7 +47,7 @@ scoring, limits, connectivity and acceptance thresholds unchanged.
 Separate the work from the other routing branches. Do not commit local
 inputs, drawings, scores, experiment runners, API keys or provider settings.
 
-The main branch picked up T283 and T285 during development. Refresh
+The main branch picked up T283, T285 and T286 during development. Refresh
 the base and compare the two sides with identical routing and polish.
 Keep the earlier placement-only measurements separate. The initial
 placement pass must remain independent of those routing changes.

@@ -1,15 +1,20 @@
 import { createEmptyProject } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { expect, it } from "vitest";
+import { placement } from "../src/geometry.js";
+import { initialBranchPaths, rowPitch } from "../src/v2/intent-spacing.js";
+import { initialTracks } from "../src/v2/intent-tracks.js";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
 import { generatePlacementCandidatesV2 } from "../src/v2/parametric-placer.js";
 import { alignContacts } from "../src/v2/placer-flow-align.js";
+import { biasColumns } from "../src/v2/placer-flow-bias.js";
 import { contactPlan } from "../src/v2/placer-flow-contacts.js";
 import {
   completeStrip,
   initialFlowLayouts,
 } from "../src/v2/placer-flow-starts.js";
 import { poseOf } from "../src/v2/placer-scoring.js";
+import type { PlacementCandidateV2 } from "../src/v2/types.js";
 import { circuit } from "./document-fixture.js";
 import { namedPorts } from "./v2-search-fixtures.js";
 
@@ -50,11 +55,11 @@ function stage(mode: string, supply = false) {
       a.push("tap.2");
     } else a.push(...b);
   }
-  if (mode === "two") {
+  if (mode === "two" || mode === "source") {
     parts.extra = kind;
-    a.push("extra.S");
+    a.push(mode === "two" ? "extra.S" : "extra.D");
     input.push("extra.G");
-    out.push("extra.D");
+    out.push(mode === "two" ? "extra.D" : "extra.S");
   }
   if (mode === "trunk") {
     parts.bleed = "resistor";
@@ -130,6 +135,82 @@ it.each([false, true])(
     expect(trials.length).toBeLessThanOrEqual(options.search.evaluations);
   },
 );
+
+it.each([false, true])(
+  "counts only eligible drains before checking for a unique shunt driver (high rail %s)",
+  (high) => {
+    const { plan } = stage("source", high);
+    expect(
+      plan.patterns.localLoads.map(([u, v]) => [u.device.id, v.device.id]),
+    ).toEqual([["device", "tap"]]);
+  },
+);
+
+it("uses the seed's reference interval when a symbol needs more than one row", () => {
+  const options = { search: { seed: 1, evaluations: 8 } };
+  const ir = compileCircuitV2(
+    circuit(
+      { ref: "pmos", copy: "pmos", feed: "nmos", v: "vdd-port", g: "ground" },
+      {
+        power: ["v.P", "ref.S", "copy.S"],
+        reference: ["ref.D", "ref.G", "copy.G", "feed.D"],
+        out: ["copy.D"],
+        in: ["feed.G"],
+        ground: ["g.0", "feed.S"],
+      },
+    ),
+    resolver,
+    options,
+  );
+  if ("error" in ir) throw Error(ir.error.message);
+  const seed: PlacementCandidateV2 = {
+    tag: "reference",
+    addedMarkers: [],
+    reservedLabelBoxes: [],
+    proxyEnergy: 0,
+    placements: new Map([
+      ["ref", placement(100, 100)],
+      ["copy", placement(300, 100, "horizontal")],
+      ["feed", placement(100, 270)],
+      ["v", placement(110, 20)],
+      ["g", placement(110, 350)],
+    ]),
+  };
+  const paths = initialBranchPaths(ir, initialTracks(ir, [seed], options), [
+    seed,
+  ]);
+  const bias = biasColumns(ir, paths, seed);
+  const plan = contactPlan(ir, seed, bias);
+  const upper = plan?.byId.get("ref");
+  const span = bias?.references[0];
+  if (!plan || !upper || !span || !bias)
+    throw Error("missing reference column");
+  const row = rowPitch * ir.grid;
+  expect(span.max).toBeGreaterThan(row);
+  // A taller keep-out at the reference needs more clearance than the
+  // usual pitch. It can still fit inside the seed's pin-to-pin gap.
+  const box = upper.pose.hitBounds;
+  const tryBottom = (bottom: number) => {
+    upper.pose = {
+      ...upper.pose,
+      hitBounds: { ...box, height: bottom - box.y },
+    };
+    return alignContacts(
+      plan,
+      { gap: 1, scale: 0.8, vertical: true },
+      () => false,
+    );
+  };
+  const next = tryBottom(row + 4 * ir.grid);
+  if (!next) throw Error("rejected a feasible reference interval");
+  expect(Number.isFinite(bias.cost(next))).toBe(true);
+  const delta = (id: string) =>
+    next.placements.get(id)!.position.y - seed.placements.get(id)!.position.y;
+  const gap = span.max + delta("feed") - delta("ref");
+  expect(gap).toBeGreaterThan(row);
+  expect(gap).toBeLessThanOrEqual(span.max);
+  expect(tryBottom(span.max + 8 * ir.grid)).toBeUndefined();
+});
 
 it("uses the actual marker clusters when the two supply symbols share a base net", () => {
   const { seed, plan } = stage("clusters", true);

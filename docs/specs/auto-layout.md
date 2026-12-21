@@ -2328,7 +2328,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
 
   A nonpolar shunt alone on a local supply marker can also travel
   with the unique driver whose drain shares its physical signal tree
-  and whose source reaches the same electrical supply. Try keeping
+  and whose source reaches the same electrical supply. Count only
+  non-switch drivers in this direction before testing uniqueness. Try keeping
   their initial offset in a separate proposal. Leave the ordinary
   search free to reposition the shunt. Prioritize repeated shunt rows
   for the two optional branch slots in the non-compact search.
@@ -2336,7 +2337,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Keep two unambiguous resistor arms of a sensed divider in one
   vertical column even when a capacitive branch taps its midpoint.
   Try straight runs, perpendicular taps, aligned reference and
-  companion rows and complementary output columns. Check the
+  companion rows and complementary output columns. For an already
+  aligned bias reference, enforce the primary layout's pin spacing
+  interval, including any extra room for a tall symbol. Check the
   constraints together. Identify intact stack contacts on the seed
   and keep them facing each other through pose changes.
   Discard inconsistent proposals and retain
