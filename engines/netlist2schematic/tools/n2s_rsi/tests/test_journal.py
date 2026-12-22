@@ -29,6 +29,43 @@ class Journal(unittest.TestCase):
         )
         self.state = m.State(self.j)
 
+    def test_drawing_dedup_roundtrip_and_integrity(self):
+        first = "Q+a/" * 5000 + "=="
+        receipt = {"二次": [{"native": first}, first, None], "u": "🌿", "other": "T" * 4098}
+        self.j.record("mock", {}, {"a": receipt, "b": [receipt, receipt]})
+        self.assertEqual(self.j.db.execute("SELECT count(*) FROM parts").fetchone()[0], 2)
+        self.assertEqual(self.j.read("b"), [receipt, receipt])
+        self.j.audit()
+        self.j.db.execute("DELETE FROM parts")
+        self.assertRaises(ValueError, self.j.audit)
+
+    def test_cleanup_only_removes_matching_closed_forms(self):
+        from unittest.mock import patch
+        from n2s_rsi import reading
+
+        def render(path, key, pictures, who):
+            path.write_text("template " + who)
+
+        self.state.runs = {
+            r: dict(phase="closed" if i < 5 else "reading", id=r, review={}, raters={})
+            for i, r in enumerate(["R0001", "R0002", "R0003", "R0004", "R0005", "R0006"])
+        }
+        panel = dict(questions={}, keys=dict(A={}, B={}, C={}))
+        with (
+            patch.object(reading, "panel_for", return_value=panel),
+            patch.object(reading.fresh, "masked_html", side_effect=render),
+        ):
+            dirs = [reading.expose(self.j, r) for r in self.state.runs.values()]
+            (dirs[0] / "other").write_text("user file")
+            (dirs[1] / "B.html").write_text("user changes")
+            result = reading.tidy(self.j, self.state)
+            self.assertEqual((result["removed"], result["preserved"]), (8, 1))
+            self.assertEqual((dirs[0] / "other").read_text(), "user file")
+            self.assertEqual((dirs[1] / "B.html").read_text(), "user changes")
+            for folder in dirs[3:]:
+                self.assertEqual(len(list(folder.iterdir())), 3)
+            self.assertEqual(reading.tidy(self.j, self.state)["removed"], 0)
+
     def open_one(self):
         self.state.start(
             self.j, "algorithm", "pilot", "smoke hypothesis", dict(commit="bb"), ["E1", "E2"]

@@ -13,7 +13,7 @@ from n2s_judge.evidence import check, digest, packed
 
 from . import evidence, gates, solver, scoring
 from .model import fingerprint
-from .storage import atomic
+from .storage import _ordinary, atomic
 
 
 def select(pairs, salt, limit):
@@ -100,14 +100,18 @@ def panel_for(db, trial):
     return bundle
 
 
-def expose(db, trial):
-    """Derived forms are safe to regenerate. They contain no key, IDs, GT or scores."""
-    bundle = panel_for(db, trial)
-    pictures = {
+def pictures_for(bundle):
+    return {
         k: solver.decoded(b)
         for q in bundle["questions"].values()
         for k, b in zip(q["images"], q["pictures"], strict=True)
     }
+
+
+def expose(db, trial):
+    """Derived forms are safe to regenerate. They contain no key, IDs, GT or scores."""
+    bundle = panel_for(db, trial)
+    pictures = pictures_for(bundle)
     dest = db.home / "rounds" / trial["id"] / "blind"
     with TemporaryDirectory(dir=db.home) as folder:
         for who, key in bundle["keys"].items():
@@ -118,6 +122,48 @@ def expose(db, trial):
             fresh.masked_html(src, key, pictures, who)
             atomic(dest / name, src.read_bytes())
     return dest
+
+
+def tidy(db, state):
+    """Only unlink a closed deck we can reconstruct byte for byte from its sealed panel."""
+    keep = state.policy["limits"]["preview_rounds"]
+    finished = [r for r in state.runs.values() if r["phase"] == "closed" and "review" in r]
+    removed = kept = saved = 0
+    for trial in finished[: max(0, len(finished) - keep)]:
+        check(re.fullmatch(r"R[0-9]{4,}", trial["id"]), "invalid round path")
+        base = db.home / "rounds"
+        folder = base / trial["id"] / "blind"
+        if not folder.exists() or not all(_ordinary(p) for p in (base, folder.parent, folder)):
+            continue
+        if folder.resolve() != folder or not folder.is_relative_to(db.home.resolve()):
+            continue
+        names = [x for x in READERS if (folder / (x + ".html")).is_file()]
+        if not names:
+            continue
+        bundle = panel_for(db, trial)
+        pictures = pictures_for(bundle)
+        with TemporaryDirectory(dir=db.home) as tmp:
+            for name in names:
+                path = folder / (name + ".html")
+                if not _ordinary(path) or path.resolve() != path:
+                    kept += 1
+                    continue
+                fresh_path = Path(tmp) / path.name
+                fresh.masked_html(fresh_path, bundle["keys"][name], pictures, name)
+                if (
+                    path.stat().st_size != fresh_path.stat().st_size
+                    or path.read_bytes() != fresh_path.read_bytes()
+                ):
+                    kept += 1
+                    continue
+                try:
+                    path.unlink()
+                except OSError:
+                    kept += 1
+                else:
+                    removed += 1
+                    saved += fresh_path.stat().st_size
+    return dict(removed=removed, preserved=kept, bytes_saved=saved, recent_panels=keep)
 
 
 def checked_answer(bundle, data):

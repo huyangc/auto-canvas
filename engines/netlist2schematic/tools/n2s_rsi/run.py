@@ -34,6 +34,7 @@ def parser():
         ("brief", "下一轮任务和历史经验"),
         ("history", "所有实验"),
         ("report", "重建本地看板"),
+        ("tidy", "回收可逐字节重建的旧盲评网页，保留原始证据"),
     ):
         s.add_parser(name, help=msg)
     cred = s.add_parser("credential", help="本机凭据状态，--set 通过安全终端设置")
@@ -170,6 +171,10 @@ def execute(o):
         if cmd not in ("init", "stop"):
             controller.preflight()
             state.compatible()
+        if cmd == "tidy":
+            return dict(
+                **reading.tidy(db, state), resources=storage.resources(home, state.policy["limits"])
+            )
         if cmd == "verify":
             return controller.verify_all(db, state, deep=o.deep)
         if cmd == "check-web":

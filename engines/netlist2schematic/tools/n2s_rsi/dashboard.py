@@ -174,8 +174,10 @@ def render(db, state, preview, *, target=None, caption=""):
 
 def snapshot(db, state, *, pictures=None):
     """Publish snapshots on research boundaries, never on a refresh timer."""
-    from . import calibration
+    from . import calibration, reading
 
+    if db.events[-1]["op"] == "close":
+        reading.tidy(db, state)
     if calibration.due(state):
         calibration.expose(db, state)
     out = g.status(db, state)

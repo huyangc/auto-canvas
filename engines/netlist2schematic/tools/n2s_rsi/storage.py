@@ -5,6 +5,8 @@ from __future__ import annotations
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
+import re
+import stat
 import os
 from pathlib import Path
 import shutil
@@ -70,6 +72,37 @@ def _check_event(seq, prev, doc):
     return digest(packed(doc))
 
 
+# A JSON string that contains an encoded drawing can be repeated in the native
+# receipt, pair, reader deck, and in subsequent rounds. A binary delimiter
+# cannot occur in the original UTF-8 JSON. Keep its original digest throughout.
+_ASSET = re.compile(rb'"[A-Za-z0-9+/]{4096,}={0,2}"')
+_DIV = b"\xff"
+
+
+def _ordinary(path):
+    item = path.lstat()
+    return not (
+        stat.S_ISLNK(item.st_mode)
+        or getattr(item, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
+
+def lab_size(home):
+    total = 0
+    dirs = [home]
+    while dirs:
+        for p in dirs.pop().iterdir():
+            try:
+                if _ordinary(p):
+                    if p.is_dir():
+                        dirs.append(p)
+                    elif p.is_file():
+                        total += p.stat().st_size
+            except FileNotFoundError:
+                continue
+    return total
+
+
 class Ledger:
     """One commit covers the job and all its inputs/outputs. No executable serialization."""
 
@@ -87,11 +120,17 @@ class Ledger:
                     """
                     CREATE TABLE IF NOT EXISTS events(n INTEGER PRIMARY KEY,body BLOB NOT NULL,id TEXT NOT NULL);
                     CREATE TABLE IF NOT EXISTS objects(k TEXT PRIMARY KEY,body BLOB NOT NULL);
+                    CREATE TABLE IF NOT EXISTS parts(id TEXT PRIMARY KEY,body BLOB NOT NULL);
                     PRAGMA user_version=1;
                 """
                 )
             check(self.db.execute("PRAGMA user_version").fetchone() == (1,), "journal schema")
             self.db.execute("PRAGMA synchronous=FULL")
+            self.chunked = bool(
+                self.db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='parts'"
+                ).fetchone()
+            )
             self.events = []
             self.objects = {}
             self.tip = "0" * 64
@@ -118,6 +157,35 @@ class Ledger:
         self.objects.update(event["artifacts"])
         self.tip = sha
 
+    def _compress(self, raw):
+        if not self.chunked:
+            return zlib.compress(raw, 4)
+        chunks = []
+        pos = 0
+        for match in _ASSET.finditer(raw):
+            image = match.group()
+            key = digest(image)
+            row = self.db.execute("SELECT 1 FROM parts WHERE id=?", (key,)).fetchone()
+            if not row:
+                self.db.execute("INSERT INTO parts VALUES (?,?)", (key, zlib.compress(image, 4)))
+            chunks.extend([raw[pos : match.start()], key.encode("ascii")])
+            pos = match.end()
+        chunks.append(raw[pos:])
+        return zlib.compress(_DIV.join(chunks), 4)
+
+    def _unpack(self, data, used):
+        chunks = zlib.decompress(data).split(_DIV)
+        check(len(chunks) % 2 == 1, "invalid evidence parts")
+        for i in range(1, len(chunks), 2):
+            key = chunks[i].decode("ascii")
+            row = self.db.execute("SELECT body FROM parts WHERE id=?", (key,)).fetchone()
+            check(row is not None, "missing drawing " + key)
+            chunks[i] = zlib.decompress(row[0])
+            check(digest(chunks[i]) == key, "changed drawing " + key)
+            if used is not None:
+                used.add(key)
+        return b"".join(chunks)
+
     def record(self, op, data, files=None):
         files = files or {}
         check(not self.objects.keys() & files.keys(), "conflict with existing evidence")
@@ -129,15 +197,15 @@ class Ledger:
         with self.db:
             self.db.executemany(
                 "INSERT INTO objects VALUES (?,?)",
-                [(k, zlib.compress(b, 4)) for k, b in raw.items()],
+                [(k, self._compress(b)) for k, b in raw.items()],
             )
             self.db.execute("INSERT INTO events VALUES (?,?,?)", (n, packed(event), sha))
         self._accept(parse(packed(event)), sha)
 
-    def read(self, key):
+    def read(self, key, *, used=None):
         row = self.db.execute("SELECT body FROM objects WHERE k=?", (key,)).fetchone()
         check(row is not None and key in self.objects, "missing evidence " + key)
-        raw = zlib.decompress(row[0])
+        raw = self._unpack(row[0], used)
         check(self.objects[key] == digest(raw), "evidence changed " + key)
         return parse(raw)
 
@@ -147,8 +215,14 @@ class Ledger:
             set(self.objects) == {k for (k,) in self.db.execute("SELECT k FROM objects")},
             "unexpected or missing evidence",
         )
+        used = set()
         for key in self.objects:
-            self.read(key)
+            self.read(key, used=used)
+        if self.chunked:
+            check(
+                used == {k for (k,) in self.db.execute("SELECT id FROM parts")},
+                "unused drawing records",
+            )
         return dict(events=len(self.events), objects=len(self.objects), tip=self.tip)
 
     def backup(self, target):
@@ -193,7 +267,7 @@ def free_memory():
 def resources(home, limits):
     mem = free_memory()
     disk = shutil.disk_usage(home).free // (1024**2)
-    used = sum(x.stat().st_size for x in home.rglob("*") if x.is_file()) / (1024**2)
+    used = lab_size(home) / (1024**2)
     risks = []
     if mem is not None and mem < limits["free_ram_mib"]:
         risks.append("free_ram")
