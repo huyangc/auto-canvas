@@ -4,10 +4,10 @@
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
-  "checkout": "8372666ce62ae3bad37e2ca9eee38253ca8c8afe",
-  "created": "2026-12-22T14:08:16+00:00",
-  "event": "close",
-  "evidence": "05e0fa7d1a63afa53185398d865e179cd8db019a5fdd601534e8dc9ce1452001",
+  "checkout": "f98e88959954960ad0eedd95f26d5fa2dfde097c",
+  "created": "2026-12-22T14:15:46+00:00",
+  "event": "start",
+  "evidence": "0b3349c47f0cc530d4ca8ce711cba3efd3da01ee8d3a4dfcd27ca3429e09367d",
   "framework": "fcf4a83e8de391da651e68c55324dc05ca4936ed",
-  "round": "R0001"
+  "round": "R0002"
 }
