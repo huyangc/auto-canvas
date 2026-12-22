@@ -117,6 +117,12 @@ export function extractRouteGeometryPairs(
   });
 }
 
+export interface SignalCrossingV2 {
+  id: number;
+  point: Point;
+  nets: readonly [string, string];
+}
+
 /**
  * Crossing classifier built on maximal merged per-logical-net segments so
  * collinear vertex insertion or splitting routes across junctions cannot hide a
@@ -131,6 +137,7 @@ export function classifyCrossingsV2(
   routePairs: readonly RouteGeometryPair[],
   project?: Pick<CircuitProject, "componentDefinitions">,
   crowded?: Set<number>,
+  signals?: SignalCrossingV2[],
 ) {
   const proj = deriveElectricalTopologyProjection(document, resolver);
   const contactEvidence = plannedContacts(document, resolver);
@@ -586,6 +593,7 @@ export function classifyCrossingsV2(
     }
     closeToDot(ptId, worldPt, netA, netB);
     seenSignal.add(ptId);
+    signals?.push({ id: ptId, point: worldPt, nets: [netA, netB] });
   };
 
   for (let i = 0; i < nets.length; i++) {

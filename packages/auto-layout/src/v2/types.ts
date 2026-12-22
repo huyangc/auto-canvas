@@ -27,7 +27,9 @@ export interface EnergyBreakdownV2 extends RoutingEnergyV2 {
   details: RoutingEnergyV2["details"] & {
     displacedBridges: number;
     crowdedCrossings: number;
+    controlCrossings: number;
     splitDividers: number;
+    splitMirrorPairs: number;
     splitOutputColumns: number;
     seriesSeparation: number;
     parallelSeparation: number;
@@ -39,6 +41,7 @@ export interface EnergyBreakdownV2 extends RoutingEnergyV2 {
     wireSeparatedLabels: number;
     elevatedGroundMarkers: number;
     buriedRailSources: number;
+    openInteriorPorts: number;
     tightGrazedPorts: number;
     fourWayJunctions: number;
     crowdedJunctions: number;

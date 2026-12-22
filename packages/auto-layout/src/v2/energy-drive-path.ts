@@ -1,10 +1,17 @@
 import { areCollinear } from "@icm/derived";
 import type { Point } from "@icm/model";
 import { plannedContacts } from "../planning-reuse.js";
-import type { ContactModel, Drive } from "./energy-contact-groups.js";
+import { pointOnSegment } from "./energy-feedback-path.js";
+import { isSignalPortV2 } from "./energy-net-conventions.js";
+import type {
+  ContactModel,
+  Drive,
+  SignalGroups,
+} from "./energy-contact-groups.js";
 import {
   routeEndpointNodeId,
   type RouteGeometryPair,
+  type SignalCrossingV2,
 } from "./energy-routing.js";
 
 type Contact = Drive["inputs"][number];
@@ -59,6 +66,74 @@ function branch(
   return line;
 }
 
+type Terminal = Pick<Contact, "id" | "name" | "tree">;
+
+function driveNode(model: ContactModel) {
+  const contacts = plannedContacts(model.document, model.resolver);
+  return (pin: Terminal) =>
+    // Endpoint keys belong to the original Base Net, even when its
+    // geometry has been split by physical component.
+    routeEndpointNodeId(
+      contacts.byEndpointKey,
+      model.base.pinNet(pin.id, pin.name) ?? pin.tree,
+      {
+        kind: "terminal",
+        instanceId: pin.id,
+        pinName: pin.name,
+      },
+    );
+}
+
+// Crossing a tapped passive branch does not interrupt the control
+// path. Inspect just the unique conductor run to each receiver.
+export function controlCrossings(
+  model: ContactModel,
+  { drives, treeAt }: SignalGroups,
+  lines: readonly RouteGeometryPair[],
+  hits: readonly SignalCrossingV2[],
+) {
+  if (!hits.length) return 0;
+  const ports = new Map<string, Terminal[]>();
+  for (const device of model.document.instances) {
+    if (!device.placement || !isSignalPortV2(device)) continue;
+    const tree = treeAt(device.id, "P");
+    const net = model.logical.pinNet(device.id, "P");
+    if (!tree || !net || model.logical.byNet.get(net) !== "input") continue;
+    const group = ports.get(tree) ?? [];
+    group.push({ id: device.id, name: "P", tree });
+    ports.set(tree, group);
+  }
+  const seen = new Set<number>();
+  const node = driveNode(model);
+  for (const [tree, { inputs, outputs, channels, ambiguous }] of drives) {
+    if (ambiguous || !inputs.length) continue;
+    const sources = [...outputs, ...channels, ...(ports.get(tree) ?? [])];
+    const [from] = sources;
+    if (!from || sources.length !== 1) continue;
+    const net = model.logical.pinNet(from.id, from.name);
+    if (!net) continue;
+    const related = hits.filter(
+      (hit) => hit.nets.includes(net) && !seen.has(hit.id),
+    );
+    if (!related.length) continue;
+    const path = lines.filter((line) => line.netId === tree);
+    for (const target of inputs) {
+      const run = branch(path, node(from), node(target));
+      if (!run) continue;
+      for (const hit of related) {
+        if (
+          run.some((p, i) => {
+            const previous = run[i - 1];
+            return previous && pointOnSegment(hit.point, previous, p);
+          })
+        )
+          seen.add(hit.id);
+      }
+    }
+  }
+  return seen.size;
+}
+
 // Placement-only inputs have no route evidence. On emitted drawings
 // compare the two actual paths, independent of how lines were split.
 export function reflectedDrivePaths(
@@ -72,19 +147,7 @@ export function reflectedDrivePaths(
   const second = routes.filter((r) => r.netId === b.from.tree);
   if (!first.length && !second.length) return true;
   if (!first.length || !second.length) return false;
-  const contacts = plannedContacts(model.document, model.resolver);
-  const node = (pin: Contact) =>
-    // Endpoint keys belong to the original Base Net, even when its
-    // geometry has been split by physical component.
-    routeEndpointNodeId(
-      contacts.byEndpointKey,
-      model.base.pinNet(pin.id, pin.name) ?? pin.tree,
-      {
-        kind: "terminal",
-        instanceId: pin.id,
-        pinName: pin.name,
-      },
-    );
+  const node = driveNode(model);
   const left = branch(first, node(a.from), node(a.to));
   const right = branch(second, node(b.from), node(b.to));
   if (!left?.length || !right || left.length !== right.length) return false;

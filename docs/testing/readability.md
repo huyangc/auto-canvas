@@ -13,6 +13,79 @@ Coordinates have screen orientation: increasing y is downward. Symbol bounds
 come from `visibleInstanceBounds`; pins and route endpoints use resolved
 geometry. As with the existing derived APIs, documents are immutable snapshots.
 
+## V2 Gallery v1
+
+Use these two fixed panels for V2 changes. The regular set replaces the
+mixed 256 used in earlier local experiments. Keep the complex panel
+separate from the regular results and from CI's slow regression tests.
+
+| Panel | Pairs | Devices | Strict reference | Stress only |
+| --- | ---: | ---: | ---: | ---: |
+| `daily` (default) | 256 | 2–10 | 224 | 32 |
+| `complex` | 13 | 11–45 | 3 | 10 |
+
+The [panel lock](../../scripts/v2-gallery-v1.json) stores the approved
+order. Each row holds the Gallery ID, device count, reference Gate 0
+result and a content digest. The digest is SHA-256 of the compact JSON
+array of lowercase SHA-256 hashes of the four files in this order.
+
+1. `projects/<id>.json` is the original Project for reference scoring.
+2. `originals/<id>.svg` is its original drawing for visual comparison.
+3. `netlists/<id>.sp` is the SPICE export with global ground.
+4. `inputs/<id>.json` is the frozen editor import of that SPICE file.
+   Only this Project goes to the planner.
+
+The local library defaults to `../auto-canvas-cases/library/v2-gallery-v1`
+relative to the main checkout, also from a linked worktree. Set
+`AUTO_CANVAS_GALLERY` or pass `--data /path/to/v2-gallery-v1` for another
+copy of that pack. The original paired comparison archive with these
+four directories also works. Keep the drawings, attributions and inputs
+in local storage. Restore any missing or changed files from the same
+pack. Changing the membership or regenerating inputs requires a new
+version and new baselines. Never fill a missing slot by sampling again.
+
+Use Node 26. Verification only reads the lock and local files. Build the
+current checkout before evaluating, including after switching commits.
+
+```sh
+pnpm auto-layout:gallery --verify
+pnpm auto-layout:gallery --panel complex --verify
+pnpm --filter @icm/auto-layout... --filter @icm/render-svg... --filter @icm/netlist... --filter @icm/spice... build
+pnpm auto-layout:gallery --jobs 3
+pnpm auto-layout:gallery --panel complex --jobs 3
+```
+
+The default is editor Algorithm A in netlist presentation. Repeat each
+command with `--seed 1` and `--seed 42` to check sensitivity. A run creates
+a fresh directory in `tmp/v2-gallery/` or the unused path passed to
+`--out`. It contains `report.json`, the replayed documents in `documents/`
+and their drawings in `v2/`. Compare identical job counts and seeds.
+Keep each panel's timing separate. Count every refusal, fallback and
+invalid output. Missing source material, reference Gate 0 drift, failed
+replay, changed electrical graphs, SPICE or presentation fail the run.
+Use all rows for planner coverage, but use only strict pairs for the
+strict original score comparison. The reference is the supplied drawing.
+Its authorship and circuit performance are outside this evaluation.
+
+For a scoring change, save reference and baseline drawings before the
+change. Compare the two scorers on **the same drawings** with
+`compareEnergyV2` (lower energy wins). Also score the actual changed
+drawings with both versions. Comparing totals across different scoring
+rules does not measure a layout improvement. Report crossings, visible
+corners, wire length and failures alongside these comparisons.
+
+For a functional reading check, show the full original SVG and the
+corresponding V2 SVG at the same scale. Hide IDs, source and scores.
+Have independent readers describe the function and trace the signal,
+bias, return and feedback paths. Swap sides and shuffle order between
+readers. Record overall preference and a separate layout judgment that
+ignores naming and annotation differences. Allow ties and uncertain
+responses. Include same-image controls and save each explanation with
+its side mapping. Freeze the candidate before inspecting fresh ratings.
+Report agreement on unanimous, decisive pairs alongside all exclusions,
+strict counts and any previously examined subset. Review changed output
+against the original again. Reuse a judgment only for identical images.
+
 ## Reading tasks on two layouts of the same circuit
 
 Use the same netlist, project symbols, planner settings and rendering style for

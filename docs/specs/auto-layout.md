@@ -3108,6 +3108,21 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
     bias, a switch or a control tied to its own conduction path.
     Count physical signal trees separately. Supply returns can share
     a logical rail across local markers.
+  - For finished V2 assessment, add 720 per split two-leg current mirror
+    (`splitMirrorPairs`) if the reference and single copy share a control
+    tree and their gate or base tracks differ by more than one grid.
+    Measure along the channel axis. Require a diode tie on the reference.
+    Skip switch controls, rails, additional control users, unlike axes
+    and pairs already charged for within-tier gate misalignment. Require
+    a physical control route on routed drawings.
+  - Charge 420 per distinct signal crossing on a control path
+    (`controlCrossings`) in addition to the ordinary crossing cost.
+    Follow the physical route from one active output, channel driver or
+    input port to active receiving pins. Ignore ambiguous drivers,
+    cyclic route graphs, unrelated tap branches, rail crossings and
+    exempt cross-coupled feedback. Count a point only once even if both
+    signals carry controls. These terms use the normal per-device scale
+    and apply only to full assessment.
   - On routed drawings (`computeEnergyV2`), also charge scale-normalized
     visual aesthetics, readability, and structural-clarity terms: 900 per
     visible annotation struck by a drawn wire centreline or non-owning
@@ -3118,7 +3133,12 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
     component and column neighborhood (`elevatedGroundMarkers`) or
     rail-connected voltage source wedged horizontally inside the active
     circuit core (`buriedRailSources`), 420 per strictly interior signal
-    port, 450 per enclosed signal port tightly grazed within `2.5 * grid`
+    port except those with clear access (`openInteriorPorts`). A clear
+    port has an unobstructed exterior in the same strip as the enclosure
+    check, plus opposed stems in direct contact with a device or a
+    straight lead to a device or visible branching dot on the same
+    physical tree. Keep `interiorSignalPorts` as the raw geometric
+    count for routing. Charge 450 per enclosed signal port tightly grazed within `2.5 * grid`
     by a foreign net (`tightGrazedPorts`), 240 per physical-Base-Net
     subdivision-invariant four-way free wire cross-junction
     (`fourWayJunctions`), 180 per `<= 1.5 * grid` adjacent solder-junction

@@ -43,7 +43,7 @@ import {
   toRecognizerProxyDoc,
 } from "./energy-device-roles.js";
 import {
-  countEnclosedSignalPortsV2,
+  signalPortExteriorsV2,
   countInteriorMarkersV2,
   countSignalEnvelopeBreachesV2,
   countUpsideDownLabelsV2,
@@ -61,6 +61,7 @@ import {
 } from "./energy-helpers.js";
 import {
   classifyCrossingsV2,
+  type SignalCrossingV2,
   countCollinearAbutmentsV2,
   countGeometricBendsV2,
   enclosingBoxWithRoutes,
@@ -364,8 +365,10 @@ export function computeEnergyV2(
   // above the 2-4 T-branch corners needed to align it onto a shared row.
   const extra =
     (details.crowdedCrossings * 300 +
+      details.controlCrossings * 420 +
       details.displacedBridges * 840 +
       details.splitDividers * 480 +
+      details.splitMirrorPairs * 720 +
       (details.splitOutputColumns - alreadyStacked) * 300 +
       details.seriesSeparation * 300 +
       details.parallelSeparation * 300 +
@@ -403,6 +406,8 @@ function measureDrawing(
   project?: Pick<CircuitProject, "componentDefinitions">,
 ) {
   const crowded = stage === "drawing" ? new Set<number>() : undefined;
+  const signalCrossings: SignalCrossingV2[] | undefined =
+    stage === "drawing" ? [] : undefined;
   const { logicalRoles, baseRoles } = deriveLogicalNetRolesV2(
     document,
     resolver,
@@ -457,6 +462,7 @@ function measureDrawing(
     routePairs,
     project,
     crowded,
+    signalCrossings,
   );
   const baseNetPinPoints = new Map<string, Point[]>();
   const baseNetPinOwners = new Map<string, string[]>();
@@ -580,6 +586,7 @@ function measureDrawing(
   const brokenStacks = missing.length;
   let unalignedMirrorGates = 0;
   const { structures } = recognizeSubstructures(proxy.doc, logicalRoles);
+  const twoLegMirrors: typeof structures = [];
   const heights = new Map(boxes.map(({ id, bounds }) => [id, bounds.height]));
   for (const s of structures) {
     if (s.kind !== "current-mirror") continue;
@@ -601,6 +608,7 @@ function measureDrawing(
           ]
         : [];
     });
+    const before = unalignedMirrorGates;
     contacts.sort((a, b) => a.bodyY - b.bodyY);
     for (let start = 0; start < contacts.length;) {
       const first = contacts[start]!;
@@ -627,6 +635,16 @@ function measureDrawing(
       }
       start = end;
     }
+    // Preserve within-tier scoring. On finished drawings, check the
+    // reference and its single output if neither was already charged.
+    if (
+      stage === "drawing" &&
+      members.size === 2 &&
+      s.members.length === 2 &&
+      contacts.length === 2 &&
+      unalignedMirrorGates === before
+    )
+      twoLegMirrors.push(s);
   }
 
   const motifIntrusions = countMotifIntrusionsV2(
@@ -646,7 +664,7 @@ function measureDrawing(
   // over a minor structural concession (pinned by v2-energy-invariants.test.ts).
   // `struct` is retained as 0 on EnergyV2 for schema stability.
   const struct = 0;
-  const { buriedSupplyMarkers, interiorSignalPorts } = countInteriorMarkersV2(
+  const { buriedSupplyMarkers, interiorPortIds } = countInteriorMarkersV2(
     document,
     logicalRoles,
     boxes.filter(({ id }) => centres.has(id)),
@@ -708,13 +726,16 @@ function measureDrawing(
       aspectPenalty = 300 * Math.log(Math.min(8.0, aspectRatio) / 2.4);
     }
   }
-  const enclosedSignalPorts = countEnclosedSignalPortsV2(
+  const portExteriors = signalPortExteriorsV2(
     document,
     resolver,
     effectiveRails,
     routePairs,
     project,
   );
+  const enclosedSignalPorts = portExteriors.filter(
+    (port) => port.depth > 1,
+  ).length;
   const route =
     (crossingStats.signalCrossings * 840 +
       crossingStats.railCrossings * 1_440 +
@@ -771,7 +792,7 @@ function measureDrawing(
       unalignedMirrorGates,
       motifIntrusions,
       buriedSupplyMarkers,
-      interiorSignalPorts,
+      interiorSignalPorts: interiorPortIds.size,
       enclosedSignalPorts,
       diffPassiveAsymmetry,
       bends: geometricBends,
@@ -803,7 +824,8 @@ function measureDrawing(
         horizontalMirror,
         symCompOf,
         routePairs,
-        interiorSignalPorts,
+        interiorPortIds,
+        portExteriors,
         aspectRatio,
         scale,
         project,
@@ -823,6 +845,8 @@ function measureDrawing(
           },
           missing,
           routePairs,
+          twoLegMirrors,
+          signalCrossings ?? [],
         ),
         ...visual.defects,
         visualCost: visual.extraCost,
