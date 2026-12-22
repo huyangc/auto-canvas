@@ -14,7 +14,7 @@ LEAD = {"D", "C", "S", "E"}
 
 
 @dataclass
-class Model:
+class Ports:
     comps: list
     names: list
     nodes: list
@@ -28,6 +28,10 @@ class Model:
     above: dict
     below: dict
     peers: list
+
+
+@dataclass
+class Model(Ports):
     depth: dict
     height: int
 
@@ -110,8 +114,8 @@ def passive_arcs(links, nodes, rails, edges, gate_nets, types):
     return sorted(pending)
 
 
-def compile_model(par, comps):
-    """Use visible terminal roles. Ambiguous rails and conduction cycles abstain."""
+def port_roles(par, comps):
+    """Physical port roles, independent of whether global levels can be assigned."""
     types = [c["symbol"] for c in comps]
     if len(comps) < 3 or len(comps) > 48 or set(types) - ACTIVE - TWO:
         return None
@@ -150,23 +154,10 @@ def compile_model(par, comps):
             else:
                 links.append(i)
     links = passive_arcs(links, nodes, rails, edges, set(gates.values()), types)
-    if not edges or any(rails.get(a) == 1 or rails.get(b) == -1 for a, b in edges.values()):
-        return None
-    counts = levels(edges)
-    if counts is None:
-        return None
-    start, end = counts
-    height = max(start.values())
     above, below = defaultdict(list), defaultdict(list)
     for i, (up, down) in edges.items():
         above[down].append(i)
         below[up].append(i)
-    # Center a signal net in its feasible range. Align both ends of each
-    # supply column even when the columns have different transistor counts.
-    depth = {
-        n: (0 if rails.get(n) == -1 else height if n in rails else (start[n] + height - end[n]) / 2)
-        for n in start
-    }
     keys = signature(types, nodes, rails)
     peers = []
     for i, j in combinations(gates, 2):
@@ -187,7 +178,7 @@ def compile_model(par, comps):
                 and sum(nodes[k].get(source) == si and types[k] == types[i] for k in gates) == 2
             ):
                 peers.append((i, j, "fork"))
-    return Model(
+    return Ports(
         comps,
         names,
         nodes,
@@ -201,6 +192,26 @@ def compile_model(par, comps):
         above,
         below,
         peers,
-        depth,
-        height,
     )
+
+
+def compile_model(par, comps):
+    """Use visible terminal roles. Ambiguous rails and conduction cycles abstain."""
+    roles = port_roles(par, comps)
+    if not roles:
+        return None
+    edges, rails = roles.vertical, roles.rails
+    if not edges or any(rails.get(a) == 1 or rails.get(b) == -1 for a, b in edges.values()):
+        return None
+    counts = levels(edges)
+    if counts is None:
+        return None
+    start, end = counts
+    height = max(start.values())
+    # Center a signal net in its feasible range. Align both ends of each
+    # supply column even when the columns have different transistor counts.
+    depth = {
+        n: (0 if rails.get(n) == -1 else height if n in rails else (start[n] + height - end[n]) / 2)
+        for n in start
+    }
+    return Model(**vars(roles), depth=depth, height=height)
