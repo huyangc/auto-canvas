@@ -88,7 +88,7 @@ function driveNode(model: ContactModel) {
 // path. Inspect just the unique conductor run to each receiver.
 export function controlCrossings(
   model: ContactModel,
-  { drives, treeAt }: SignalGroups,
+  { drives, treeAt, switchInputs }: SignalGroups,
   lines: readonly RouteGeometryPair[],
   hits: readonly SignalCrossingV2[],
 ) {
@@ -105,9 +105,19 @@ export function controlCrossings(
   }
   const seen = new Set<number>();
   const node = driveNode(model);
-  for (const [tree, { inputs, outputs, channels, ambiguous }] of drives) {
-    if (ambiguous || !inputs.length) continue;
-    const sources = [...outputs, ...channels, ...(ports.get(tree) ?? [])];
+  for (const tree of new Set([...drives.keys(), ...switchInputs.keys()])) {
+    const drive = drives.get(tree);
+    if (drive?.ambiguous) continue;
+    const inputs = [
+      ...(drive?.inputs ?? []),
+      ...(switchInputs.get(tree) ?? []),
+    ];
+    if (!inputs.length) continue;
+    const sources = [
+      ...(drive?.outputs ?? []),
+      ...(drive?.channels ?? []),
+      ...(ports.get(tree) ?? []),
+    ];
     const [from] = sources;
     if (!from || sources.length !== 1) continue;
     const net = model.logical.pinNet(from.id, from.name);

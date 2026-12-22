@@ -24,6 +24,7 @@ import {
 } from "./energy-device-roles.js";
 import type { signalPortExteriorsV2 } from "./energy-envelope.js";
 import { deviceClassV2, isSignalPortV2 } from "./energy-net-conventions.js";
+import { routeEndpointNodeId } from "./energy-routing.js";
 import { pinFlowRole } from "./energy-signal-flow.js";
 import type { detectHorizontalMirrorSymmetryV2 } from "./energy-symmetry.js";
 import {
@@ -76,18 +77,76 @@ function clearExterior(
   });
 }
 
+function portLeadGraph(
+  evidence: ReturnType<typeof plannedContacts>,
+  routes: readonly RouteGeometryPair[],
+  core: ReadonlySet<string>,
+) {
+  const byNode = new Map<string, RouteGeometryPair[]>();
+  for (const line of routes) {
+    for (const id of [line.startNodeId, line.endNodeId]) {
+      const edges = byNode.get(id) ?? [];
+      edges.push(line);
+      byNode.set(id, edges);
+    }
+  }
+  const landmarks = new Set<string>();
+  for (const contact of evidence.contacts) {
+    const [end] = contact.endpoints;
+    if (
+      end &&
+      (contactRequiresJunctionDot(contact) ||
+        contact.endpoints.some(
+          (e) => e.kind === "terminal" && core.has(e.instanceId),
+        ))
+    )
+      landmarks.add(
+        routeEndpointNodeId(evidence.byEndpointKey, contact.netId, end),
+      );
+  }
+  // Follow only incident routes. Even on the same physical tree an
+  // unrelated collinear run can cover the gap left by a dogleg.
+  return ({ id, base, axis, direction, contact }: Port) => {
+    const across = axis === "x" ? "y" : "x";
+    const start = routeEndpointNodeId(evidence.byEndpointKey, base, {
+      kind: "terminal",
+      instanceId: id,
+      pinName: "P",
+    });
+    const reached = new Set([start]);
+    for (const at of reached) {
+      for (const line of byNode.get(at) ?? []) {
+        const forward = at === line.startNodeId;
+        const next = forward ? line.endNodeId : line.startNodeId;
+        if (reached.has(next) || line.points.length < 2) continue;
+        const sign = forward ? -direction : direction;
+        if (
+          !line.points.every(
+            (p, i, list) =>
+              p[across] === contact[across] &&
+              (!i || (p[axis] - list[i - 1]![axis]) * sign >= 0),
+          )
+        )
+          continue;
+        if (landmarks.has(next)) return true;
+        reached.add(next);
+      }
+    }
+    return false;
+  };
+}
+
 interface PortAccess {
   core: ReadonlySet<string>;
   evidence: ReturnType<typeof plannedContacts>;
-  projection: ReturnType<typeof deriveElectricalTopologyProjection>;
-  merged: ReturnType<typeof buildMergedNetWires>;
+  straight: ReturnType<typeof portLeadGraph>;
   boxes: ReturnType<typeof visibleInstanceBounds>;
   halfWidth: number;
 }
 
 function accessiblePort(port: Port, access: PortAccess) {
-  const { core, evidence, projection, merged, boxes, halfWidth } = access;
-  const { id, axis, direction, contact, base } = port;
+  const { core, evidence, straight, boxes, halfWidth } = access;
+  const { id, axis, direction } = port;
   const key = endpointKey({ kind: "terminal", instanceId: id, pinName: "P" });
   const endpoint = evidence.byEndpointKey.get(key);
   if (!endpoint || endpoint.incidents.length !== 2) return false;
@@ -102,36 +161,7 @@ function accessiblePort(port: Port, access: PortAccess) {
       core.has(lead.objectId) &&
       clearExterior(port, boxes, halfWidth, lead.objectId)
     );
-  const tree = projection.endpointToPhysicalComponent.get(key);
-  const wires = merged.get(base);
-  if (!tree || !wires || !clearExterior(port, boxes, halfWidth)) return false;
-  const across = axis === "x" ? "y" : "x";
-  const run = (axis === "x" ? wires.horiz : wires.vert).find(
-    (s) =>
-      s.line === contact[across] &&
-      (direction < 0 ? s.lo : s.hi) === contact[axis],
-  );
-  // Follow collinear pieces as one lead. Its first landmark may be a
-  // terminal or a visible branching dot, but must be on this island.
-  return (
-    !!run &&
-    evidence.contacts.some(
-      (c) =>
-        c.netId === base &&
-        c.point[across] === run.line &&
-        c.point[axis] >= run.lo &&
-        c.point[axis] <= run.hi &&
-        c.point[axis] !== contact[axis] &&
-        (contactRequiresJunctionDot(c) ||
-          c.endpoints.some(
-            (e) => e.kind === "terminal" && core.has(e.instanceId),
-          )) &&
-        c.endpoints.some(
-          (e) =>
-            projection.endpointToPhysicalComponent.get(endpointKey(e)) === tree,
-        ),
-    )
-  );
+  return clearExterior(port, boxes, halfWidth) && straight(port);
 }
 
 const rectCentre = (r: Rect): Point => ({
@@ -465,11 +495,11 @@ export function assessVisualReadabilityV2(params: {
     }
     const mergedByBase = buildMergedNetWires(routePairs, "base");
     if (interiorPortIds.size) {
+      const core = new Set(devices.map((d) => d.id));
       const access = {
-        core: new Set(devices.map((d) => d.id)),
+        core,
         evidence,
-        projection: proj,
-        merged: mergedByBase,
+        straight: portLeadGraph(evidence, routePairs, core),
         boxes,
         halfWidth: 1.5 * grid,
       };

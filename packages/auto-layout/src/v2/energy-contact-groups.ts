@@ -12,6 +12,12 @@ import { channelPinsV2, polarityV2 } from "./energy-device-roles.js";
 import { deviceClassV2 } from "./energy-net-conventions.js";
 import { pinFlowRole } from "./energy-signal-flow.js";
 
+// The differential switch symbol gives both control pins passive roles.
+export const isSwitchControl = (
+  kind: ReturnType<typeof deviceClassV2>,
+  name: string,
+) => kind === "switch" && (name === "CP" || name === "CN");
+
 export type Contact = { name: string; net: string; point: Point };
 export type Element = {
   id: string;
@@ -170,6 +176,12 @@ export function groupContacts(model: ContactModel, treeAt: NetRoles["pinNet"]) {
     points.set(instanceId, list);
   }
   const drives = new Map<string, Drive>();
+  // Include differential switch controls in the path assessment without
+  // making them candidates for active stage alignment.
+  const switchInputs = new Map<
+    string,
+    Pick<Interface, "id" | "name" | "tree">[]
+  >();
   const driven = new Set<string>();
   const groups = new Map<string, Group>();
   for (const device of devices) {
@@ -205,6 +217,12 @@ export function groupContacts(model: ContactModel, treeAt: NetRoles["pinNet"]) {
         if (outer && outer.net !== p.net)
           group.passives.push({ id: device.id, kind, inner: p, outer });
       }
+      if (isSwitchControl(kind, p.name)) {
+        const list = switchInputs.get(tree) ?? [];
+        list.push({ id: device.id, name: p.name, tree });
+        switchInputs.set(tree, list);
+        continue;
+      }
       const pin = all.find((t) => t.name === p.name);
       if (
         pin &&
@@ -232,6 +250,6 @@ export function groupContacts(model: ContactModel, treeAt: NetRoles["pinNet"]) {
       }
     }
   }
-  return { drives, groups, treeAt, rails, driven };
+  return { drives, groups, treeAt, rails, driven, switchInputs };
 }
 export type SignalGroups = ReturnType<typeof groupContacts>;
