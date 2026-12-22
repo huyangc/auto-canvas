@@ -3,6 +3,8 @@ import type { Point } from "@icm/model";
 import type { Structure } from "../types.js";
 import type { Stack } from "../stack-snap.js";
 import type { NetRoles } from "../net-roles.js";
+import { devicePins } from "../placement-connectivity.js";
+import { deviceClassV2 } from "./energy-net-conventions.js";
 import { channelPinsV2 } from "./energy-device-roles.js";
 import {
   buildMergedNetWires,
@@ -471,6 +473,70 @@ function localTrees(model: ContactModel, routes: readonly RouteGeometryPair[]) {
   return { treeAt, lines };
 }
 
+// Count all control consumers on the logical signal. Component inputs
+// and controlled sources can share a bias without being mirror legs.
+function controlUses(model: ContactModel) {
+  const { document, resolver, logical, project } = model;
+  const uses = new Map<string, number>();
+  const add = (net: string | undefined) => {
+    if (net !== undefined) uses.set(net, (uses.get(net) ?? 0) + 1);
+  };
+  let aliases: ReadonlyMap<string, string> | undefined;
+  for (const device of document.instances) {
+    const channel = channelPinsV2(device, resolver, project);
+    for (const { name, role } of devicePins(device, resolver)) {
+      // SPICE's differential switch control pins have passive symbol roles.
+      if (
+        name === channel?.gate ||
+        role === "gate" ||
+        role === "base" ||
+        role.includes("input") ||
+        ((name === "CP" || name === "CN") &&
+          deviceClassV2(device, resolver, project) === "switch")
+      )
+        add(logical.pinNet(device.id, name));
+    }
+    const control = device.netlist?.control;
+    if (control?.kind !== "voltage") continue;
+    aliases ??= deriveElectricalTopologyProjection(
+      document,
+      resolver,
+    ).logicalNetByBaseNet;
+    for (const net of [control.positiveNetId, control.negativeNetId])
+      if (net !== undefined) add(aliases.get(net) ?? net);
+  }
+  return uses;
+}
+
+function mirrorLeg(
+  model: ContactModel,
+  id: string,
+  treeAt: NetRoles["pinNet"],
+) {
+  const d = model.devices.find((d) => d.id === id);
+  if (!d || model.passSwitches.has(id)) return;
+  const ch = channelPinsV2(d, model.resolver, model.project);
+  if (!ch) return;
+  const point = (name: string) =>
+    model.pins.find((p) => p.instanceId === id && p.pinName === name)?.point;
+  const source = point(ch.source),
+    drain = point(ch.drain),
+    gate = point(ch.gate);
+  if (!source || !drain || !gate) return;
+  // A component definition can already be horizontal at zero rotation.
+  const dx = source.x !== drain.x,
+    dy = source.y !== drain.y;
+  if (dx === dy) return;
+  const axis = dx ? "x" : "y";
+  return {
+    axis,
+    track: gate[axis],
+    net: model.logical.pinNet(id, ch.gate),
+    tree: treeAt(id, ch.gate),
+    drain: treeAt(id, ch.drain),
+  };
+}
+
 // Logical recognition permits separate named islands. Only a local pair
 // sharing one visible control tree should read as a single mirror row.
 function splitMirrorPairs(
@@ -479,56 +545,22 @@ function splitMirrorPairs(
   mirrors: readonly Structure[],
 ) {
   if (!mirrors.length) return 0;
-  const uses = new Map<string, number>();
-  const channels = new Map<
-    string,
-    { gate: string; drain: string; axis: "x" | "y" }
-  >();
-  for (const device of model.devices) {
-    const pins = channelPinsV2(device, model.resolver, model.project);
-    if (!pins) continue;
-    const drive = model.logical.pinNet(device.id, pins.gate);
-    if (drive) uses.set(drive, (uses.get(drive) ?? 0) + 1);
-    if (device.placement && !model.passSwitches.has(device.id))
-      channels.set(device.id, {
-        ...pins,
-        axis: device.placement.rotation % 180 === 0 ? "y" : "x",
-      });
-  }
+  const uses = controlUses(model);
   let count = 0;
   for (const pair of mirrors) {
     const id = pair.members.find((m) => m.role === "reference")?.instanceIds[0];
     const copy = pair.members.find((m) => m.role === "output")?.instanceIds[0];
     if (!id || !copy) continue;
-    const a = channels.get(id),
-      b = channels.get(copy);
-    if (!a || !b || a.axis !== b.axis) continue;
-    const control = model.logical.pinNet(id, a.gate);
-    if (!control || model.rails.has(control) || uses.get(control) !== 2)
-      continue;
-    const tree = treeAt(id, a.gate);
-    if (
-      tree === undefined ||
-      treeAt(id, a.drain) !== tree ||
-      treeAt(copy, b.gate) !== tree
-    )
+    const a = mirrorLeg(model, id, treeAt),
+      b = mirrorLeg(model, copy, treeAt);
+    if (!a || !b || a.axis !== b.axis || !a.net || a.net !== b.net) continue;
+    if (model.rails.has(a.net) || uses.get(a.net) !== 2) continue;
+    if (a.tree === undefined || a.tree !== a.drain || a.tree !== b.tree)
       continue;
     // Placement-only sketches have no routing evidence. Once routes
     // exist, require the actual control branch on this island.
-    if (lines.length && !lines.some((line) => line.netId === tree)) continue;
-    const refPin = model.pins.find(
-      (p) => p.instanceId === id && p.pinName === a.gate,
-    );
-    const outPin = model.pins.find(
-      (p) => p.instanceId === copy && p.pinName === b.gate,
-    );
-    if (
-      refPin &&
-      outPin &&
-      Math.abs(refPin.point[a.axis] - outPin.point[a.axis]) >
-        model.document.presentation.grid
-    )
-      count++;
+    if (lines.length && !lines.some((line) => line.netId === a.tree)) continue;
+    if (Math.abs(a.track - b.track) > model.document.presentation.grid) count++;
   }
   return count;
 }

@@ -11,11 +11,7 @@ import {
   Worker,
   workerData,
 } from "node:worker_threads";
-import {
-  galleryPanel,
-  galleryFingerprint,
-  readGalleryPair,
-} from "./lib/gallery-panel.mjs";
+import { galleryPanel, readGalleryPair } from "./lib/gallery-panel.mjs";
 
 function sharedArchive() {
   const common = execFileSync(
@@ -37,7 +33,7 @@ async function main() {
       out: { type: "string" },
     },
   });
-  const rows = galleryPanel(args.panel);
+  const { rows, fingerprint } = galleryPanel(args.panel);
   const data = resolve(
     args.data ?? process.env.AUTO_CANVAS_GALLERY ?? sharedArchive(),
   );
@@ -54,13 +50,13 @@ async function main() {
     );
   for (const row of rows) readGalleryPair(data, row);
   console.log(
-    `Gallery v1 ${args.panel}: ${rows.length} verified pairs, ${rows.filter(([, , clean]) => clean).length} strict references`,
+    `Gallery v1 ${args.panel}: ${rows.length} verified pairs, ${rows.filter(({ strict }) => strict).length} strict references`,
   );
   if (args.verify) return;
   const out = resolve(args.out ?? `tmp/v2-gallery/${args.panel}-${Date.now()}`);
   mkdirSync(dirname(out), { recursive: true });
   mkdirSync(out);
-  await run(rows, { data, out, jobs, seed, panel: args.panel });
+  await run(rows, { data, out, jobs, seed, fingerprint, panel: args.panel });
 }
 
 function totals(pairs, key) {
@@ -69,11 +65,12 @@ function totals(pairs, key) {
     total: sum((s) => s.total),
     crossings: sum((s) => s.details.crossings),
     visibleCorners: sum((s) => s.details.visibleCorners),
+    wireLength: sum((s) => s.details.wireLength),
   };
 }
 
-async function run(rows, { data, out, jobs, seed, panel }) {
-  const queue = rows.toSorted((a, b) => b[1] - a[1]);
+async function run(rows, { data, out, jobs, seed, fingerprint, panel }) {
+  const queue = rows.toSorted((a, b) => b.size - a.size);
   const finished = new Map();
   const t0 = performance.now();
   function launch() {
@@ -98,12 +95,12 @@ async function run(rows, { data, out, jobs, seed, panel }) {
   for (const sub of ["v2", "documents"]) mkdirSync(join(out, sub));
   await Promise.all(Array.from({ length: jobs }, launch));
   assert.equal(finished.size, rows.length);
-  const cases = rows.map(([id]) => finished.get(id));
+  const cases = rows.map(({ id }) => finished.get(id));
   const valid = cases.filter((t) => t.status === "ok");
   const strict = valid.filter((t) => t.strict && t.referenceOK);
   const summary = {
     panel,
-    fingerprint: galleryFingerprint(rows),
+    fingerprint,
     node: process.version,
     seed: seed ?? "editor",
     jobs,
@@ -142,7 +139,7 @@ else {
       parentPort.close();
       return;
     }
-    const [id, size, strict] = row;
+    const { id, size, strict } = row;
     try {
       const { svg, document, ...metrics } = evaluatePair(
         readGalleryPair(data, row),

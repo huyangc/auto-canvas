@@ -57,14 +57,14 @@ threads per panel. Both versions passed all 256 and all 13 editor runs,
 including replay, Gate 0, presentation, graph and SPICE checks. The same
 checks passed with seeds 1 and 42. Seed 1 repeats the current default.
 
-| Panel and seed | Crossings | Visible corners | Seconds |
-| --- | ---: | ---: | ---: |
-| Daily, editor | 117 → 117 | 1,143 → 1,139 | 188.5 → 184.2 |
-| Daily, 1 | 117 → 117 | 1,143 → 1,139 | 184.0 → 184.3 |
-| Daily, 42 | 116 → 116 | 1,140 → 1,138 | 182.0 → 192.1 |
-| Complex, editor | 231 → 231 | 517 → 517 | 249.4 → 240.8 |
-| Complex, 1 | 231 → 231 | 517 → 517 | 245.9 → 240.8 |
-| Complex, 42 | 225 → 225 | 509 → 509 | 196.7 → 222.1 |
+| Panel and seed | Crossings | Visible corners | Wire length | Seconds |
+| --- | ---: | ---: | ---: | ---: |
+| Daily, editor | 117 → 117 | 1,143 → 1,139 | 154,350 → 154,280 | 188.5 → 184.2 |
+| Daily, 1 | 117 → 117 | 1,143 → 1,139 | 154,350 → 154,280 | 184.0 → 184.3 |
+| Daily, 42 | 116 → 116 | 1,140 → 1,138 | 154,670 → 154,610 | 182.0 → 192.1 |
+| Complex, editor | 231 → 231 | 517 → 517 | 92,290 → 92,290 | 249.4 → 240.8 |
+| Complex, 1 | 231 → 231 | 517 → 517 | 92,290 → 92,290 | 245.9 → 240.8 |
+| Complex, 42 | 225 → 225 | 509 → 509 | 86,330 → 86,330 | 196.7 → 222.1 |
 
 The main score check held all drawings fixed. Two independent visual
 reads per pair used swapped sides. All 18 identical-image controls tied.

@@ -438,7 +438,7 @@ export function assessVisualReadabilityV2(params: {
 
     // 2. Tight port-grazing wires
     for (const port of portExteriors) {
-      if (port.depth <= 1) continue;
+      if (!port.enclosed) continue;
       let minDist = Infinity;
       for (const rp of routePairs) {
         if (rp.logicalNet === port.logicalNet) continue;
@@ -474,7 +474,7 @@ export function assessVisualReadabilityV2(params: {
         halfWidth: 1.5 * grid,
       };
       for (const port of portExteriors) {
-        if (!interiorPortIds.has(port.id) || port.depth > 1) continue;
+        if (!interiorPortIds.has(port.id) || port.enclosed) continue;
         if (accessiblePort(port, access)) openInteriorPorts++;
       }
     }

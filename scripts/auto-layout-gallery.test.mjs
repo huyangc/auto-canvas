@@ -5,31 +5,27 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "vitest";
-import {
-  galleryPanel,
-  galleryFingerprint,
-  readGalleryPair,
-} from "./lib/gallery-panel.mjs";
+import { galleryPanel, readGalleryPair } from "./lib/gallery-panel.mjs";
 
 const sha = (value) => createHash("sha256").update(value).digest("hex");
 
 test("regular Gallery runs keep the approved 256 pairs apart from the 13 complex circuits", () => {
-  const daily = galleryPanel();
-  const complex = galleryPanel("complex");
+  const { rows: daily, fingerprint: dailyHash } = galleryPanel();
+  const { rows: complex, fingerprint: complexHash } = galleryPanel("complex");
   assert.equal(daily.length, 256);
   assert.equal(complex.length, 13);
-  assert.equal(new Set([...daily, ...complex].map(([id]) => id)).size, 269);
-  assert.equal(daily.filter(([, , clean]) => clean).length, 224);
-  assert.equal(complex.filter(([, , clean]) => clean).length, 3);
-  assert(daily.every(([, size]) => size >= 2 && size <= 10));
-  assert(complex.every(([, size]) => size > 10));
+  assert.equal(new Set([...daily, ...complex].map(({ id }) => id)).size, 269);
+  assert.equal(daily.filter(({ strict }) => strict).length, 224);
+  assert.equal(complex.filter(({ strict }) => strict).length, 3);
+  assert(daily.every(({ size }) => size >= 2 && size <= 10));
+  assert(complex.every(({ size }) => size > 10));
   // Independent fingerprints of the two explicitly approved, ordered lists.
   assert.equal(
-    galleryFingerprint(daily),
+    dailyHash,
     "00f8ab3787b62995a248f4fdf505ab06b6424802159cc811464c11824cd6a882",
   );
   assert.equal(
-    galleryFingerprint(complex),
+    complexHash,
     "bc0a6a00be3f31b4e725380d8373fd5bb0a5c4854a9d2bd7291cf1fdf1d24f7b",
   );
   assert.throws(() => galleryPanel("mixed"), /panel/);
@@ -44,12 +40,10 @@ test("a missing or changed source cannot silently pair with another input", () =
     ["netlists", "sp", "R1 a 0 1000\n"],
     ["inputs", "json", "import"],
   ];
-  const record = [
+  const record = {
     id,
-    2,
-    true,
-    sha(JSON.stringify(parts.map(([, , bytes]) => sha(bytes)))),
-  ];
+    digest: sha(JSON.stringify(parts.map(([, , bytes]) => sha(bytes)))),
+  };
   try {
     for (const [folder, ext, text] of parts) {
       mkdirSync(join(dir, folder));
@@ -92,7 +86,10 @@ test("an empty archive fails on the first missing pair in the requested panel", 
         { encoding: "utf8" },
       );
       assert.equal(result.status, 1);
-      assert(result.stderr.includes(galleryPanel(name)[0][0]), result.stderr);
+      assert(
+        result.stderr.includes(galleryPanel(name).rows[0].id),
+        result.stderr,
+      );
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
