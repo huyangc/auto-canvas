@@ -1,18 +1,35 @@
 {
+  "after": {
+    "algorithm": "8372666ce62ae3bad37e2ca9eee38253ca8c8afe",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "judge",
   "before": {
     "algorithm": "8372666ce62ae3bad37e2ca9eee38253ca8c8afe",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
+  "finished": "2026-12-22T19:13:43+00:00",
   "from_pilot": null,
   "hypothesis": "在标注维度内将同组器件标号的行列一致性份额从一成增至四成，检验是否减少因标签难以归属造成的误判",
   "id": "R0013",
+  "metrics": {
+    "completed_cases": 0,
+    "net_gain": -1,
+    "primary_families": 178
+  },
+  "outcome": "pilot",
   "proposed": {
     "algorithm": "8372666ce62ae3bad37e2ca9eee38253ca8c8afe",
     "judge": "R3.4-name-lanes",
     "judge_id": "aefc49f2dc95442389c667a4b63db81ddcfb3961f744fa7d479922c481546114"
   },
+  "reasons": [
+    "development_gain_too_small",
+    "reduced_coverage.T",
+    "reduced_coverage.human"
+  ],
   "registration": "569d73ff22978e78c3a39910938be5edf0f1993e6d1a0a921ef327354eb2eeb0",
   "scope": "pilot",
   "started": "2026-12-22T19:13:34+00:00",
