@@ -46,3 +46,13 @@ export function readGalleryPair(root, { id, digest }) {
     spice: spice.toString(),
   };
 }
+
+// Exceptions (including output I/O errors) give no reference verdict.
+// The panel separately rejects any failed evaluation.
+export function referenceDrift(cases) {
+  return cases
+    .filter(
+      (t) => typeof t.referenceOK === "boolean" && t.strict !== t.referenceOK,
+    )
+    .map((t) => t.id);
+}
