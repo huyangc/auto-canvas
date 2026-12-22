@@ -23,10 +23,12 @@ def preflight():
     return head
 
 
-def begin(db,state,axis,scope,hypothesis,*,revision=None,proposal=None,cases=None,pairs=None):
+def begin(db,state,axis,scope,hypothesis,*,revision=None,proposal=None,cases=None,pairs=None,parent=None):
     check(not state.active,"resume or close the current round")
     rid=f"R{len(state.runs)+1:04}"
     meta={"framework":solver.checkout_id()}
+    if parent:
+        meta["from_pilot"]=parent
     blobs={}
     if axis=="algorithm":
         check(revision and not (pairs or proposal),"algorithm requires only --revision and optional pilot --cases")
@@ -38,7 +40,7 @@ def begin(db,state,axis,scope,hypothesis,*,revision=None,proposal=None,cases=Non
         check(axis=="judge" and proposal and not (revision or cases),"judge requires --proposal")
         check(not pairs or scope=="full","external confirmation pairs require a full trial")
         ids=[]
-        if proposal not in ("r30","r31","r32"):
+        if type(proposal) is not dict and proposal not in ("r30","r31","r32"):
             p=Path(proposal)
             check(p.is_file() and p.stat().st_size<=32768,"pass a small JSON proposal")
             proposal=read(p)
@@ -67,6 +69,17 @@ def begin(db,state,axis,scope,hypothesis,*,revision=None,proposal=None,cases=Non
             unexposed=t.get("outcome") in {"stopped","inconclusive"} and "review" not in t
             check(unexposed,"a full trial already tested this change against this reference")
     return state.start(db,axis,scope,hypothesis,spec,ids,meta,evidence=blobs)
+
+
+def expand(db,state,rid,*,pairs=None):
+    check(rid in state.runs,"unknown pilot")
+    r=state.runs[rid]
+    check(r["scope"]=="pilot" and r.get("outcome")=="pilot" and r["before"]==state.current,
+          "expand a closed pilot on the current reference only")
+    check(gates.can_expand(r),"no positive pilot evidence for this proposal")
+    c=r["candidate"]
+    return begin(db,state,r["axis"],"full",r["goal"],revision=c.get("commit"),
+                 proposal=c.get("spec"),pairs=pairs,parent=rid)
 
 
 def request_path(home,trial):

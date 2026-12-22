@@ -118,6 +118,7 @@ def submit(db,state,data,kind,reader):
     trial=state.active
     check(trial and trial["phase"]=="reading" and not state.paused,"not accepting ballots")
     check(kind in ("human","AI","fixture"),"identify reader type")
+    check(kind!="fixture" or trial["scope"]=="pilot","fixtures are permitted only in pilots")
     check(re.fullmatch(r"[A-Za-z0-9_.@-]{2,96}",reader),"use a short anonymous reader/session ID")
     bundle=panel_for(db,trial)
     checked_answer(bundle,data)

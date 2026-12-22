@@ -17,6 +17,21 @@ def reliable(votes):
         for code in votes["reasons"])
 
 
+def can_expand(trial):
+    """A follow-up invitation, not a verdict. Full trials still run every admission check."""
+    if trial.get("outcome")!="pilot":
+        return False
+    s=trial["screen"]
+    if trial["axis"]=="judge":
+        return not s["reasons"]
+    votes=trial.get("votes",{})
+    if not reliable(votes) or s["errors"] or s["stats"]["decision"]["counts"].get("A"):
+        return False
+    counts=votes["counts"]
+    return (counts.get("B",0)>=2 and not counts.get("A")
+            and counts.get("B",0)>counts.get("split",0)+counts.get("U",0))
+
+
 def verdict_counts(rows, method):
     p = replay.performance(rows,method)
     return {key:p[key] for key in ("total","clear","both","hit","miss","coverage",

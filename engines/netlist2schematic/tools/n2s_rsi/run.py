@@ -37,6 +37,9 @@ def parser():
     start.add_argument("--cases",nargs="+",help="算法试跑的样本，默认分层选择")
     start.add_argument("--proposal",help="独立裁判规则 JSON 或 r30、r31、r32")
     start.add_argument("--pairs",type=Path,help="裁判完整验证的未读图对清单")
+    follow=s.add_parser("expand",help="复用已登记的先导提案，转入正式实验")
+    follow.add_argument("round",help="例如 R0003")
+    follow.add_argument("--pairs",type=Path,help="可选的全新独立确认集")
     for name,msg in (("run","从当前进度继续"),("resume","解除暂停后继续")):
         runner=s.add_parser(name,help=msg)
         runner.add_argument("--max-cases",type=int,help="完成指定数量后暂停")
@@ -143,6 +146,9 @@ def execute(o):
             check(not storage.resources(home,state.policy["limits"])["risks"],"insufficient resources")
             controller.begin(db,state,o.axis,o.scope,o.hypothesis,revision=o.revision,
                              proposal=o.proposal,cases=o.cases,pairs=o.pairs)
+        elif cmd=="expand":
+            check(not storage.resources(home,state.policy["limits"])["risks"],"insufficient resources")
+            controller.expand(db,state,o.round,pairs=o.pairs)
         elif cmd=="submit":
             check(o.file.stat().st_size<=1024*1024,"oversized ballot")
             reading.submit(db,state,read(o.file),o.kind,o.reader)

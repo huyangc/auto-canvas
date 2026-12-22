@@ -68,7 +68,7 @@ for(const [k,v,h] of [['研究算法',alg,current.algorithm.basis==='study'?'初
 const active=n.phase!=='idle'
 txt('focus',active?n.round+' · '+d.phase:n.metric||({ 'full-trial':'完整同参回归','design-judge':'复查误判与弃权','diagnose-failures':'定位失败原因'}[n.action]||'核对参考证据'))
 txt('guide',n.guide||d.guide)
-txt('keys',(n.cases||n.missing||[]).join('   ')||[n.next_case,n.reason].filter(Boolean).join(' '))
+txt('keys',n.command||(n.cases||n.missing||[]).join('   ')||[n.next_case,n.reason].filter(Boolean).join(' '))
 const c=d.since_judge
 txt('clock','距上次裁判复查已完成 '+c.algorithm_rounds+' 轮正式算法实验，记录 '+c.mistakes+' 次误判。达到 '+p.judge.due_after_rounds+' 轮或 '+p.judge.due_after_errors+' 次误判时优先复查。')
 txt('n',d.profile.size+' 张 · '+d.origin.gt+' 份 GT 参考')

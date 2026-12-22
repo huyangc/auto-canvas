@@ -108,6 +108,11 @@ def advice(db,state):
             act["next_case"]=active["cases"][len(active["done"])]
         return act
     past=list(state.runs.values())
+    if past and past[-1]["before"]==state.current and gates.can_expand(past[-1]):
+        r=past[-1]
+        return dict(phase="idle",lane=r["axis"],action="full-trial",
+                    pilot=r["id"],command="expand "+r["id"],
+                    guide="先导结果有支持。用原封存提案登记正式实验，保留原验收条件。")
     if state.due():
         misses=Counter()
         for r in reversed(past):
@@ -123,13 +128,6 @@ def advice(db,state):
         return dict(phase="idle",lane="algorithm",action="diagnose-failures",
                     cases=sorted(algo[-1]["screen"]["errors"])[:8],
                     guide="先复现失败类别和电气验收问题，再试新提交。")
-    if algo and algo[-1]["scope"]=="pilot":
-        r=algo[-1]
-        votes=r.get("votes",{})
-        if (r["screen"]["changed"] and votes and r["reader_kind"]!="fixture"
-                and not votes["reasons"] and not r["screen"]["stats"]["decision"]["counts"].get("A")):
-            return dict(phase="idle",lane="algorithm",action="full-trial",
-                        revision=r["candidate"]["commit"],guide="先导结果有支持，保持提交不变，使用完整回归。")
     ranked=profile(db,state)["ranked"]
     if not ranked:
         return dict(phase="idle",lane="judge",action="inspect-coverage",guide="没有足够的可比测量，先检查覆盖范围。")

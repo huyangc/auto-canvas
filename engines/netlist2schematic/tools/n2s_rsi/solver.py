@@ -14,7 +14,7 @@ from time import monotonic
 from zipfile import ZipFile
 
 from n2s_judge import aggregate, delivery, rounds
-from n2s_judge.evidence import check, digest, packed
+from n2s_judge.evidence import check, digest
 from n2s_judge.experiments import card, paired
 
 from .model import ENGINE_PATH, ROOT, fingerprint, rule
