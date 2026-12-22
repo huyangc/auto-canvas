@@ -12,7 +12,7 @@ import secrets
 import threading
 
 from n2s_judge.evidence import check, packed
-from .storage import atomic, _ordinary
+from .storage import atomic, _ordinary, writer
 
 MARK = ".local-viewer.json"
 PAGES = {
@@ -23,8 +23,7 @@ PAGES = {
 }
 
 
-def publish(home, tip):
-    """Notify a local viewer if present. This is outside the decision and evidence paths."""
+def _signal(home, tip, *, shutdown=False):
     marker = home / MARK
     if not marker.exists():
         return
@@ -38,12 +37,29 @@ def publish(home, tip):
             return
         c = HTTPConnection("127.0.0.1", m["port"], timeout=0.5)
         try:
-            c.request("POST", "/published", body=tip, headers={"X-Local-Viewer": m["token"]})
-            c.getresponse().read(128)
+            c.request(
+                "POST",
+                "/shutdown" if shutdown else "/published",
+                body=tip,
+                headers={"X-Local-Viewer": m["token"]},
+            )
+            response = c.getresponse()
+            response.read(128)
+            return response.status == 204
         finally:
             c.close()
     except (KeyError, TypeError, ValueError, HTTPException, OSError):
         pass
+
+
+def publish(home, tip):
+    """Notify a local viewer if present. Does not influence decisions."""
+    _signal(home, tip)
+
+
+def stop(home):
+    check(_signal(home, "0" * 64, shutdown=True), "no local viewer acknowledged the stop request")
+    return {"stopping": True}
 
 
 class PageHandler(BaseHTTPRequestHandler):
@@ -77,7 +93,7 @@ class PageHandler(BaseHTTPRequestHandler):
         srv = self.server
         if (
             not self.allowed()
-            or self.path != "/published"
+            or self.path not in ("/published", "/shutdown")
             or self.headers.get("Content-Length") != "64"
             or not secrets.compare_digest(
                 self.headers.get("X-Local-Viewer", "").encode(), srv.token.encode()
@@ -88,6 +104,11 @@ class PageHandler(BaseHTTPRequestHandler):
         tip = self.rfile.read(64)
         if not re.fullmatch(rb"[a-f0-9]{64}", tip):
             return self.respond(status=400)
+        if self.path == "/shutdown":
+            self.respond(status=204)
+            self.close_connection = True
+            srv.shutdown()
+            return
         with srv.changed:
             srv.latest = tip
             srv.changed.notify_all()
@@ -132,7 +153,7 @@ class PageHandler(BaseHTTPRequestHandler):
 def open_viewer(home, port):
     check(port == 0 or 1024 <= port <= 65535, "local port required")
     check((home / "index.html").is_file(), "run report first")
-    with ThreadingHTTPServer(("127.0.0.1", port), PageHandler) as server:
+    with writer(home / "viewer"), ThreadingHTTPServer(("127.0.0.1", port), PageHandler) as server:
         server.home = home
         server.token = secrets.token_hex(24)
         server.changed = threading.Condition()

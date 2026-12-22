@@ -40,6 +40,49 @@ class Offline(unittest.TestCase):
         activate(self.study)
         self.solver = read(model.CONFIG)["baseline"]
 
+    def test_sparse_human_checkpoint_uses_only_released_alternatives(self):
+        from types import SimpleNamespace
+        from n2s_rsi import calibration as h, readers
+
+        rounds = {
+            f"R{i:04}": dict(
+                axis="algorithm",
+                scope="full",
+                outcome="rejected",
+                id=f"R{i:04}",
+                done=[],
+                seal="demo" + str(i),
+            )
+            for i in range(1, 6)
+        }
+        state = SimpleNamespace(
+            human={}, study=self.study, policy=read(model.CONFIG), active=None, runs=rounds
+        )
+        db = SimpleNamespace(home=self.root)
+        pack = h.expose(db, state)
+        self.assertEqual(len(pack["entries"]), 8)
+        markup = (self.root / h.PAGE).read_bytes()
+        for k in pack["entries"]:
+            self.assertTrue(k.startswith("archive/"))
+            self.assertNotIn(k.encode(), markup)
+        if os.getenv("N2S_RSI_BROWSER") == "1":
+            info = readers.sheet(self.root / h.PAGE, rows=1, output=self.root / "sample.png")
+            self.assertEqual(info["total"], 10)
+            subprocess.run(
+                [
+                    os.getenv("JUDGE_NODE", "node"),
+                    str(Path(__file__).with_name("check_pages.cjs")),
+                    str(self.root),
+                    "--calibration",
+                ],
+                cwd=self.root,
+                timeout=50,
+                check=True,
+            )
+            record, _ = h.evaluate(pack, read(self.root / "fixture-H.json"))
+            self.assertEqual(record["source_round"], 0)
+            self.assertEqual(record["counts"], {"T": 8})
+
     def test_power_ports_replay(self):
         with storage.Ledger(self.root, new=True) as db:
             model.initialize(db, self.study, solver.checkout_id())

@@ -80,15 +80,16 @@ def card(obs, cfg):
     return q
 
 
-def eligible(a, b, axis):
+def eligible(a, b, axis, cfg=None):
     left, right = [q["conventions"] or {} for q in (a, b)]
     if axis == "trace":
         return all(x.get("supply") for x in (left, right)) and (
             set(left["supply"]["bounds"]) == set(right["supply"]["bounds"])
             and left["supply"]["nets"] == right["supply"]["nets"]
         )
+    support = (cfg or proposal())["conventions"]["support"]
     return all(x.get("direction") for x in (left, right)) and (
-        left["direction"]["kind"] == right["direction"]["kind"]
+        left["direction"]["kind"] == right["direction"]["kind"] and left["direction"]["kind"] in support
     )
 
 
@@ -100,7 +101,7 @@ def paired(x, y, cfg, *, equivalent=False):
     left, right = ({**q, "axes": dict(q["axes"])} for q in (x, y))
     missing = []
     for axis in ("trace", "organization"):
-        if not eligible(x, y, axis):
+        if not eligible(x, y, axis, cfg):
             for q in (left, right):
                 if axis in q["deductions"]:
                     q["axes"][axis] += q["deductions"][axis]

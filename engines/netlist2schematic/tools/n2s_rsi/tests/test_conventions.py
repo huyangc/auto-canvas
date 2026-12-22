@@ -116,6 +116,9 @@ class Conventions(TestCase):
         self.assertGreater(scoring.penalties(rec, cfg)["trace"], 0)
         rec["direction"] = dict(kind="pair_two", dx_h=-5)
         self.assertIsNone(scoring.penalties(rec, cfg)["organization"])
+        self.assertFalse(
+            scoring.eligible(dict(conventions=rec), dict(conventions=rec), "organization", cfg)
+        )
         rec["direction"] = dict(kind="pair_one", dx_h=-5)
         self.assertGreater(scoring.penalties(rec, cfg)["organization"], 0)
         rec["direction"]["dx_h"] = 1.5
