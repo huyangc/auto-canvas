@@ -3120,8 +3120,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
     (`controlCrossings`) in addition to the ordinary crossing cost.
     Follow the physical route from one active output, channel driver or
     input port to active receiving pins, including differential switch
-    controls and pass transistor gates. Switch conduction pins remain
-    ambiguous. For an amplifier either channel end may be the unique driver.
+    controls, transistor gates and bases, clock, reset and reference
+    inputs. Identify them by pin role even on devices outside the
+    stage-alignment model. Switch conduction pins, independent sources
+    and dependent sources make a control path ambiguous. For an
+    amplifier either channel end may be the unique driver.
     Source ends do not establish stage alignment. Respect explicit
     interface directions. A passive or undeclared port can drive a
     receiver tree only when its entire logical signal is undriven.

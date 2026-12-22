@@ -23,8 +23,8 @@ import {
   type Group,
   type SignalGroups,
   groupContacts,
-  isSwitchControl,
 } from "./energy-contact-groups.js";
+import { isControlReceiver } from "./energy-control-roles.js";
 import type { SignalCrossingV2 } from "./energy-routing.js";
 import {
   controlCrossings,
@@ -490,15 +490,9 @@ function controlUses(model: ContactModel) {
   for (const device of document.instances) {
     const channel = channelPinsV2(device, resolver, project);
     const kind = deviceClassV2(device, resolver, project);
-    for (const { name, role } of devicePins(device, resolver)) {
-      if (
-        name === channel?.gate ||
-        role === "gate" ||
-        role === "base" ||
-        role.includes("input") ||
-        isSwitchControl(kind, name)
-      )
-        add(logical.pinNet(device.id, name));
+    for (const pin of devicePins(device, resolver)) {
+      if (isControlReceiver(kind, channel?.gate, pin))
+        add(logical.pinNet(device.id, pin.name));
     }
     const control = device.netlist?.control;
     if (control?.kind !== "voltage") continue;

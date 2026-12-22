@@ -706,6 +706,13 @@ it.each([
   ["nmos", "D", 0],
   ["nmos", "G", 1],
   ["opamp", "OUT", 0],
+  ["vcvs", "+", 0],
+  ["vccs", "-", 0],
+  ["ccvs", "+", 0],
+  ["cccs", "-", 0],
+  ["njfet", "S", 0],
+  ["pjfet", "D", 0],
+  ["njfet", "G", 1],
   ["externally-controlled-switch", "P", 0],
   ["externally-controlled-switch", "CTRL", 1],
   ["port", "P", 0],
@@ -755,5 +762,31 @@ it.each([
     }
     d.instances.find((i) => i.id === "remote")!.placement = null;
     expect(score(d).details.controlCrossings).toBe(expected);
+  },
+);
+
+it.each([
+  ["njfet", "G"],
+  ["pjfet", "G"],
+  ["mesfet", "G"],
+  ["igbt", "G"],
+  ["d-flip-flop", "CK"],
+  ["d-flip-flop-reset", "RST"],
+] as const)(
+  "traces the receiving %s.%s terminal by role",
+  (symbolId, pinName) => {
+    const d = tappedDrive();
+    const receiver = d.instances.find((i) => i.id === "m")!;
+    receiver.symbolId = symbolId;
+    const pin = resolver
+      .resolve(symbolId)!
+      .definition.pins.find((p) => p.name === pinName)!;
+    place(d, "m", 140 - pin.at.x, -pin.at.y);
+    d.nets[0]!.terminals[1]!.pinName = pinName;
+    d.routes[1]!.start = terminal("m", pinName);
+    expect(score(d).details).toMatchObject({
+      signalCrossings: 1,
+      controlCrossings: 1,
+    });
   },
 );

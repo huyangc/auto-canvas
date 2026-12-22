@@ -148,3 +148,10 @@ The inference check uses logical pins even on unplaced devices and
 every explicit interface on the logical net. Reversing the declaration
 order or placing an existing source no longer changes the conclusion.
 The 269 fixed scores remain byte identical to the preceding round.
+
+A separate pin-role pass now covers devices outside the stage model,
+including JFET gates and controlled source outputs. The mirror and
+crossing checks use the same receiver definition. Stage contact grouping
+is unchanged from the base revision. Synthetic cases cover each
+controlled-source class, channel ends, clocks, resets and mixed aliases.
+The fixed 269 scores remain identical.
