@@ -62,7 +62,7 @@ class Offline(unittest.TestCase):
             with patch.object(solver, "generate", return_value=archived_case(self.study, item)):
                 controller.step(db, state)
             self.assertEqual(state.active["phase"], "reading")
-            self.assertEqual(guidance.advice(db, state)["missing"], ["A", "B"])
+            self.assertEqual(guidance.advice(db, state)["missing"], ["A", "B", "C"])
             dashboard.snapshot(db, state)
             # An incomplete ballot does not expose the candidate/score.
             self.assertRaises(ValueError, dashboard.compare, db, state, "R0002", [key])
@@ -78,7 +78,7 @@ class Offline(unittest.TestCase):
                     timeout=55,
                     check=True,
                 )
-                answers = {k: read(self.root / ("fixture-" + k + ".json")) for k in "AB"}
+                answers = {k: read(self.root / ("fixture-" + k + ".json")) for k in "ABC"}
             else:
                 panel = reading.panel_for(db, state.active)
                 answers = {
@@ -94,8 +94,11 @@ class Offline(unittest.TestCase):
             self.assertRaises(ValueError, reading.submit, db, state, answers["B"], "fixture", "reader-1")
         with storage.Ledger(self.root) as db:
             state = model.State(db)
-            self.assertEqual(guidance.advice(db, state)["missing"], ["B"])
+            self.assertEqual(guidance.advice(db, state)["missing"], ["B", "C"])
             reading.submit(db, state, answers["B"], "fixture", "reader-2")
+            controller.step(db, state)
+            self.assertEqual(state.active["phase"], "reading")
+            reading.submit(db, state, answers["C"], "fixture", "reader-3")
             controller.step(db, state)
             r = state.runs["R0002"]
             self.assertEqual(r["outcome"], "pilot")

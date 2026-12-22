@@ -1,8 +1,10 @@
-"""Seal predictions before a reader sees anything. Reports open only after two submissions."""
+"""Seal predictions before a reader sees anything. Reports open only after three submissions."""
 from __future__ import annotations
 
 from pathlib import Path
 import re
+from collections import Counter
+from .vision import READERS
 from tempfile import TemporaryDirectory
 
 from n2s_judge import ballot, delivery, fresh, replay
@@ -46,6 +48,12 @@ def predict(key, pair, configs):
 def forms(questions, seed):
     entries = [dict(id=k, images=v["images"]) for k, v in questions.items()]
     keys = {form: fresh.balanced(entries, form, seed) for form in "AB"}
+    # Third permutation uses a separate shuffle, but the same hidden experiment IDs.
+    # Keep the canonical ordinal so the replay can verify all three image orders.
+    ordinals={v["id"]:v["ordinal"] for v in keys["A"].values()}
+    keys["C"]=fresh.balanced(entries,"C","reader-c-"+seed)
+    for entry in keys["C"].values():
+        entry["ordinal"]=ordinals[entry["id"]]
     # A one-pair deck can otherwise have the same key after another registration.
     for index in keys.values():
         for entry in index.values():
@@ -114,7 +122,7 @@ def expose(db, trial):
 def checked_answer(bundle, data):
     check(type(data) is dict and set(data) == {"reader", "formHash", "answers"}, "expected form export")
     who = data["reader"]
-    check(who in ("A", "B"), "unknown form")
+    check(who in READERS and len(who) == 1 and who in bundle["keys"], "unknown form")
     key = bundle["keys"][who]
     check(data["formHash"] == fingerprint(key), "ballot belongs to a different deck")
     answers = data["answers"]
@@ -132,25 +140,27 @@ def checked_answer(bundle, data):
     return "\n".join(lines)
 
 
-def submit(db, state, data, kind, reader):
+def submit(db, state, data, kind, reader, *, automated=False):
     trial = state.active
     check(trial and trial["phase"] == "reading" and not state.paused, "not accepting ballots")
     check(kind in ("human", "AI", "fixture"), "identify reader type")
     check(kind != "fixture" or trial["scope"] == "pilot", "fixtures are permitted only in pilots")
     check(re.fullmatch(r"[A-Za-z0-9_.@-]{2,96}", reader), "use a short anonymous reader/session ID")
+    if trial.get("api"):
+        check(automated and kind == "AI", "finish the isolated API panel; no mixed channels")
     bundle = panel_for(db, trial)
     checked_answer(bundle, data)
     who = data["reader"]
     for prior in trial["raters"]:
         past = db.read(trial["id"] + "/answer-" + prior)
-        check(past["reader_id"].casefold() != reader.casefold(), "two distinct readers required")
+        check(past["reader_id"].casefold() != reader.casefold(), "distinct readers required")
         check(past["kind"] == kind, "do not pool human and AI evidence")
     record = dict(kind=kind, reader_id=reader, reply=data)
     state.write(db, "reader", form=who, kind=kind, evidence={"answer-" + who: record})
 
 
 def resolve(db, trial, policy):
-    check(set(trial["raters"]) == {"A", "B"}, "both ballots required")
+    check(set(trial["raters"]) == set(READERS), "three ballots required")
     bundle = panel_for(db, trial)
     kind = trial["reader_kind"]
     configs = evidence.rules(trial)
@@ -159,15 +169,22 @@ def resolve(db, trial, policy):
         dest = root / "reading" / "pair"
         dest.mkdir(parents=True)
         ids = set()
-        for who in "AB":
+        for who in READERS:
             feedback = db.read(trial["id"] + "/answer-" + who)
             data = feedback["reply"]
             ids.add(feedback["reader_id"].casefold())
             check(feedback["kind"] == kind and data["reader"] == who, "changed provenance")
             (dest / (who + "-key.json")).write_bytes(packed(bundle["keys"][who]))
             (dest / (who + ".txt")).write_bytes(checked_answer(bundle, data).encode())
-        check(len(ids) == 2, "a reader submitted both forms")
-        votes, receipt = ballot.panel(root, "pair", "AB")
+        check(len(ids) == 3, "duplicate reader")
+        votes, receipt = ballot.panel(root, "pair", READERS)
+    for v in votes:
+        counts=Counter(s["vote"] for s in v["readers"].values())
+        v["unanimous"]=len(counts)==1
+        v["target"]=next((k for k,n in counts.items() if n>=2),"split")
+    receipt["opinions"]=dict(Counter(v["target"] for v in votes))
+    receipt["unanimous"]=sum(v["unanimous"] for v in votes)
+    receipt["pair_hash"]=fingerprint(votes)
     rows = []
     for v in votes:
         v["human"] = kind == "human"

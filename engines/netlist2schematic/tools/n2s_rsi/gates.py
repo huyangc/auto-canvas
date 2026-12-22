@@ -211,19 +211,18 @@ def review_stats(rows, receipt, kind, axis, policy):
     """All sampled directions, including abstentions, enter the risk analysis."""
     check(axis in {"algorithm", "judge"} and kind in {"AI", "human", "fixture"}, "invalid review")
     check(len(rows) > 0 and len(rows) == len({r["family"] for r in rows}), "non-independent sampling")
-    check(set(receipt["agreement"]) == {"AB"}, "two counterbalanced readers required")
+    check(set(receipt["agreement"]) == {"AB","AC","BC"}, "three counterbalanced readers required")
     limits = policy["visual"]
     notes = []
     if kind == "fixture":
         notes.append("fixture_only")
-    for form in "AB":
+    for form in "ABC":
         s = receipt[form]
         if not s["identical"] or s["identical_tie"] != s["identical"]:
             notes.append("identity_control." + form)
         if not s["repeats"] or s["stable"] < limits["min_repeat_rate"] * s["repeats"]:
             notes.append("reversal_control." + form)
-    agreement = receipt["agreement"]["AB"]
-    if agreement["same"] < len(rows) * limits["min_reader_agreement"]:
+    if any(x["same"] < len(rows) * limits["min_reader_agreement"] for x in receipt["agreement"].values()):
         notes.append("reader_disagreement")
     checks = bias.paired_audits(rows)
     counts = Counter(v["target"] for v in rows)

@@ -7,6 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from n2s_judge import lab_book, rounds
+from .vision import READERS
 from n2s_judge.evidence import check, digest, packed
 from n2s_judge.release import activate, challenger, champion, checkup, hashes, read
 from n2s_judge.verify import PACKAGE, verify
@@ -204,10 +205,23 @@ class State:
                 check(not self.spent.intersection(d["families"]), "reused confirmation family")
                 self.spent.update(d["families"])
             self.seen.update(d["families"])
+        elif op in ("api_start", "api_received"):
+            check(r["phase"] == "reading" and (r.get("api") or not r["raters"]), "invalid read stage")
+            key=d["number"]
+            check(key[0] in READERS and key[1:].isdigit(), "bad form number")
+            jobs=r.setdefault("api",{})
+            if op=="api_start":
+                check(key not in jobs or (jobs[key]["state"]=="pending" and d.get("retry")),
+                      "check unconfirmed requests before retry")
+                jobs[key]=dict(state="pending", attempt=jobs.get(key,{}).get("attempt",0)+1,
+                               pixels=d["pixels"], model=d["model"], prompt=d["prompt"])
+            else:
+                check(key in jobs and jobs[key]["state"]=="pending","no pending request")
+                jobs[key].update(state="received",meta=d["meta"])
         elif op == "reader":
             check(r["phase"] == "reading" and d["form"] not in r["raters"], "invalid ballot")
             check(
-                d["form"] in ("A", "B")
+                d["form"] in tuple(READERS)
                 and d["kind"] in ("AI", "human", "fixture")
                 and d["kind"] == r.get("reader_kind", d["kind"]),
                 "inconsistent reader provenance",
@@ -215,7 +229,7 @@ class State:
             r["raters"].append(d["form"])
             r["reader_kind"] = d["kind"]
         elif op == "votes":
-            check(r["phase"] == "reading" and len(r["raters"]) == 2, "missing independent reading")
+            check(r["phase"] == "reading" and set(r["raters"]) == set(READERS), "missing independent reading")
             r.update(phase="decision", votes=d["summary"])
         elif op == "close":
             check(

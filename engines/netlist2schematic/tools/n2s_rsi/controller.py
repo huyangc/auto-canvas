@@ -224,7 +224,7 @@ def step(db, state, stop_at=None, max_cases=None, on_change=lambda: None):
         if eligible or r["axis"] == "algorithm" and r["scope"] == "pilot":
             reading.prepare(db, state)
     if r["phase"] == "reading":
-        if len(r["raters"]) < 2:
+        if len(r["raters"]) < 3:
             reading.expose(db, r)
             return
         if should_pause():
@@ -310,7 +310,9 @@ def verify_all(db, state, *, deep=False, only=None):
             check(packed(screen) == packed(r["screen"]), "screen changed: " + r["id"])
             replays += 1
         if "review" in r:
+            from . import readers
             deck = reading.panel_for(db, r)
+            readers.verify(db,r,deck)
             for k, q in deck["questions"].items():
                 if r["axis"] == "algorithm":
                     item = solver.case_evidence(db.read(r["id"] + "/cases/" + k))

@@ -53,7 +53,7 @@ async function exercise(root, displayPath) {
       await loadImages()
       assert.equal(await page.locator('.picture').count(), 2)
       await page.setViewportSize({ width: 1280, height: 820 })
-      for (const who of ['A', 'B']) {
+      for (const who of ['A', 'B', 'C']) {
         await open(path.join(root, 'rounds', 'R0002', 'blind', who + '.html'))
         for (let i = 0; i < 3; i++) {
           const button = page.locator('[data-v="T"]')

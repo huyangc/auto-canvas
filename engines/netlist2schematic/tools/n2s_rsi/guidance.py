@@ -41,7 +41,7 @@ NOTES = {
     "runtime_regression": "耗时超过预定上限",
     "identity_control": "未通过同图对照",
     "reversal_control": "左右交换后意见不稳定",
-    "reader_disagreement": "两份读图意见的一致性不足",
+    "reader_disagreement": "三份读图意见的一致性不足",
     "too_many_unresolved": "分歧或无法判断的题目过多",
     "small_blind_sample": "盲评有效样本不足",
     "no_visual_majority": "盲评优势不足以排除波动",
@@ -157,8 +157,10 @@ def advice(db, state):
             act.update(action="resume", reason=active["last_pause"])
         elif phase == "pending":
             act.update(action="wait-for-checkpoint")
-        elif phase == "reading" and len(active["raters"]) < 2:
-            missing = [k for k in "AB" if k not in active["raters"]]
+        elif phase == "reading" and len(active["raters"]) < 3:
+            from .readers import plan
+            act["api"]=plan(active)
+            missing = [k for k in "ABC" if k not in active["raters"]]
             folder = db.home / "rounds" / active["id"] / "blind"
             act.update(
                 action="blind-read",

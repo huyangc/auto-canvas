@@ -22,7 +22,7 @@ from n2s_rsi import controller, dashboard, guidance, model, reading, storage
 
 
 def parser():
-    cli = argparse.ArgumentParser(description="Netlist2Schematic 双循环实验。所有操作均在本地，研究版本独立于网页。")
+    cli = argparse.ArgumentParser(description="Netlist2Schematic 双循环实验。默认离线，只有显式授权的 readers 请求发送盲评像素。")
     cli.add_argument("--home", default=os.getenv("N2S_RSI_HOME"), type=Path, help="独立实验目录")
     s = cli.add_subparsers(dest="command", required=True)
     s.add_parser("init", help="登记原始研究和版本").add_argument("--study", type=Path, required=True)
@@ -33,6 +33,13 @@ def parser():
         ("report", "重建本地看板"),
     ):
         s.add_parser(name, help=msg)
+    cred = s.add_parser("credential", help="本机凭据状态，--set 通过安全终端设置")
+    cred.add_argument("--set", action="store_true")
+    remote = s.add_parser("readers", help="三份盲评。默认仅估算请求量，付费需明确指定上限")
+    remote.add_argument("--round",required=True)
+    remote.add_argument("--allow-requests",type=int,default=0)
+    remote.add_argument("--retry",nargs="*",default=[])
+    remote.add_argument("--minutes",type=float)
     start = s.add_parser("start", help="登记一种改动，不在登记时运行")
     start.add_argument("axis", choices=("algorithm", "judge"))
     start.add_argument("--scope", choices=("pilot", "full"), default="pilot")
@@ -63,7 +70,7 @@ def parser():
     view.add_argument("--start", type=int, default=1)
     view.add_argument("--rows", type=int, choices=(1, 2, 3), default=2)
     view.add_argument("--out", type=Path, help="输出到新的 PNG 文件，省略则输出 base64")
-    submit = s.add_parser("submit", help="提交一份完整的盲评答卷，两份后自动结算")
+    submit = s.add_parser("submit", help="提交一份完整的盲评答卷，三份后自动结算")
     submit.add_argument("file", type=Path)
     submit.add_argument("--kind", choices=("AI", "human", "fixture"), required=True)
     submit.add_argument("--reader", required=True, help="不含个人信息的读图者或独立会话标识")
@@ -113,8 +120,11 @@ def step(db, state, options):
 
 def execute(o):
     cmd = o.command
+    if cmd == "credential":
+        from n2s_rsi import credentials
+        return credentials.configure() if o.set else credentials.status()
     if cmd == "sheet":
-        from n2s_judge.sheet import sheet
+        from n2s_rsi.readers import sheet
 
         return sheet(o.html, o.start, o.rows, o.out)
     check(o.home is not None, "set --home or N2S_RSI_HOME")
@@ -172,6 +182,15 @@ def execute(o):
         elif cmd == "expand":
             check(not storage.resources(home, state.policy["limits"])["risks"], "insufficient resources")
             controller.expand(db, state, o.round, pairs=o.pairs)
+        elif cmd == "readers":
+            from n2s_rsi import readers
+            try:
+                result=readers.run(db,state,o.round,o.allow_requests,retry=o.retry,minutes=o.minutes)
+            finally:
+                if o.allow_requests:
+                    project(db,state)
+                    dashboard.snapshot(db,state)
+            return dict(**result,next=guidance.advice(db,state))
         elif cmd == "submit":
             check(o.file.stat().st_size <= 1024 * 1024, "oversized ballot")
             reading.submit(db, state, read(o.file), o.kind, o.reader)

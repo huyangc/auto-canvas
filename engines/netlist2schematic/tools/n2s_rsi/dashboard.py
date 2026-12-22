@@ -75,7 +75,7 @@ def guide_text(info):
     if "guide" in intent:
         return intent["guide"]
     if what == "blind-read":
-        return "两位读图者分别独立查看盲评表。收到两份答卷后，程序才核对预先记录的预测。"
+        return "三位读图者分别独立查看盲评表。收到三份答卷后，程序才核对预先记录的预测。"
     if what == "resume":
         return "暂停保留了已完成的工作。检查暂停原因，条件允许时运行 resume。"
     if what == "wait-for-checkpoint":

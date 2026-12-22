@@ -23,8 +23,8 @@ def judged(k, target, a, b):
 
 def review(n):
     return {
-        "agreement": {"AB": {"same": n}},
-        **{who: dict(identical=1, identical_tie=1, repeats=2, stable=2) for who in "AB"},
+        "agreement": {k: {"same": n} for k in ("AB","AC","BC")},
+        **{who: dict(identical=1, identical_tie=1, repeats=2, stable=2) for who in "ABC"},
     }
 
 
@@ -140,6 +140,8 @@ class Gates(unittest.TestCase):
             self.assertRaises(ValueError, state.write, db, "reader", form="A", kind="AI")
             self.assertRaises(ValueError, state.write, db, "reader", form="B", kind="human")
             state.write(db, "reader", form="B", kind="AI")
+            self.assertRaises(ValueError,state.write,db,"votes",summary={})
+            state.write(db, "reader", form="C", kind="AI")
             state.write(db, "votes", summary={"reasons": [], "kind": "AI", "miss": 2})
             state.write(db, "close", outcome="promoted", reasons=[])
             self.assertEqual(state.current["algorithm"], start["algorithm"])
