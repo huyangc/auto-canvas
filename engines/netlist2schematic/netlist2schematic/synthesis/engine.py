@@ -63,13 +63,18 @@ class Search:
     def remaining(self):
         return max(0., self.normal_end - perf_counter())
 
-    def finish(self, state, routed, stamp):
+    def finish(self, state, routed, stamp, *, local_tree=False):
         self.check()
         row = package(self.c, state, routed)
         stamp.update(router=routed[2]["router"], metrics=routed[1])
         blocked = {}
         completed = polish(self.c, row, self.present, self.budget, self.limits.reserve,
                            *self.cleanup, stamp, blocked, cleaner=self.cleaner)
+        if not completed and local_tree:
+            # The retry owns only this signal. Do not evict unrelated traces
+            # to free label space: the original board is still available.
+            stamp.update(outcome="trunk_label_conflict")
+            return None
         if not completed and blocked:
             note = stamp["name_channels"] = {}
             deadline = perf_counter() + min(2., self.budget.remaining(self.limits.reserve))
@@ -97,7 +102,16 @@ class Search:
         share = min(.88, max(0., 1.3 - spent))
         if share < .04:
             return draft
-        return allocate(self.c, draft, min(deadline, perf_counter() + share), log)
+        from .trunks import refine
+
+        # Keep the original channel search and its independent fallback.
+        # Try different terminal orders only inside the existing time box.
+        end = min(deadline, perf_counter() + share)
+        routed = allocate(self.c, draft, end, log)
+        proposal = refine(self.c, routed, end, log)
+        if proposal is not routed:
+            proposal.detail["local_tree"] = True
+        return proposal
 
     def confirm(self):
         drafts = self.frontier.shortlist
@@ -122,7 +136,8 @@ class Search:
                 if len(self.frontier.unrouted) < 3:
                     self.frontier.unrouted.append(draft.pose)
                 continue
-            finished = self.finish(context(self.c, draft.pose), routed, stamp)
+            finished = self.finish(context(self.c, draft.pose), routed, stamp,
+                                   local_tree=draft.detail.get("local_tree", False))
             if finished:
                 return finished
         return None
@@ -160,7 +175,8 @@ class Search:
                 better = self.refine(guide, deadline)
                 if better is not guide:
                     improved = verify(c, better, deadline)
-                    placed = self.finish(state, improved, stamp)
+                    placed = self.finish(state, improved, stamp,
+                                         local_tree=better.detail.get("local_tree", False))
                     if placed:
                         return placed
             except FAILURES as exc:
@@ -253,6 +269,9 @@ class Search:
                                 seed=seed, steps=steps, layout_budget=layout_budget,
                                 preflight=preflight, wide=True)
                 spent += steps
+        from .contact_columns import propose
+
+        propose(frontier, self.normal_end)
         frontier.prioritize_blocks(self.normal_end)
         frontier.stats["ranked"] = [
             dict(geometry=item.pose.family, metrics=item.metrics, cost=item.score,
