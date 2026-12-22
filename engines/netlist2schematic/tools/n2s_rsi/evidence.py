@@ -24,7 +24,7 @@ def rules(trial):
 def studied(state,db,trial,configs):
     previous=state.runs.values()
     for r in previous:
-        if r["id"]>=trial["id"]:
+        if r["id"]==trial["id"]:
             break
         if "votes" not in r or r["reader_kind"]=="fixture":
             continue
@@ -200,11 +200,31 @@ def priorities(study,cohort,cfg):
         for label,value in q["axes"].items():
             if value is not None:
                 readings[label].append((value,k))
+    return opportunity(readings,counter,cfg,len(cohort))
+
+
+def opportunity(readings,counter,cfg,n):
     result=[]
     for key,entries in readings.items():
         # A rough opportunity cost, never a score for comparing unrelated circuits.
-        gap=sum(max(0.,80-v) for v,_ in entries)*cfg["weights"][key]/100/len(cohort)
+        gap=sum(max(0.,80-v) for v,_ in entries)*cfg["weights"][key]/100/n
         result.append(dict(axis=key,metric=METRICS[key],count=len(entries),
                            examples=[k for _,k in sorted(entries)[:5]],priority=round(gap,3)))
     return dict(ranked=sorted(result,key=lambda q:(-q["priority"],q["axis"])),
-                size=len(cohort),missing=dict(counter),diagnosis_only=True)
+                size=n,missing=dict(counter),diagnosis_only=True)
+
+
+def next_profile(db,state,trial):
+    """Only an approved engine can replace the original opportunity map."""
+    readings=defaultdict(list)
+    counter=Counter()
+    cfg=rule(trial["before"]["judge"]["spec"])
+    for k in trial["cases"]:
+        item=db.read(trial["id"]+"/cases/"+k)["row"]["B"]
+        if item["index"] is None:
+            counter.update(item["risks"])
+            continue
+        for label,value in item["axes"].items():
+            if value is not None:
+                readings[label].append((value,k))
+    return opportunity(readings,counter,cfg,len(trial["cases"]))

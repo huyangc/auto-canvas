@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline';style-src 'unsafe-inline';img-src data:">
+<title>原理图研究记录 · Netlist2Schematic</title>
+<style>
+:root{color-scheme:light;--ink:#162a38;--soft:#4f6570;--rule:#d9dfdf;--mint:#d9eee7;--accent:#05604f;--purple:#544892;--paper:#f7f8f6}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.65 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{margin:auto;max-width:1250px;padding:0 4vw}header{background:#112936;color:white}
+header>div,.flex{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap}header>div{padding-top:15px;padding-bottom:15px}
+nav{display:flex;gap:25px}nav a{font-size:14px;color:#d7ede8;text-decoration:none}
+a{color:var(--accent);text-underline-offset:4px}a:hover{text-decoration:underline}h1,h2,h3,p{margin:0}h1{font-size:clamp(25px,3vw,36px);letter-spacing:-1px;line-height:1.32}
+h2{font-size:21px}h3{font-size:16px}.intro{margin:34px 0 21px}.intro p{color:var(--soft);margin-top:8px}
+.chip,.pill{background:var(--mint);font-size:13px;color:var(--accent);border-radius:5px;padding:4px 9px}.chip{font-weight:600}.pill{background:#ebe9fa;color:#50478b}
+.card{background:#fff;border-radius:9px;border:1px solid var(--rule)}.grid{display:grid;grid-template-columns:1.2fr 1fr;gap:22px}.pad{padding:20px 22px}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--rule);margin:16px 0 28px;padding:8px 0 24px;gap:15px}
+.s{font-size:13px;color:var(--soft)}.metrics strong{display:block;font-size:24px;line-height:1.3;margin:4px 0}.metrics strong.mono{font-size:22px}
+.mono,code{font-family:Consolas,monospace;overflow-wrap:anywhere}.next{border-left:4px solid #198472}.next h2{margin:12px 0 8px}.next p{line-height:1.9}
+#keys{margin-top:10px;color:#374f5b}button{font:inherit;cursor:pointer;color:inherit;border-radius:7px;background:#fff;border:1px solid var(--rule)}
+:focus-visible{outline:3px solid #2c74c7;outline-offset:4px}section{margin-top:32px;scroll-margin:14px}.group{margin-top:13px}.mini{margin:14px 0 3px}
+#map{display:grid;gap:7px}.rank{display:grid;align-items:center;grid-template-columns:96px auto 45px 52px;gap:10px;font-size:13px}
+.track{height:8px;background:#edf0ef;border-radius:2px}.bar{background:#248570;height:100%;border-radius:2px}
+.row{margin-top:12px}.row>summary{padding:15px 20px;cursor:pointer;font-size:15px}.row>summary .s{float:right}.row summary strong{margin:0 12px}
+.row>div{padding:0 20px 18px}.row .what{padding-bottom:8px}.conclusion{margin-top:10px;font-size:14px}.summary{font-size:14px;font-weight:600;background:#eff5f3;padding:9px 12px;border-radius:5px}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px;text-align:right;white-space:nowrap;margin-top:12px}
+td,th{border-bottom:1px solid #e9edeb;padding:7px 10px}th{color:var(--soft);font-weight:500;background:var(--paper)}th:first-child,td:first-child{text-align:left}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}.twins{grid-template-columns:repeat(2,1fr)}
+.picture{padding:0;text-align:left;overflow:hidden}.picture .frame{display:flex;justify-content:center;align-items:center;height:242px;padding:13px 16px;background:white}
+.twins .frame{height:355px}.picture img{object-fit:contain;max-width:100%;max-height:100%;display:block}.picture:hover{border-color:var(--accent)}
+.picture .caption{display:block;border-top:1px solid var(--rule);padding:11px 15px;font-size:14px}.caption b{margin-right:12px}
+#limits p{margin-top:8px;font-size:14px}footer{margin:30px 0;padding:17px 0;border-top:1px solid var(--rule)}
+dialog{width:min(96vw,1510px);max-height:97vh;border:0;border-radius:8px;padding:17px 20px}
+dialog::backdrop{background:#102530a8}dialog img{display:block;margin:8px auto 0;width:100%;height:78vh;object-fit:contain}
+#close{padding:4px 12px}#examples:has(+section){margin-bottom:21px}
+@media(max-width:850px){.grid,.cards{grid-template-columns:1fr}.metrics{grid-template-columns:1fr 1fr}nav{gap:15px}.row>summary .s{float:none;display:block}
+ .rank{grid-template-columns:95px auto 40px 45px}.pad{padding:14px}}
+</style>
+<header><div><b>Netlist2Schematic　/　RSI</b><nav><a href="#rounds">实验记录</a><a href="#examples">看原理图</a><a href="#limits">晋级条件</a></nav></div></header>
+<main>
+<div class="flex intro"><div><h1>原理图生成与裁判校准</h1><p>每轮只改变一项。试跑用于诊断，正式实验通过独立复核后才能更新研究基线。</p></div><span id="state" class="chip"></span></div>
+<div class="metrics" id="metrics"></div>
+<div class="grid">
+<article class="card pad next"><div class="flex"><b>下一步</b><span class="chip" id="lane"></span></div><h2 id="focus"></h2><p id="guide"></p><p id="keys" class="mono"></p><div class="s mini" id="clock"></div></article>
+<article class="card pad"><div class="flex"><b>基线图中的改进空间</b><span class="s" id="n"></span></div>
+<div class="rank s mini"><span>维度</span><span>加权缺口</span><span>值</span><span>可计数</span></div><div id="map"></div>
+<div class="s mini">只用于选题。对低于 80 分的部分计算加权缺口，缺少证据的项目单列，不用于证明改善。</div></article>
+</div>
+<section id="rounds"><div class="flex"><h2>实验记录</h2><span class="s">按时间倒序 · 可展开明细</span></div><div id="history" class="group"></div></section>
+<section id="examples"><div class="flex"><h2 id="galleryTitle">基线诊断样例</h2><span class="s">点击放大 · Esc 关闭</span></div><div class="group cards" id="gallery"></div>
+<p class="s mini" id="note"></p></section>
+<section id="limits" class="card pad"><div class="flex"><h2>研究版本的晋级条件</h2><a id="former">查看原始裁判研究 ↗</a></div>
+<div id="conditions"></div></section>
+<footer class="s"><p id="receipt" class="mono"></p><p>本地快照，不会自动联网。切换研究版本不会改变网页、生产算法或 Git 分支。</p></footer>
+</main>
+<dialog id="zoomer"><div class="flex"><b id="legend"></b><button id="close">关闭</button></div><img id="zoomview" alt="原理图放大查看"></dialog>
+<script id="snapshot" type="application/json">__REPORT__</script>
+<script>
+const $=id=>document.getElementById(id),d=JSON.parse($('snapshot').textContent),n=d.next,p=d.policy_details
+const txt=(id,s)=>$(id).textContent=s, add=(to,tag,s,cl='')=>{const e=document.createElement(tag);if(cl)e.className=cl;if(s!==undefined)e.textContent=s;to.append(e);return e}
+const pct=v=>v==null?'—':(v*100).toFixed(1)+'%', signed=v=>v>0?'+'+v:String(v)
+const line=(to,s)=>add(to,'p',s), format=v=>v==null?'—':Number(v.toFixed(2))
+const current=d.current,alg=current.algorithm.commit.slice(0,10)
+txt('state',d.phase);txt('lane',d.lane+'循环')
+for(const [k,v,h] of [['研究算法',alg,current.algorithm.basis==='study'?'初始参考版本':current.algorithm.basis],['当前裁判',current.judge.version,'规则 '+current.judge.id.slice(0,10)],['已归档',d.progress.filter(t=>d.names[t.state]&&['pilot','promoted','inconclusive','rejected','stopped'].includes(t.state)).length+' 轮','含试跑与中止记录'],['已用确认集',d.confirmation_families+' 族','仅统计裁判独立确认']]){
+ const el=add($('metrics'),'div');add(el,'span',k,'s');add(el,'strong',v,k==='研究算法'?'mono':'');add(el,'div',h,'s')
+}
+const active=n.phase!=='idle'
+txt('focus',active?n.round+' · '+d.phase:n.metric||({ 'full-trial':'完整同参回归','design-judge':'复查误判与弃权','diagnose-failures':'定位失败原因'}[n.action]||'核对参考证据'))
+txt('guide',n.guide||d.guide)
+txt('keys',(n.cases||n.missing||[]).join('   ')||[n.next_case,n.reason].filter(Boolean).join(' '))
+const c=d.since_judge
+txt('clock','距上次裁判复查已完成 '+c.algorithm_rounds+' 轮正式算法实验，记录 '+c.mistakes+' 次误判。达到 '+p.judge.due_after_rounds+' 轮或 '+p.judge.due_after_errors+' 次误判时优先复查。')
+txt('n',d.profile.size+' 张 · '+d.origin.gt+' 份 GT 参考')
+const max=Math.max(.01,...d.profile.ranked.map(t=>t.priority))
+for(const a of d.profile.ranked){
+ const row=add($('map'),'div',undefined,'rank');add(row,'span',a.metric)
+ const b=add(add(row,'div',undefined,'track'),'div',undefined,'bar');b.style.width=100*a.priority/max+'%'
+ add(row,'span',a.priority.toFixed(2));add(row,'span',a.count)
+}
+const e2={'field':'随机成品','C':'跨版本成品','human':'工程师历史题','T':'开发题','sketch':'布局草图'}
+function table(el,headers,rows){
+ const t=add(add(el,'div',undefined,'scroll'),'table'),tr=add(t,'tr')
+ for(const h of headers)add(tr,'th',h)
+ for(const row of rows){const tr=add(t,'tr');for(const val of row)add(tr,'td',val)}
+}
+d.progress.forEach((r,i)=>{
+ const card=add($('history'),'details',undefined,'card row');card.open=i<2
+ const head=add(card,'summary');add(head,'span',r.id,'mono')
+ add(head,'strong',(r.axis==='judge'?'裁判':'算法')+'  '+r.name);add(head,'span',r.scope==='pilot'?'试跑':'正式','pill')
+ add(head,'span',r.date+'  /  '+(r.state==='promoted'&&!r.adopted?'已回退':d.names[r.state]),'s')
+ const el=add(card,'div');add(el,'p',r.goal,'what')
+ if(r.groups){
+  add(el,'p',r.primary_families+' 个已见主集电路族，净正确数变化 '+signed(r.net_gain)+'。每组按判对数减判错数计算，平局和弃权不加分。','summary')
+  const data=Object.entries(r.groups).map(([key,v])=>[e2[key]||key,v.current.total,v.current.clear,...[v.current,v.proposed].flatMap(t=>[t.hit+' / '+t.miss,pct(t.coverage)])])
+  table(el,['历史样本','图对','偏好明确',r.from+' 对 / 错','作答覆盖',r.name+' 对 / 错','作答覆盖'],data)
+  add(el,'p','随机成品与跨版本成品计入主集，其他分组用于检查退步。覆盖率以偏好明确的图对为分母。','s mini')
+ }else if(r.native){
+  add(el,'p','可比 '+r.paired+' / '+r.total+'，成品画面变化 '+r.changed+'，错误或不可比 '+r.errors+'。','summary')
+  table(el,['原生指标','可计对数',r.from,r.name,'变化'],Object.entries(r.native).map(([k,v])=>[({wirelength:'信号线总长',crossings:'交叉总数',bends:'折角总数'})[k],v.n,format(v.a),format(v.b),pct(v.change)]))
+ }else add(el,'p','已完成 '+r.done+' / '+r.total+' 个登记任务。','s')
+ if(r.visual)line(el,'双份读图 · '+r.source+'　偏向基线 '+(r.visual.A||0)+'　偏向提案 '+(r.visual.B||0)+'　相当 '+(r.visual.T||0)+'　分歧或未决 '+((r.visual.split||0)+(r.visual.U||0)))
+ if(r.messages.length)add(el,'p',r.messages.join('，')+'。','conclusion')
+})
+if(!d.progress.length)txt('history','尚未开始实验。')
+if(d.caption){txt('galleryTitle',d.caption);$('rounds').before($('examples'))}
+const twins=d.examples.some(v=>v.b)
+if(twins)$('gallery').classList.add('twins')
+const dlg=$('zoomer')
+for(const c of d.examples){
+ const pair=[c.a,c.b].filter(Boolean),mw=Math.max(...pair.map(i=>i.w)),mh=Math.max(...pair.map(i=>i.h))
+ for(const [i,x] of pair.entries()){
+ const btn=add($('gallery'),'button',undefined,'picture'),frame=add(btn,'span',undefined,'frame'),img=add(frame,'img')
+ const name=c.key+' · '+(twins?(i?'提案':'基线'):c.devices+' 个器件')
+ img.src=x.src;img.alt=name;img.style.width=100*x.w/mw+'%';img.style.height=100*x.h/mh+'%'
+ const t=add(btn,'span',undefined,'caption');add(t,'b',name)
+ add(t,'span','线长 '+format(x.length)+'　交叉 '+x.crossings+'　折角 '+x.bends,'s')
+ btn.onclick=()=>{txt('legend',name);$('zoomview').src=x.src;dlg.showModal()}
+ }
+ if(!c.b&&c.status)add($('gallery'),'p',c.key+' · 无有效成品　'+c.status,'pad')
+}
+$('close').onclick=()=>dlg.close()
+txt('note',d.caption?'只显示已保存并重新验收的成品。':'分别取优先研究维度中的一张图，展示原始成品。这里没有把诊断样例算作改进。')
+$('former').href=d.study
+const con=$('conditions'),a=p.algorithm,j=p.judge
+line(con,'算法循环固定裁判。完整回归要求全部成品可比，图族收益区间下限大于零，退步族不超过 '+pct(a.max_adverse_family_fraction)+'，分组没有净退步，同机耗时比不超过 '+a.max_duration_ratio+'。独立读图至少有 '+a.min_decided_visual+' 个明确结论。')
+line(con,'裁判循环固定图对。历史主集净正确数至少增加 '+j.min_historical_net_gain+'，再用未参与修改的电路族确认。确认集至少 '+j.min_visual+' 题意见明确，已作答题的一致率至少 '+pct(j.min_decision_agreement)+'，作答覆盖至少 '+pct(j.min_decision_coverage)+'。')
+line(con,'两条循环都需要两份独立读图意见，检查同图、左右交换和弃权偏差。AI 读图属于代理证据，不能当作工程师实测。完整条件以冻结的 policy.json 为准。')
+txt('receipt',d.policy+'　·　框架 '+d.study_id+'　·　记录 '+d.tip.slice(0,16))
+</script>
+</html>
