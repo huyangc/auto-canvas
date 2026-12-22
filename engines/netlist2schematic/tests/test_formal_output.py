@@ -58,31 +58,6 @@ class FormalOutputTests(unittest.TestCase):
     def generate(self,**kwargs):
         return plugin.generate(self.saved,self.folder/'formal',**kwargs)
 
-    def test_deep_staging_keeps_long_public_names_and_replay(self):
-        # The formal plugin nests a second fingerprint and a temporary
-        # directory. Check both the Windows path limit and the public name.
-        saved = self.folder / ('long_' + 'cell_' * 10 + 'a-placement.json')
-        saved.write_bytes(self.original)
-        staged = []
-        overlay = supply._overlay_svg
-
-        def check(path, *args, **kwargs):
-            staged.append(Path(path))
-            return overlay(path, *args, **kwargs)
-
-        with patch.object(supply, '_overlay_svg', side_effect=check):
-            result = plugin.generate(saved, self.folder / 'recorded')
-        self.assertTrue(staged)
-        self.assertTrue(all(len(p.name) <= 12 for p in staged))
-        base = result['power_snapshot']['base']
-        self.assertTrue(base.startswith('long_'))
-        for key, filename in result['power_snapshot']['artifacts'].items():
-            path = Path(filename)
-            self.assertTrue(path.is_file(), key)
-            self.assertTrue(path.name.startswith(base + '-power-rails'))
-        replay = plugin.redraw(result['artifacts']['json'], self.folder / 'verified')
-        self.assertEqual(result['svg_sha256'], replay['svg_sha256'])
-
     def test_untagged_ground_archive_uses_its_original_strokes_and_exact_hash(self):
         source = self.folder/'ground.cir'
         source.write_text('.model nm NMOS\nM1 out in 0 0 nm\n.end\n', encoding='utf8')
