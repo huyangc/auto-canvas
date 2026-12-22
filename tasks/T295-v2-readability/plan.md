@@ -96,3 +96,14 @@ respectively. This includes 14 corrections and one newly incorrect
 ranking. The new score improves on all ten changed drawings. The old score
 improves on two and worsens on eight. No complex editor drawing changed.
 The remaining gap to reference readability is substantial.
+
+## Review follow-up
+
+Additional synthetic drawings reproduced two scoring errors. For
+voltage-controlled switches, both differential control pins now count
+as control receivers. The conducting pair and passive side taps retain
+their original treatment. For an open interior port, the straight
+approach must follow incident route endpoints all the way to a terminal
+or visible junction. A separate collinear wire can no longer conceal
+a detour. Both new control fixtures and the disconnected lead failed
+before the fix and passed afterward.

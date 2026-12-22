@@ -452,3 +452,74 @@ it("recognizes a port with a straight approach to a visible T even when neither 
     openInteriorPorts: 1,
   });
 });
+
+it.each([
+  ["CP", -20, 1],
+  ["CN", -20, 1],
+  ["P", 10, 0],
+  ["N", 10, 0],
+] as const)(
+  "checks the physical control branch at a voltage-controlled switch's %s pin",
+  (pin, y, expected) => {
+    const d = tappedDrive();
+    d.instances.find((i) => i.id === "m")!.symbolId =
+      "voltage-controlled-switch";
+    place(
+      d,
+      "m",
+      120,
+      y,
+      0,
+      pin === "CN" || pin === "N" ? "horizontal" : "none",
+    );
+    d.nets[0]!.terminals[1]!.pinName = pin;
+    d.routes[1]!.start = terminal("m", pin);
+    expect(score(d).details).toMatchObject({
+      signalCrossings: 1,
+      controlCrossings: expected,
+    });
+    // A crossing on the passive tap still has no control-path cost.
+    place(d, "top", -50, 60);
+    place(d, "bottom", 110, 60, 180);
+    expect(score(d).details.controlCrossings).toBe(0);
+  },
+);
+
+it("follows the connected port lead through route splits, ignoring unrelated aligned segments", () => {
+  const d = localPort();
+  const a = { kind: "junction", junctionId: "a" } as const;
+  const b = { kind: "junction", junctionId: "b" } as const;
+  for (const [junction, x] of [
+    [a, 20],
+    [b, 70],
+  ] as const)
+    d.junctions.push({
+      id: junction.junctionId,
+      netId: "inlet",
+      role: "branch",
+      position: { x, y: 0 },
+    });
+  const port = terminal("p", "P"),
+    gate = terminal("m", "G");
+  d.routes = [
+    createRoutePath({
+      id: "lead",
+      netId: "inlet",
+      start: port,
+      end: gate,
+      bends: [
+        { x: 30, y: 0 },
+        { x: 30, y: 40 },
+        { x: 60, y: 40 },
+        { x: 60, y: 0 },
+      ],
+      modes: ["manual", "manual", "manual", "manual", "manual"],
+    }),
+  ];
+  expect(score(d).details.openInteriorPorts).toBe(0);
+  d.routes.push(line("middle", "inlet", b, a));
+  expect(score(d).details.openInteriorPorts).toBe(0);
+  d.routes[0] = line("lead", "inlet", port, a);
+  d.routes.push(line("last", "inlet", gate, b));
+  expect(score(d).details.openInteriorPorts).toBe(1);
+});

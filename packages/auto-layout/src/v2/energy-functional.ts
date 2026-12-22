@@ -19,6 +19,7 @@ import {
   type Group,
   type SignalGroups,
   groupContacts,
+  isSwitchControl,
 } from "./energy-contact-groups.js";
 import type { SignalCrossingV2 } from "./energy-routing.js";
 import {
@@ -484,15 +485,14 @@ function controlUses(model: ContactModel) {
   let aliases: ReadonlyMap<string, string> | undefined;
   for (const device of document.instances) {
     const channel = channelPinsV2(device, resolver, project);
+    const kind = deviceClassV2(device, resolver, project);
     for (const { name, role } of devicePins(device, resolver)) {
-      // SPICE's differential switch control pins have passive symbol roles.
       if (
         name === channel?.gate ||
         role === "gate" ||
         role === "base" ||
         role.includes("input") ||
-        ((name === "CP" || name === "CN") &&
-          deviceClassV2(device, resolver, project) === "switch")
+        isSwitchControl(kind, name)
       )
         add(logical.pinNet(device.id, name));
     }
