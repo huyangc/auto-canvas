@@ -1,0 +1,20 @@
+{
+  "axis": "algorithm",
+  "before": {
+    "algorithm": "8372666ce62ae3bad37e2ca9eee38253ca8c8afe",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "from_pilot": null,
+  "hypothesis": "先确定要保留的主支路，再以真实端点同步安排分叉层、成对负载与独立输入源。保留已对齐的轴和模块内部结构，给单端接口留位，预期减少上层绕线与支路错位。",
+  "id": "R0021",
+  "proposed": {
+    "algorithm": "eb98c8a4a66cc917ab4a3f27f2b614e2485b1cb2",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "registration": "18298ee4a8b47f1ccabbb151fec0340765887a5df0f4f28c06c4d7ef40a01233",
+  "scope": "pilot",
+  "started": "2026-12-22T22:22:48+00:00",
+  "total_cases": 12
+}
