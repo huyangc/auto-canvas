@@ -94,19 +94,19 @@ def assessment(circuit, pose, paths, metrics, deadline):
     return Sketch(pose, paths, metrics, round(score, 3), detail)
 
 
-def sketch(circuit, pose, deadline, counts, *, reopen=False, retained=None, interior_hint=None):
+def sketch(circuit, pose, deadline, counts, *, reopen=False):
     """Try a sparse terminal board. Its paths require independent verification."""
     scene = pose.scene
     opts = scene.options
     if opts.grid_step != 2 or opts.center_spacing < 6 or not scene.pins:
         return None
-    seeds = retained or {}
+    seeds = {}
     if getattr(pose.placement, "passive_module_guides", None):
         from netlist2schematic.plugins.passive_skeleton.module_connections import complete_routes
 
         seeds = complete_routes(circuit.par, pose.placement, circuit.nets, circuit.index,
                                 scene, deadline=deadline)
-    board = Tracks(scene, interior=interior_hint) if interior_hint else Tracks(scene)
+    board = Tracks(scene)
     if board.n > opts.max_nodes:
         counts["oversized_boards"] += 1
         return None
