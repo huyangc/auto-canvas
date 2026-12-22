@@ -167,14 +167,14 @@ export function signalPortExteriorsV2(
           portExteriorDepthV2(exterior, segment, halfWidth),
         );
     }
-    return [{ id, base, ...exterior, depth }];
+    return [{ id, base, ...exterior, depth, enclosed: depth > 1 }];
   });
 }
 
 export function enclosedSignalPortsV2(
   ...args: Parameters<typeof signalPortExteriorsV2>
 ) {
-  return signalPortExteriorsV2(...args).filter((port) => port.depth > 1);
+  return signalPortExteriorsV2(...args).filter((port) => port.enclosed);
 }
 
 export function routingPortExteriorsV2(

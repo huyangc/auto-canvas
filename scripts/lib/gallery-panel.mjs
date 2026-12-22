@@ -10,20 +10,25 @@ const panels = JSON.parse(
 export function galleryPanel(name = "daily") {
   if (!Object.hasOwn(panels, name))
     throw new Error("Unknown Gallery panel: " + name);
-  return panels[name];
+  const entries = panels[name];
+  return {
+    fingerprint: sha(JSON.stringify(entries)),
+    rows: entries.map(([id, size, strict, digest]) => ({
+      id,
+      size,
+      strict,
+      digest,
+    })),
+  };
 }
 
 function sha(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-export function galleryFingerprint(rows) {
-  return sha(JSON.stringify(rows));
-}
-
 // The lock covers all four artifacts. A matching file name alone cannot
 // prove that the netlist was imported without the reference positions.
-export function readGalleryPair(root, [id, , , digest]) {
+export function readGalleryPair(root, { id, digest }) {
   const read = (folder, ext) =>
     readFileSync(join(root, folder, id + "." + ext));
   const original = read("projects", "json");

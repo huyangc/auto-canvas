@@ -1,4 +1,6 @@
+import { deviceRegistry } from "@icm/devices";
 import {
+  CircuitProjectSchema,
   createEmptyProject,
   createRoutePath,
   type Instance,
@@ -100,6 +102,89 @@ it("does not treat a mirrored current bank or a shared bias input as a two-devic
     terminals: [{ instanceId: "a", pinName: "C" }],
   });
   expect(score(bias).details.splitMirrorPairs).toBe(0);
+});
+
+it.each([
+  ["opamp", "IN+", 0],
+  ["njfet", "G", 0],
+  ["npn", "B", 0],
+  ["voltage-controlled-switch", "CP", 0],
+  ["voltage-controlled-switch", "CN", 0],
+  ["externally-controlled-switch", "CTRL", 0],
+  ["voltage-controlled-switch", "P", 1],
+  ["resistor", "1", 1],
+] as const)(
+  "recognizes the role of a shared mirror tap at %s.%s",
+  (symbolId, pinName, expected) => {
+    const d = mirror(160, "nmos");
+    d.instances.push({ id: "load", symbolId, placement: null });
+    place(d, "load", 300, 60);
+    d.nets[0]!.terminals.push({ instanceId: "load", pinName });
+    expect(score(d).details.splitMirrorPairs).toBe(expected);
+  },
+);
+
+it("excludes a mirror bias used by an implicit controlled source", () => {
+  const d = mirror(160, "nmos");
+  d.instances.push({
+    id: "source",
+    symbolId: "vcvs",
+    placement: null,
+    netlist: {
+      parameters: {},
+      control: {
+        kind: "voltage",
+        positiveNetId: "drive",
+        negativeNetId: "low",
+      },
+    },
+  });
+  place(d, "source", 300, 60);
+  expect(score(d).details.splitMirrorPairs).toBe(0);
+});
+
+it("measures project-defined channels using resolved pin geometry", () => {
+  const project = createEmptyProject("custom", "Custom mirror");
+  const symbol = structuredClone(builtInSymbols.find((s) => s.id === "nmos")!);
+  const descriptor = deviceRegistry.bySymbolId("nmos")!;
+  const turn = {
+    north: "east",
+    south: "west",
+    west: "north",
+    east: "south",
+  } as const;
+  symbol.id = "horizontal-mos";
+  for (const pin of symbol.pins) {
+    pin.at = { x: -pin.at.y, y: pin.at.x };
+    pin.direction = turn[pin.direction];
+  }
+  project.componentDefinitions = [
+    {
+      symbol,
+      electrical: {
+        id: symbol.id,
+        symbolId: symbol.id,
+        deviceClass: "mos",
+        mosBulkClass: "nmos",
+        referencePrefix: "M",
+        targetPolicy: "required-model",
+        capabilities: descriptor.capabilities,
+        pinOrder: [...descriptor.pinOrder],
+        parameters: [],
+        dialects: ["spice", "spectre"],
+      },
+    },
+  ];
+  expect(CircuitProjectSchema.safeParse(project).success).toBe(true);
+  const custom = createProjectSymbolResolver(project, builtInSymbols);
+  const d = mirror(160, "nmos");
+  for (const inst of d.instances)
+    if (inst.symbolId === "nmos") inst.symbolId = symbol.id;
+  place(d, "a", 0, 0);
+  place(d, "b", 0, 160);
+  expect(computeEnergyV2(d, custom).details.splitMirrorPairs).toBe(0);
+  place(d, "b", 160, 0);
+  expect(computeEnergyV2(d, custom).details.splitMirrorPairs).toBe(1);
 });
 
 it("compares gate tracks in device coordinates and only on a shared control tree", () => {

@@ -734,7 +734,7 @@ function measureDrawing(
     project,
   );
   const enclosedSignalPorts = portExteriors.filter(
-    (port) => port.depth > 1,
+    (port) => port.enclosed,
   ).length;
   const route =
     (crossingStats.signalCrossings * 840 +
