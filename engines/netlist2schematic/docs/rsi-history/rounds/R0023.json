@@ -1,0 +1,20 @@
+{
+  "axis": "algorithm",
+  "before": {
+    "algorithm": "8372666ce62ae3bad37e2ca9eee38253ca8c8afe",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "from_pilot": "R0022",
+  "hypothesis": "沿用成组接入与真实中轴，为双分支的共享控制层保留恰好对齐的尾部接点，避免独立控制线挤在两条输出线旁。检查减少折角时能否保留层次。",
+  "id": "R0023",
+  "proposed": {
+    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "registration": "34b53f0f0f9da434b71ac21267fc19191b818dac168a8a271bf5d599d58e03af",
+  "scope": "full",
+  "started": "2026-12-22T22:44:13+00:00",
+  "total_cases": 602
+}
