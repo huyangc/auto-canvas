@@ -236,21 +236,24 @@ def _publish(manifest, context, out_dir, *, protected=(), input_hashes=None,
             if net.casefold() in ('vss', 'vss!') and net not in aliases:
                 label['text'] = net.upper()
     destination.mkdir(parents=True,exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='.power-rail-stage-',dir=destination) as folder:
+    with tempfile.TemporaryDirectory(prefix='.rail-',dir=destination) as folder:
+        # Drawing names can include a long subcircuit identifier. Do not
+        # repeat it in the deepest private staging path on Windows.
         stage=Path(folder)
+        scratch = dict(json=stage/'r.json', clean_svg=stage/'b.svg', color_svg=stage/'c.svg')
         for clean,key in ((True,'clean_svg'),(False,'color_svg')):
             render_svg(context['par'],context['placement'],context['comps'],display_nets,context['index'],
-                context['routed'],context['metrics'],stage/names[key],clean=clean,
+                context['routed'],context['metrics'],scratch[key],clean=clean,
                 validation=context['validation'],presentation_hints=hints,
                 fit_ground_ink=manifest['view'].get('ground_ink') == GROUND_INK or fit_untagged)
-            _overlay_svg(stage/names[key],context,manifest['view'])
-        write_json(stage/names['json'],manifest)
+            _overlay_svg(scratch[key],context,manifest['view'])
+        write_json(scratch['json'],manifest)
         _check_dependencies(manifest['dependencies'])
         for path,expected in (input_hashes or {}).items():
             if _file_hash(path)!=expected:
                 raise ValueError('Shared-supply input changed during rendering')
-        for name in names.values():
-            os.replace(stage/name,destination/name)
+        for key, name in names.items():
+            os.replace(scratch[key], destination/name)
     return manifest
 
 
