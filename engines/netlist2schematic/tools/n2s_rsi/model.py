@@ -15,11 +15,16 @@ HERE = Path(__file__).resolve().parent
 ENGINE = HERE.parents[1]
 ROOT = ENGINE.parents[1]
 ENGINE_PATH = "engines/netlist2schematic"
-CONFIG = HERE/"policy.json"
-PRIMARY = ("pin352","pin250")
+CONFIG = HERE / "policy.json"
+PRIMARY = ("pin352", "pin250")
 METRICS = {
-    "block":"结构完整性","axis":"支路对齐","order":"支路顺序",
-    "access":"附件组织","trace":"导线追踪","label":"标注清晰度","organization":"整体组织",
+    "block": "结构完整性",
+    "axis": "支路对齐",
+    "order": "支路顺序",
+    "access": "附件组织",
+    "trace": "导线追踪",
+    "label": "标注清晰度",
+    "organization": "整体组织",
 }
 
 
@@ -30,228 +35,287 @@ def fingerprint(obj):
 def source_id():
     """Freeze implementations as well as the visible policy constants."""
     paths = []
-    for sub in (HERE, HERE.parent/"n2s_judge"):
+    for sub in (HERE, HERE.parent / "n2s_judge"):
         for p in sorted(sub.rglob("*")):
-            if p.suffix not in {".py",".json",".html",".cjs",".txt"}:
+            if p.suffix not in {".py", ".json", ".html", ".cjs", ".txt"}:
                 continue
-            if any(x in ("tests","skill","__pycache__") for x in p.relative_to(sub).parts):
+            if any(x in ("tests", "skill", "__pycache__") for x in p.relative_to(sub).parts):
                 continue
             paths.append([p.relative_to(HERE.parent).as_posix(), digest(p.read_bytes())])
     return fingerprint(paths)
 
 
 def rule(spec):
-    if spec=="r31":
+    if spec == "r31":
         return champion()
-    if isinstance(spec,str):
-        check(spec in ("r30","r32"),"use a versioned JSON proposal")
+    if isinstance(spec, str):
+        check(spec in ("r30", "r32"), "use a versioned JSON proposal")
         return challenger(spec)
-    check(type(spec) is dict and 0<len(packed(spec))<32768,"invalid rule proposal")
+    check(type(spec) is dict and 0 < len(packed(spec)) < 32768, "invalid rule proposal")
     with TemporaryDirectory(prefix="n2s-rsi-rule-") as t:
-        p=Path(t)/"rule.json"
+        p = Path(t) / "rule.json"
         p.write_bytes(packed(spec))
         return challenger(p)
 
 
 def judge_ref(spec):
-    cfg=rule(spec)
-    return dict(version=cfg["version"],id=cfg["id"],spec=spec)
+    cfg = rule(spec)
+    return dict(version=cfg["version"], id=cfg["id"], spec=spec)
 
 
-def same_policy(a,b):
-    skip={"version","id"}
-    return {k:v for k,v in a.items() if k not in skip}=={k:v for k,v in b.items() if k not in skip}
+def same_policy(a, b):
+    skip = {"version", "id"}
+    return {k: v for k, v in a.items() if k not in skip} == {k: v for k, v in b.items() if k not in skip}
 
 
 def explain(text):
-    text=" ".join(text.split())
-    check(4<=len(text)<=640,"give a single, testable reason or hypothesis (4–640 characters)")
+    text = " ".join(text.split())
+    check(4 <= len(text) <= 640, "give a single, testable reason or hypothesis (4–640 characters)")
     return text
 
 
 def cohorts(study, groups=PRIMARY):
-    files=read(PACKAGE)["files"]
-    hashes(study, {f"lab/{k}.json":files[f"lab/{k}.json"] for k in groups})
-    tasks={}
+    files = read(PACKAGE)["files"]
+    hashes(study, {f"lab/{k}.json": files[f"lab/{k}.json"] for k in groups})
+    tasks = {}
     for k in groups:
-        _,pin=rounds.opening(study/"lab"/(k+".json"))
-        check(not tasks.keys() & pin["cases"].keys(),"overlapping registrations")
+        _, pin = rounds.opening(study / "lab" / (k + ".json"))
+        check(not tasks.keys() & pin["cases"].keys(), "overlapping registrations")
         tasks.update(pin["cases"])
     return tasks
 
 
 def environment(study):
     activate(study)
-    fixed=checkup(study)
-    config=read(CONFIG)
-    check(fixed["id"]==config["observer"] and fixed["reference_solver"]==config["baseline"],
-          "changed evaluator or baseline")
-    return dict(policy=config, tool=source_id(), python=list(sys.version_info[:3]),
-                evidence=lab_book.verify(study)["files"]["lab/matched.jsonl.gz"],
-                registration=fingerprint(cohorts(study)), measurements=fixed)
+    fixed = checkup(study)
+    config = read(CONFIG)
+    check(
+        fixed["id"] == config["observer"] and fixed["reference_solver"] == config["baseline"],
+        "changed evaluator or baseline",
+    )
+    return dict(
+        policy=config,
+        tool=source_id(),
+        python=list(sys.version_info[:3]),
+        evidence=lab_book.verify(study)["files"]["lab/matched.jsonl.gz"],
+        registration=fingerprint(cohorts(study)),
+        measurements=fixed,
+    )
 
 
-def initialize(db,study,framework):
+def initialize(db, study, framework):
     from .evidence import priorities
-    check(not db.events,"lab exists")
-    study=study.resolve(strict=True)
-    env=environment(study)
-    checkup_result=verify(study)
-    check(checkup_result["verified"],"R3.1 study did not pass verification")
-    initial=dict(algorithm=dict(commit=env["policy"]["baseline"],basis="study"),
-                 judge=judge_ref("r31"))
-    notes=priorities(study,cohorts(study),rule("r31"))
-    db.record("init",dict(study=str(study),env=env,initial=initial,framework=framework),
-              {"original-check":checkup_result,"diagnosis":notes})
+
+    check(not db.events, "lab exists")
+    study = study.resolve(strict=True)
+    env = environment(study)
+    checkup_result = verify(study)
+    check(checkup_result["verified"], "R3.1 study did not pass verification")
+    initial = dict(
+        algorithm=dict(commit=env["policy"]["baseline"], basis="study"), judge=judge_ref("r31")
+    )
+    notes = priorities(study, cohorts(study), rule("r31"))
+    db.record(
+        "init",
+        dict(study=str(study), env=env, initial=initial, framework=framework),
+        {"original-check": checkup_result, "diagnosis": notes},
+    )
 
 
 class State:
     """Rebuild all state from the ordered journal; no editable progress file is trusted."""
 
-    def __init__(self,db):
-        check(db.events and db.events[0]["op"]=="init","initialize first")
-        init=db.events[0]["data"]
-        self.init=init
-        self.study=Path(init["study"])
-        self.env=init["env"]
-        self.policy=self.env["policy"]
-        self.current=init["initial"]
-        self.runs={}
-        self.stack=[]
-        self.seen=set()
-        self.spent=set()
-        self.rounds_since=0
-        self.errors_since=0
-        self.active=None
-        self.paused=False
-        self.tip=db.tip
+    def __init__(self, db):
+        check(db.events and db.events[0]["op"] == "init", "initialize first")
+        init = db.events[0]["data"]
+        self.init = init
+        self.study = Path(init["study"])
+        self.env = init["env"]
+        self.policy = self.env["policy"]
+        self.current = init["initial"]
+        self.runs = {}
+        self.stack = []
+        self.seen = set()
+        self.spent = set()
+        self.rounds_since = 0
+        self.errors_since = 0
+        self.active = None
+        self.paused = False
+        self.tip = db.tip
         for e in db.events[1:]:
             self.apply(e)
 
     def compatible(self):
-        check(self.env==environment(self.study),"measurement, runtime or policy changed; use the pinned checkout")
-        check(self.current["judge"]==judge_ref(self.current["judge"]["spec"]),"judge drift")
+        check(
+            self.env == environment(self.study),
+            "measurement, runtime or policy changed; use the pinned checkout",
+        )
+        check(self.current["judge"] == judge_ref(self.current["judge"]["spec"]), "judge drift")
 
-    def apply(self,e):
-        d=e["data"]
-        op=e["op"]
-        if op=="rollback":
-            check(not self.active and self.stack and self.stack[-1]==d["round"],"rollback order")
-            self.current=self.runs[self.stack.pop()]["before"]
+    def apply(self, e):
+        d = e["data"]
+        op = e["op"]
+        if op == "rollback":
+            check(not self.active and self.stack and self.stack[-1] == d["round"], "rollback order")
+            self.current = self.runs[self.stack.pop()]["before"]
             return
-        if op=="start":
-            check(d["seal"]==fingerprint({k:v for k,v in d.items() if k!="seal"})
-                  and d["contract"]==fingerprint(self.env),"invalid registration")
-            check(not self.active and d["before"]==self.current and d["id"] not in self.runs,
-                  "overlapping experiments")
-            check(d["axis"] in ("algorithm","judge"),"unknown lane")
-            self.active=dict(**d,started=e["at"],done=[],phase="work",raters=[],notes=[])
-            self.runs[d["id"]]=self.active
+        if op == "start":
+            check(
+                d["seal"] == fingerprint({k: v for k, v in d.items() if k != "seal"})
+                and d["contract"] == fingerprint(self.env),
+                "invalid registration",
+            )
+            check(
+                not self.active and d["before"] == self.current and d["id"] not in self.runs,
+                "overlapping experiments",
+            )
+            check(d["axis"] in ("algorithm", "judge"), "unknown lane")
+            self.active = dict(**d, started=e["at"], done=[], phase="work", raters=[], notes=[])
+            self.runs[d["id"]] = self.active
             return
-        r=self.active
-        check(r and d["round"]==r["id"],"event attached to the wrong round")
-        check(not self.paused or op in ("resume","close"),"resume the round before continuing")
-        if op=="pause":
-            check(not self.paused,"already paused")
-            self.paused=True
-            r["last_pause"]=d["reason"]
-        elif op=="resume":
-            check(self.paused,"not paused")
-            self.paused=False
-        elif op=="case":
-            check(not self.paused and r["phase"]=="work" and r["axis"]=="algorithm",
-                  "unexpected case")
-            check(d["key"]==r["cases"][len(r["done"])],"case order drift")
+        r = self.active
+        check(r and d["round"] == r["id"], "event attached to the wrong round")
+        check(not self.paused or op in ("resume", "close"), "resume the round before continuing")
+        if op == "pause":
+            check(not self.paused, "already paused")
+            self.paused = True
+            r["last_pause"] = d["reason"]
+        elif op == "resume":
+            check(self.paused, "not paused")
+            self.paused = False
+        elif op == "case":
+            check(
+                not self.paused and r["phase"] == "work" and r["axis"] == "algorithm", "unexpected case"
+            )
+            check(d["key"] == r["cases"][len(r["done"])], "case order drift")
             r["done"].append(d["key"])
-        elif op=="screen":
-            check(r["phase"]=="work","duplicate screening")
-            check(r["done"]==r["cases"],"screen before all cases have receipts")
-            r.update(phase="screened",screen=d["summary"])
-        elif op=="review":
-            check(r["phase"]=="screened","unregistered ballot")
-            check(r["axis"]!="judge" or (r["scope"]=="full" and not r["screen"]["reasons"]),
-                  "do not spend confirmation evidence on an ineligible judge")
-            r.update(phase="reading",review=d["receipt"])
-            if r["axis"]=="judge":
-                check(not self.spent.intersection(d["families"]),"reused confirmation family")
+        elif op == "screen":
+            check(r["phase"] == "work", "duplicate screening")
+            check(r["done"] == r["cases"], "screen before all cases have receipts")
+            r.update(phase="screened", screen=d["summary"])
+        elif op == "review":
+            check(r["phase"] == "screened", "unregistered ballot")
+            check(
+                r["axis"] != "judge" or (r["scope"] == "full" and not r["screen"]["reasons"]),
+                "do not spend confirmation evidence on an ineligible judge",
+            )
+            r.update(phase="reading", review=d["receipt"])
+            if r["axis"] == "judge":
+                check(not self.spent.intersection(d["families"]), "reused confirmation family")
                 self.spent.update(d["families"])
             self.seen.update(d["families"])
-        elif op=="reader":
-            check(r["phase"]=="reading" and d["form"] not in r["raters"],"invalid ballot")
-            check(d["form"] in ("A","B") and d["kind"] in ("AI","human","fixture")
-                  and d["kind"]==r.get("reader_kind",d["kind"]),"inconsistent reader provenance")
+        elif op == "reader":
+            check(r["phase"] == "reading" and d["form"] not in r["raters"], "invalid ballot")
+            check(
+                d["form"] in ("A", "B")
+                and d["kind"] in ("AI", "human", "fixture")
+                and d["kind"] == r.get("reader_kind", d["kind"]),
+                "inconsistent reader provenance",
+            )
             r["raters"].append(d["form"])
-            r["reader_kind"]=d["kind"]
-        elif op=="votes":
-            check(r["phase"]=="reading" and len(r["raters"])==2,"missing independent reading")
-            r.update(phase="decision",votes=d["summary"])
-        elif op=="close":
-            check(d["outcome"] in {"promoted","rejected","inconclusive","pilot","stopped"},
-                  "invalid result")
-            if d["outcome"]!="stopped":
+            r["reader_kind"] = d["kind"]
+        elif op == "votes":
+            check(r["phase"] == "reading" and len(r["raters"]) == 2, "missing independent reading")
+            r.update(phase="decision", votes=d["summary"])
+        elif op == "close":
+            check(
+                d["outcome"] in {"promoted", "rejected", "inconclusive", "pilot", "stopped"},
+                "invalid result",
+            )
+            if d["outcome"] != "stopped":
                 from .gates import final_decision
-                check(not self.paused and r["phase"] in {"screened","decision"}
-                      and (d["outcome"],d["reasons"])==final_decision(r),"incorrect research decision")
-            if d["outcome"]=="promoted":
-                check(r["phase"]=="decision" and r["scope"]=="full" and
-                      r["reader_kind"]!="fixture" and not d["reasons"],"inadmissible promotion")
-                self.current={**self.current,r["axis"]:r["candidate"]}
+
+                check(
+                    not self.paused
+                    and r["phase"] in {"screened", "decision"}
+                    and (d["outcome"], d["reasons"]) == final_decision(r),
+                    "incorrect research decision",
+                )
+            if d["outcome"] == "promoted":
+                check(
+                    r["phase"] == "decision"
+                    and r["scope"] == "full"
+                    and r["reader_kind"] != "fixture"
+                    and not d["reasons"],
+                    "inadmissible promotion",
+                )
+                self.current = {**self.current, r["axis"]: r["candidate"]}
                 self.stack.append(r["id"])
-            if r["scope"]=="full" and d["outcome"]!="stopped":
-                if r["axis"]=="judge":
-                    self.errors_since=self.rounds_since=0
+            if r["scope"] == "full" and d["outcome"] != "stopped":
+                if r["axis"] == "judge":
+                    self.errors_since = self.rounds_since = 0
                 else:
-                    self.rounds_since+=1
+                    self.rounds_since += 1
                     from .gates import reliable
-                    if reliable(r.get("votes",{})):
-                        self.errors_since+=r["votes"]["miss"]
-            self.paused=False
-            r.update(phase="closed",finished=e["at"],outcome=d["outcome"],
-                     reasons=d["reasons"],after=self.current)
-            self.active=None
+
+                    if reliable(r.get("votes", {})):
+                        self.errors_since += r["votes"]["miss"]
+            self.paused = False
+            r.update(
+                phase="closed",
+                finished=e["at"],
+                outcome=d["outcome"],
+                reasons=d["reasons"],
+                after=self.current,
+            )
+            self.active = None
         else:
-            raise ValueError("unknown journal operation "+op)
+            raise ValueError("unknown journal operation " + op)
 
     def due(self):
-        p=self.policy["judge"]
-        return self.rounds_since>=p["due_after_rounds"] or self.errors_since>=p["due_after_errors"]
+        p = self.policy["judge"]
+        return self.rounds_since >= p["due_after_rounds"] or self.errors_since >= p["due_after_errors"]
 
-    def start(self,db,axis,scope,goal,candidate,cases,meta=None,*,evidence=None):
-        check(not self.active,"finish or explicitly stop the active round")
-        check(axis in {"algorithm","judge"} and scope in {"pilot","full"},"invalid trial")
-        check(candidate!=self.current[axis],"unchanged version")
-        check(len(cases)==len(set(cases)),"duplicate cases")
-        rid=f"R{len(self.runs)+1:04}"
-        spec=dict(id=rid,axis=axis,scope=scope,goal=explain(goal),candidate=candidate,
-                  before=self.current,cases=cases,meta=meta or {},contract=fingerprint(self.env))
-        spec["seal"]=fingerprint(spec)
-        db.record("start",spec,{rid+"/"+k:v for k,v in (evidence or {}).items()})
+    def start(self, db, axis, scope, goal, candidate, cases, meta=None, *, evidence=None):
+        check(not self.active, "finish or explicitly stop the active round")
+        check(axis in {"algorithm", "judge"} and scope in {"pilot", "full"}, "invalid trial")
+        check(candidate != self.current[axis], "unchanged version")
+        check(len(cases) == len(set(cases)), "duplicate cases")
+        rid = f"R{len(self.runs)+1:04}"
+        spec = dict(
+            id=rid,
+            axis=axis,
+            scope=scope,
+            goal=explain(goal),
+            candidate=candidate,
+            before=self.current,
+            cases=cases,
+            meta=meta or {},
+            contract=fingerprint(self.env),
+        )
+        spec["seal"] = fingerprint(spec)
+        db.record("start", spec, {rid + "/" + k: v for k, v in (evidence or {}).items()})
         self.apply(db.events[-1])
         return rid
 
-    def write(self,db,action, *, evidence=None,**values):
-        check(self.active is not None,"no active round")
-        key=self.active["id"]
+    def write(self, db, action, *, evidence=None, **values):
+        check(self.active is not None, "no active round")
+        key = self.active["id"]
         # Reject illegal transitions before any durable write, including on retries.
         from copy import copy, deepcopy
-        test=copy(self)
-        test.active=deepcopy(self.active)
-        test.seen=self.seen.copy()
-        test.spent=self.spent.copy()
-        test.stack=self.stack.copy()
-        test.apply(dict(op=action,at="preview",data=dict(round=key,**values)))
-        files={key+"/"+k:v for k,v in (evidence or {}).items()}
-        db.record(action,dict(round=key,**values),files)
+
+        test = copy(self)
+        test.active = deepcopy(self.active)
+        test.seen = self.seen.copy()
+        test.spent = self.spent.copy()
+        test.stack = self.stack.copy()
+        test.apply(dict(op=action, at="preview", data=dict(round=key, **values)))
+        files = {key + "/" + k: v for k, v in (evidence or {}).items()}
+        db.record(action, dict(round=key, **values), files)
         self.apply(db.events[-1])
 
-    def rollback(self,db,reason):
-        check(not self.active and self.stack,"no reversible promotion or round still open")
-        db.record("rollback",dict(round=self.stack[-1],reason=explain(reason)))
+    def rollback(self, db, reason):
+        check(not self.active and self.stack, "no reversible promotion or round still open")
+        db.record("rollback", dict(round=self.stack[-1], reason=explain(reason)))
         self.apply(db.events[-1])
 
     def digest(self):
-        return dict(rounds=len(self.runs),outcomes=dict(Counter(
-            r["outcome"] for r in self.runs.values() if "outcome" in r)),
-            current=self.current,reviewed_families=len(self.seen),
-            confirmation_families=len(self.spent),judge_due=self.due(),
-            since_judge={"algorithm_rounds":self.rounds_since,"mistakes":self.errors_since})
+        return dict(
+            rounds=len(self.runs),
+            outcomes=dict(Counter(r["outcome"] for r in self.runs.values() if "outcome" in r)),
+            current=self.current,
+            reviewed_families=len(self.seen),
+            confirmation_families=len(self.spent),
+            judge_due=self.due(),
+            since_judge={"algorithm_rounds": self.rounds_since, "mistakes": self.errors_since},
+        )
