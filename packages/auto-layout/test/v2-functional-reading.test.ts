@@ -654,3 +654,49 @@ it("counts the gate lead of a pass switch while keeping the conducting path ambi
     controlCrossings: 0,
   });
 });
+
+it("excludes a shared mirror reference when a drawn phase consumes its bias", () => {
+  const d = mirror(160, "nmos");
+  const load: Instance = {
+    id: "load",
+    symbolId: "ideal-switch",
+    reference: "CLK",
+    placement: null,
+  };
+  d.instances.push(load);
+  place(d, "load", 300, 0);
+  d.nets[1]!.terminals.push({ instanceId: "load", pinName: "1" });
+  d.nets[2]!.terminals.push({ instanceId: "load", pinName: "2" });
+  d.connectivityEvidence.push({
+    id: "phase",
+    kind: "name-claim",
+    netId: "drive",
+    name: "CLK",
+    scope: "global",
+    owner: { kind: "global-declaration", sourceNetId: "drive" },
+  });
+  expect(score(d).details.splitMirrorPairs).toBe(0);
+  load.reference = "OTHER";
+  expect(score(d).details.splitMirrorPairs).toBe(1);
+});
+
+it.each([
+  ["voltage-controlled-switch", "P"],
+  ["voltage-controlled-switch", "N"],
+  ["externally-controlled-switch", "P"],
+  ["ideal-switch", "2"],
+] as const)(
+  "avoids treating a control tree tapped at %s.%s as unambiguous",
+  (symbolId, pinName) => {
+    const d = tappedDrive();
+    const load = d.instances.find((i) => i.id === "other")!;
+    load.symbolId = symbolId;
+    load.reference = "S1";
+    d.nets[0]!.terminals[2]!.pinName = pinName;
+    d.routes[2]!.start = terminal("other", pinName);
+    expect(score(d).details).toMatchObject({
+      signalCrossings: 1,
+      controlCrossings: 0,
+    });
+  },
+);

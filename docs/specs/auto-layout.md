@@ -3113,13 +3113,14 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
     tree and their gate or base tracks differ by more than one grid.
     Measure along the channel axis. Require a diode tie on the reference.
     Skip switch controls, rails, additional control users, unlike axes
-    and pairs already charged for within-tier gate misalignment. Require
-    a physical control route on routed drawings.
+    and pairs already charged for within-tier gate misalignment. Include
+    drawn switch phases bound to this bias in the consumer check.
+    Require a physical control route on routed drawings.
   - Charge 420 per distinct signal crossing on a control path
     (`controlCrossings`) in addition to the ordinary crossing cost.
     Follow the physical route from one active output, channel driver or
     input port to active receiving pins, including differential switch
-    controls and pass transistor gates. Pass conduction pins remain
+    controls and pass transistor gates. Switch conduction pins remain
     ambiguous. For an amplifier either channel end may be the unique driver.
     Source ends do not establish stage alignment. Respect explicit
     interface directions. A passive or undeclared port can drive a

@@ -92,7 +92,7 @@ function driveNode(model: ContactModel) {
 // path. Inspect just the unique conductor run to each receiver.
 export function controlCrossings(
   model: ContactModel,
-  { drives, treeAt, switchInputs }: SignalGroups,
+  { drives, treeAt, switchInputs, switched }: SignalGroups,
   lines: readonly RouteGeometryPair[],
   hits: readonly SignalCrossingV2[],
 ) {
@@ -142,7 +142,8 @@ export function controlCrossings(
   const node = driveNode(model);
   for (const tree of new Set([...drives.keys(), ...switchInputs.keys()])) {
     const drive = drives.get(tree);
-    if (drive?.unknownDriver || ambiguousPorts.has(tree)) continue;
+    if (drive?.unknownDriver || ambiguousPorts.has(tree) || switched.has(tree))
+      continue;
     const inputs = [
       ...(drive?.inputs ?? []),
       ...(drive?.passGates ?? []),

@@ -4,6 +4,10 @@ import type { Structure } from "../types.js";
 import type { Stack } from "../stack-snap.js";
 import type { NetRoles } from "../net-roles.js";
 import { devicePins } from "../placement-connectivity.js";
+import {
+  instanceUsesDrawnPhase,
+  resolveDocumentImplicitNetlistSignatures,
+} from "./energy-phase.js";
 import { deviceClassV2 } from "./energy-net-conventions.js";
 import { channelPinsV2 } from "./energy-device-roles.js";
 import {
@@ -504,6 +508,26 @@ function controlUses(model: ContactModel) {
     ).logicalNetByBaseNet;
     for (const net of [control.positiveNetId, control.negativeNetId])
       if (net !== undefined) add(aliases.get(net) ?? net);
+  }
+  if (
+    document.instances.some(
+      (d) =>
+        d.netlist?.binding?.kind === "subcircuit" ||
+        instanceUsesDrawnPhase(d, resolver, project),
+    )
+  ) {
+    const projection = deriveElectricalTopologyProjection(document, resolver);
+    const phaseNets = new Set<string>();
+    resolveDocumentImplicitNetlistSignatures(
+      document,
+      projection,
+      (_, __, net) => net,
+      resolver,
+      project,
+      phaseNets,
+    );
+    for (const net of phaseNets)
+      add(projection.logicalNetByBaseNet.get(net) ?? net);
   }
   return uses;
 }
