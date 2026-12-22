@@ -94,11 +94,28 @@ export function controlCrossings(
 ) {
   if (!hits.length) return 0;
   const ports = new Map<string, Terminal[]>();
+  const ambiguousPorts = new Set<string>();
+  const terminals = new Map(
+    (model.document.netlist?.terminals ?? []).flatMap((t) =>
+      t.interfaceInstanceIds.map((id) => [id, t.direction] as const),
+    ),
+  );
+
   for (const device of model.document.instances) {
     if (!device.placement || !isSignalPortV2(device)) continue;
     const tree = treeAt(device.id, "P");
     const net = model.logical.pinNet(device.id, "P");
-    if (!tree || !net || model.logical.byNet.get(net) !== "input") continue;
+    if (!tree || !net) continue;
+    const direction = terminals.get(device.id);
+    if (direction === "inout") ambiguousPorts.add(tree);
+    // A passive SPICE interface has no declared direction. Only then,
+    // or for a bare marker, infer its role from the logical signal.
+    if (
+      direction && direction !== "passive"
+        ? direction !== "input"
+        : model.logical.byNet.get(net) !== "input"
+    )
+      continue;
     const group = ports.get(tree) ?? [];
     group.push({ id: device.id, name: "P", tree });
     ports.set(tree, group);
@@ -107,7 +124,7 @@ export function controlCrossings(
   const node = driveNode(model);
   for (const tree of new Set([...drives.keys(), ...switchInputs.keys()])) {
     const drive = drives.get(tree);
-    if (drive?.ambiguous) continue;
+    if (drive?.ambiguous || ambiguousPorts.has(tree)) continue;
     const inputs = [
       ...(drive?.inputs ?? []),
       ...(switchInputs.get(tree) ?? []),

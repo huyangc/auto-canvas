@@ -3118,7 +3118,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   - Charge 420 per distinct signal crossing on a control path
     (`controlCrossings`) in addition to the ordinary crossing cost.
     Follow the physical route from one active output, channel driver or
-    input port to active receiving pins. Ignore ambiguous drivers,
+    input port to active receiving pins, including differential switch
+    controls. Respect explicit interface directions. Infer a direction
+    for a passive or undeclared port. Ignore ambiguous drivers,
     cyclic route graphs, unrelated tap branches, rail crossings and
     exempt cross-coupled feedback. Count a point only once even if both
     signals carry controls. These terms use the normal per-device scale
@@ -3135,8 +3137,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
     circuit core (`buriedRailSources`), 420 per strictly interior signal
     port except those with clear access (`openInteriorPorts`). A clear
     port has an unobstructed exterior in the same strip as the enclosure
-    check, plus opposed stems in direct contact with a device or a
-    straight lead to a device or visible branching dot on the same
+    check, including wires on its own net, plus opposed stems in direct
+    contact with a device or a straight lead along incident routes to
+    a device or visible branching dot on the same
     physical tree. Keep `interiorSignalPorts` as the raw geometric
     count for routing. Charge 450 per enclosed signal port tightly grazed within `2.5 * grid`
     by a foreign net (`tightGrazedPorts`), 240 per physical-Base-Net

@@ -107,3 +107,11 @@ approach must follow incident route endpoints all the way to a terminal
 or visible junction. A separate collinear wire can no longer conceal
 a detour. Both new control fixtures and the disconnected lead failed
 before the fix and passed afterward.
+
+A second round checked explicit port intent and a rear wire on the same
+logical net. Declared inputs take precedence over clock and bias naming
+heuristics. Bidirectional ports are ambiguous. The open-access test now
+uses all visible wire segments while the existing enclosure count still
+measures foreign nets only. On the original 269 fixed pairs this changes
+one non-strict V2 drawing's interior-access count. All 269 preferences
+remain the same as those frozen before the independent readings.

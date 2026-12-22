@@ -504,7 +504,7 @@ export function assessVisualReadabilityV2(params: {
         halfWidth: 1.5 * grid,
       };
       for (const port of portExteriors) {
-        if (!interiorPortIds.has(port.id) || port.enclosed) continue;
+        if (!interiorPortIds.has(port.id) || port.obstructed) continue;
         if (accessiblePort(port, access)) openInteriorPorts++;
       }
     }
