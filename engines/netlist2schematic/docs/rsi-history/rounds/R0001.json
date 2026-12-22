@@ -1,18 +1,54 @@
 {
+  "after": {
+    "algorithm": "8372666ce62ae3bad37e2ca9eee38253ca8c8afe",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "8372666ce62ae3bad37e2ca9eee38253ca8c8afe",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
+  "finished": "2026-12-22T14:08:16+00:00",
   "from_pilot": null,
   "hypothesis": "按真实导通端恢复连续主列，隔离供电端引起的伪环路，预计减少横向折返并保留电源连接",
   "id": "R0001",
+  "metrics": {
+    "changed": 5,
+    "completed_cases": 12,
+    "errors": 0,
+    "gains": {
+      "B": 1,
+      "review": 4,
+      "tie": 7
+    },
+    "kind": "AI",
+    "paired": 12,
+    "timing_ratio": null,
+    "visual": {
+      "A": 1,
+      "B": 2,
+      "T": 2
+    },
+    "web_passed": null
+  },
+  "outcome": "pilot",
   "proposed": {
     "algorithm": "da7417d68159e56ba26f38197b61767acdea2270",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
+  "reasons": [
+    "too_few_changed_families",
+    "low_decision_coverage",
+    "weak_family_evidence",
+    "missing_paired_timing",
+    "browser_sample_failed",
+    "small_blind_sample",
+    "no_visual_majority",
+    "visual_regressions"
+  ],
   "registration": "7396e4347de52b58accf88f948d15c1619043dda7ae2437b17de02c4d23f11c1",
   "scope": "pilot",
   "started": "2026-12-22T14:01:48+00:00",
