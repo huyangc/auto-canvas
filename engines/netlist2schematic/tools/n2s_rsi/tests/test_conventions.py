@@ -110,6 +110,26 @@ class Conventions(TestCase):
         c.external.add("clock")
         self.assertIsNone(m.endpoints(c))
 
+    def test_versioned_ceilings_keep_support_fixed(self):
+        from n2s_rsi.model import rule
+
+        base = rule("r33")
+        patch = dict(base="r33", version="ports-observation-001", trace_max=8)
+        study = rule(patch)
+        self.assertEqual(study["conventions"], dict(base["conventions"], trace_max=8))
+        self.assertNotEqual(study["id"], base["id"])
+        self.assertEqual(rule("r33"), base)
+        for change in [
+            dict(organization_max=7),
+            dict(trace_max=True),
+            dict(trace_max=16),
+            dict(trace_max=-1),
+            dict(trace_max=200),
+            dict(version="R3.1"),
+            dict(support={}),
+        ]:
+            self.assertRaises(ValueError, rule, dict(patch, **change))
+
     def test_supported_convention_only(self):
         cfg = scoring.proposal()
         rec = m.facts(env())

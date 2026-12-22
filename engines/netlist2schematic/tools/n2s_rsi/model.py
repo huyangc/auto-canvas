@@ -58,6 +58,14 @@ def rule(spec):
         check(spec in ("r30", "r32"), "use a versioned JSON proposal")
         return challenger(spec)
     check(type(spec) is dict and 0 < len(packed(spec)) < 32768, "invalid rule proposal")
+    if spec.get("base") == "r33":
+        from .scoring import proposal
+
+        return proposal(spec)
+    check(
+        not str(spec.get("version", "")).casefold().startswith(("ports-", "r3.3")),
+        "reserved power/ports version",
+    )
     with TemporaryDirectory(prefix="n2s-rsi-rule-") as t:
         p = Path(t) / "rule.json"
         p.write_bytes(packed(spec))
@@ -238,6 +246,11 @@ class State:
                     key not in jobs or (jobs[key]["state"] == "pending" and d.get("retry")),
                     "check unconfirmed requests before retry",
                 )
+                if key in jobs:
+                    check(
+                        all(d[f] == jobs[key][f] for f in ("pixels", "prompt", "model")),
+                        "retry changed the blind request",
+                    )
                 jobs[key] = dict(
                     state="pending",
                     attempt=jobs.get(key, {}).get("attempt", 0) + 1,

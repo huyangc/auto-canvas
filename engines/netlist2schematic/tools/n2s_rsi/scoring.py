@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+import re
 
 from n2s_judge import experiments, judge, replay
 from n2s_judge.evidence import check, digest, packed
@@ -18,7 +19,7 @@ def prior():
     return p
 
 
-def proposal():
+def proposal(patch=None):
     p = prior()
     cfg = champion().copy()
     cfg.update(
@@ -31,6 +32,26 @@ def proposal():
             **p["policy"],
         },
     )
+    if patch is not None:
+        # A research variant changes a single ceiling. Do not allow a settings
+        # file to alter training evidence, support cutoffs or admission gates.
+        fields = set(patch) - {"base", "version"}
+        name = patch.get("version")
+        check(
+            patch.get("base") == "r33"
+            and isinstance(name, str)
+            and re.fullmatch(r"ports-[A-Za-z0-9_.-]{1,52}", name),
+            "provide a distinct ports- version",
+        )
+        check(len(fields) == 1 and fields <= p["policy"].keys(), "vary one R3.3 penalty ceiling")
+        key = fields.pop()
+        amount = patch[key]
+        check(
+            type(amount) in (int, float) and 0 <= amount <= 100 and amount != p["policy"][key],
+            "provide a changed 0..100 point ceiling",
+        )
+        cfg["version"] = name
+        cfg["conventions"][key] = float(amount)
     cfg["id"] = digest(packed(cfg))
     return cfg
 

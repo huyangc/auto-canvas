@@ -104,6 +104,18 @@ class VisualContracts(unittest.TestCase):
             self.assertEqual(readers.plan(state.active)["unknown"], ["B001"])
             self.assertRaises(ValueError, readers.run, db, state, "R0001", 9)
             self.assertEqual(send.call_count, 2)
+            job = state.active["api"]["B001"]
+            with self.assertRaisesRegex(ValueError, "changed the blind request"):
+                state.write(
+                    db,
+                    "api_start",
+                    number="B001",
+                    retry=True,
+                    pixels="changed",
+                    model=job["model"],
+                    prompt=job["prompt"],
+                )
+            self.assertEqual(send.call_count, 2)
             self.assertEqual(readers.run(db, state, "R0001", 2, retry=["B001"])["completed"], 3)
             state = model.State(db)
             self.assertEqual(readers.run(db, state, "R0001", 6)["remaining"], 0)
