@@ -70,8 +70,8 @@ def payload(key, source, files, home):
         )
 
 
-def batch(rows, timeout):
-    check(0 < len(rows) <= 5 and timeout > 0, "invalid quick batch")
+def node_batch(rows, timeout, *, reference=False):
+    check(0 < len(rows) <= (12 if reference else 5) and timeout > 0, "invalid quick batch")
     allowed = {
         "PATH",
         "PATHEXT",
@@ -103,7 +103,7 @@ def batch(rows, timeout):
         stdin.write(packed(rows))
         stdin.seek(0)
         rc = run_bounded(
-            [os.getenv("JUDGE_NODE", "node"), str(SCRIPT)],
+            [os.getenv("JUDGE_NODE", "node"), str(SCRIPT), *(["--reference"] if reference else [])],
             seconds=timeout,
             cwd=ROOT,
             env=env,
@@ -119,7 +119,11 @@ def batch(rows, timeout):
             else "web worker: " + stderr.read().decode(errors="replace")[-300:],
         )
         stdout.seek(0)
-        outcomes = parse(stdout.read())
+        return parse(stdout.read())
+
+
+def batch(rows, timeout):
+    outcomes = node_batch(rows, timeout)
     check(
         [(r["id"], r["svg"]) for r in rows] == [(r["id"], r["engine"]) for r in outcomes],
         "browser returned unrelated samples",

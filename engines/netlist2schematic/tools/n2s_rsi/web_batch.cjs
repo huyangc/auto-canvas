@@ -78,6 +78,22 @@ function bind(wire,profile,doc) {
 
 async function main(){
   const rows=JSON.parse(fs.readFileSync(0,'utf8'))
+  if (process.argv[2] === '--reference') {
+    const [{parseProject},{renderDocumentSvg},{createProjectSymbolResolver,builtInSymbols}]=
+      await Promise.all(['project-protocol','render-svg','symbols'].map(mod))
+    const result=rows.map(({id,raw})=>{
+      try {
+        const source=Buffer.from(raw,'base64')
+        const project=parseProject(source.toString('utf8'))
+        const doc=project.documents.find(x=>x.id===project.topDocumentId)
+        assert(doc && project.documents.length===1, 'ambiguous reference document')
+        const svg=renderDocumentSvg(doc,createProjectSymbolResolver(project,builtInSymbols))
+        return {id,digest:sha(source),image:Buffer.from(svg).toString('base64')}
+      } catch(e) { return {id,error:String(e.message).slice(0,120)} }
+    })
+    process.stdout.write(JSON.stringify(result))
+    return
+  }
   const [{importSpiceSources},{serializeProject,parseProject},bridge]=await Promise.all(
     ['spice','project-protocol','netlist2schematic-bridge'].map(mod))
   const {verifyWebWinner}=await import(moduleUrl('netlist2schematic-bridge','web-result.ts'))

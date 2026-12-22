@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from n2s_judge.evidence import check, packed
 from n2s_judge.plates import viewport
 
-from . import guidance as g, model, solver, storage
+from . import gallery, guidance as g, model, solver, storage, viewer
 
 
 def thumbnail(image, metrics):
@@ -54,7 +55,45 @@ def images(db, state, keys, trial=None):
                         decision=row["comparison"]["decision"],
                     )
             output.append(card)
+    gallery.populate(output)
     return output
+
+
+def highlights(db, trial):
+    """Predeclared selection for inspection. Keep failures and losses visible."""
+    groups = {}
+    for k in trial["done"]:
+        row = db.read(trial["id"] + "/cases/" + k)["row"]
+        if row["status"] == "paired":
+            group = "same" if row["same"] else row["comparison"]["decision"]
+        else:
+            group = "failed"
+        groups.setdefault(group, []).append(k)
+    order = list(dict.fromkeys(["B", "A", "failed", *sorted(set(groups) - {"same"}), "same"]))
+    return [groups[x][0] for x in order if x in groups][:3]
+
+
+def baseline_stats(db, state):
+    from . import archive, scoring
+
+    # No demand to rescore the entire corpus for an optional picture card.
+    if not (db.home / "reference-facts.json.gz").is_file() and not os.getenv("N2S_RSI_FACTS"):
+        return None
+    data = archive.cache(state.study, db.home)
+    catalog = model.cohorts(state.study)
+    records = [
+        data[k][item["bound"]["proof"]["svg"]] for k, item in catalog.items() if not item.get("failure")
+    ]
+    rails = [r["supply"] for r in records if r["supply"]]
+    kinds = scoring.proposal()["conventions"]["support"]
+    directions = [r["direction"] for r in records if r["direction"] and r["direction"]["kind"] in kinds]
+    return dict(
+        total=len(records),
+        rails=len(rails),
+        outside=sum(r["extra"] > 0 for r in rails),
+        identified_io=len(directions),
+        left_first=sum(d["dx_h"] > 0 for d in directions),
+    )
 
 
 def sample(db, state):
@@ -121,6 +160,11 @@ def export_memory(db, state, out):
 
 def description(state, r):
     doc = g.report(r)
+    if r["phase"] != "closed":
+        # Never reveal scores, decision counts or sample IDs while votes are open.
+        doc = {
+            key: doc[key] for key in ("id", "axis", "scope", "name", "state", "goal", "done", "total")
+        }
     doc["date"] = r["started"][:10]
     doc["adopted"] = r["id"] in state.stack
     doc["messages"] = g.findings(doc) if r["phase"] == "closed" else []
@@ -155,6 +199,9 @@ def render(db, state, preview, *, target=None, caption=""):
         **out,
         progress=ledger,
         examples=preview,
+        resources=storage.resources(db.home, state.policy["limits"]),
+        observations=baseline_stats(db, state),
+        snapshot_at=db.events[-1]["at"],
         guide=guide_text(out),
         caption=caption,
         phase=g.PHASES[out["next"]["phase"]],
@@ -183,7 +230,21 @@ def snapshot(db, state, *, pictures=None):
     out = g.status(db, state)
     export_memory(db, state, out)
     path = db.home / "preview.json"
-    key = model.fingerprint(state.current["algorithm"])
+    last = next(
+        (
+            r
+            for r in reversed(state.runs.values())
+            if r["axis"] == "algorithm" and r["phase"] == "closed" and "screen" in r and r["done"]
+        ),
+        None,
+    )
+    key = model.fingerprint(
+        [
+            state.current["algorithm"],
+            last["id"] if last else None,
+            bool(os.getenv("N2S_RSI_GALLERY") and os.getenv("N2S_RSI_GALLERY_INDEX")),
+        ]
+    )
     if pictures is None:
         if path.exists():
             from n2s_judge.release import read
@@ -195,12 +256,16 @@ def snapshot(db, state, *, pictures=None):
             except (OSError, ValueError, KeyError, TypeError):
                 pass
         if pictures is None:
-            pictures = sample(db, state)
+            if last:
+                pictures = images(db, state, highlights(db, last), last)
+            else:
+                pictures = sample(db, state)
             storage.atomic(
                 path,
                 packed(dict(algorithm=key, digest=model.fingerprint(pictures), images=pictures)),
             )
-    render(db, state, pictures)
+    render(db, state, pictures, caption=last["id"] + " · 最近算法实验" if last else "")
+    viewer.publish(db.home, db.tip)
 
 
 def compare(db, state, trial, keys):

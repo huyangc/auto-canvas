@@ -37,6 +37,8 @@ def parser():
         ("tidy", "回收可逐字节重建的旧盲评网页，保留原始证据"),
     ):
         s.add_parser(name, help=msg)
+    watch = s.add_parser("serve", help="仅本机查看，随研究报告发布而更新")
+    watch.add_argument("--port", type=int, default=4180)
     cred = s.add_parser("credential", help="本机凭据状态，--set 通过安全终端设置")
     cred.add_argument("--set", action="store_true")
     remote = s.add_parser("readers", help="三份盲评。默认仅估算请求量，付费需明确指定上限")
@@ -139,6 +141,10 @@ def execute(o):
     check(o.home is not None, "set --home or N2S_RSI_HOME")
     home = o.home.resolve()
     check(not home.is_relative_to(model.ROOT), "keep experiments outside the framework checkout")
+    if cmd == "serve":
+        from n2s_rsi import viewer
+
+        return viewer.serve(home, o.port)
     if cmd == "pause":
         return do_pause(home, o.reason)
     readonly = cmd in ("status", "brief", "history", "verify", "backup")
