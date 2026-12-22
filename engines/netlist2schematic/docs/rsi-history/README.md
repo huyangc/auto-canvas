@@ -1,14 +1,12 @@
 # Netlist2Schematic 研究版本
 
-最近一次研究事件发生于 2026-12-22T20:21:30+00:00。当前研究基线为 `8372666ce62ae3bad37e2ca9eee38253ca8c8afe`。 [量化裁判配置](rules/a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452.json) · [框架和初始版本](study.json) · [当前指针](current.json)
-
-当前目录展示待评算法 `05b1b5758ee9453fc7cb51daa25fd74f84514947`，正式验收前继续保留原基线。
+最近一次研究事件发生于 2026-12-22T20:29:10+00:00。当前研究基线为 `8372666ce62ae3bad37e2ca9eee38253ca8c8afe`。 [量化裁判配置](rules/a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452.json) · [框架和初始版本](study.json) · [当前指针](current.json)
 
 ## 最近 20 轮
 
 | 轮次 | 方向 | 范围 | 候选算法 | 候选裁判 | 结论 |
 | --- | --- | --- | --- | --- | --- |
-| [R0019](rounds/R0019.json) | 算法 | 先导 | `05b1b5758e` | [a747ab097b](rules/a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452.json) | 已登记 |
+| [R0019](rounds/R0019.json) | 算法 | 先导 | `05b1b5758e` | [a747ab097b](rules/a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452.json) | 试跑完成 |
 | [R0018](rounds/R0018.json) | 算法 | 先导 | `05d27b2360` | [a747ab097b](rules/a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452.json) | 试跑完成 |
 | [R0017](rounds/R0017.json) | 算法 | 先导 | `a9f9b2b651` | [a747ab097b](rules/a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452.json) | 试跑完成 |
 | [R0016](rounds/R0016.json) | 算法 | 先导 | `948e8a66f4` | [a747ab097b](rules/a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452.json) | 试跑完成 |

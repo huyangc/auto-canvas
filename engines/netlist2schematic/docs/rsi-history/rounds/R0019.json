@@ -1,18 +1,49 @@
 {
+  "after": {
+    "algorithm": "8372666ce62ae3bad37e2ca9eee38253ca8c8afe",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "8372666ce62ae3bad37e2ca9eee38253ca8c8afe",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
+  "finished": "2026-12-22T20:29:10+00:00",
   "from_pilot": null,
   "hypothesis": "桥接和并联附件试摆时沿外露源极横线规划内部走线，保留单端正式接口的引线和端口占位。预期附件更靠近实际节点同时避免增加回填冲突。",
   "id": "R0019",
+  "metrics": {
+    "changed": 6,
+    "completed_cases": 12,
+    "errors": 0,
+    "gains": {
+      "B": 3,
+      "review": 2,
+      "tie": 6,
+      "unknown": 1
+    },
+    "kind": "AI",
+    "paired": 12,
+    "timing_ratio": null,
+    "visual": {
+      "B": 6
+    },
+    "web_passed": null
+  },
+  "outcome": "pilot",
   "proposed": {
     "algorithm": "05b1b5758ee9453fc7cb51daa25fd74f84514947",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
+  "reasons": [
+    "too_few_changed_families",
+    "weak_family_evidence",
+    "missing_paired_timing",
+    "small_blind_sample"
+  ],
   "registration": "c5aeb2d28093a3eff50ecfd7a8b9ceb9d267db0921f837a4289c69bee1ed28d9",
   "scope": "pilot",
   "started": "2026-12-22T20:21:30+00:00",
