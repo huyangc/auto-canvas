@@ -200,6 +200,9 @@ export function groupContacts(model: ContactModel, treeAt: NetRoles["pinNet"]) {
     Pick<Interface, "id" | "name" | "tree">[]
   >();
   const switched = new Set<string>();
+  // A remote source precludes inferring an input, even on a different
+  // physical tree. A pass gate alone only consumes the signal.
+  const controlDrivers = new Set<string>();
   const driven = new Set<string>();
   const groups = new Map<string, Group>();
   for (const device of devices) {
@@ -244,7 +247,10 @@ export function groupContacts(model: ContactModel, treeAt: NetRoles["pinNet"]) {
       const pin = all.find((t) => t.name === p.name);
       // The other side can introduce a second driver when the switch
       // closes. This affects control-path certainty, not stage alignment.
-      if (kind === "switch" && pin?.role === "passive") switched.add(tree);
+      if (kind === "switch" && pin?.role === "passive") {
+        switched.add(tree);
+        controlDrivers.add(p.net);
+      }
       if (
         pin &&
         (independent ||
@@ -268,9 +274,26 @@ export function groupContacts(model: ContactModel, treeAt: NetRoles["pinNet"]) {
           (local.ambiguous || local.channels.length || local.outputs.length)
         )
           driven.add(p.net);
+        if (
+          local &&
+          (local.unknownDriver ||
+            local.channels.length ||
+            local.sourceEnds.length ||
+            local.outputs.length)
+        )
+          controlDrivers.add(p.net);
       }
     }
   }
-  return { drives, groups, treeAt, rails, driven, switchInputs, switched };
+  return {
+    drives,
+    groups,
+    treeAt,
+    rails,
+    driven,
+    switchInputs,
+    switched,
+    controlDrivers,
+  };
 }
 export type SignalGroups = ReturnType<typeof groupContacts>;
