@@ -1,0 +1,20 @@
+{
+  "axis": "judge",
+  "before": {
+    "algorithm": "8372666ce62ae3bad37e2ca9eee38253ca8c8afe",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "from_pilot": null,
+  "hypothesis": "只提高同侧公共供电接点排齐在构图项内的份额至两成，检验供电干线是否能为垂直支路组织提供额外证据，避免通用构图加权压过分层和附件",
+  "id": "R0014",
+  "proposed": {
+    "algorithm": "8372666ce62ae3bad37e2ca9eee38253ca8c8afe",
+    "judge": "R3.4-supply-taps",
+    "judge_id": "586bf6fb93457d36c9a6f8394ca0df87120cfc29b4a36e650286b2118350f6e5"
+  },
+  "registration": "ba909d60ece420cef579a92654b64e4988c345bee44ae58c382c0b47c5d6559c",
+  "scope": "pilot",
+  "started": "2026-12-22T19:19:18+00:00",
+  "total_cases": 0
+}
