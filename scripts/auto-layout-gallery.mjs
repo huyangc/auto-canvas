@@ -11,7 +11,11 @@ import {
   Worker,
   workerData,
 } from "node:worker_threads";
-import { galleryPanel, readGalleryPair } from "./lib/gallery-panel.mjs";
+import {
+  galleryPanel,
+  readGalleryPair,
+  referenceDrift,
+} from "./lib/gallery-panel.mjs";
 
 function sharedArchive() {
   const common = execFileSync(
@@ -107,9 +111,7 @@ async function run(rows, { data, out, jobs, seed, fingerprint, panel }) {
     seconds: (performance.now() - t0) / 1000,
     count: cases.length,
     ok: valid.length,
-    referenceDrift: cases
-      .filter((t) => t.strict !== t.referenceOK)
-      .map((t) => t.id),
+    referenceDrift: referenceDrift(cases),
     allV2: totals(valid, "score"),
     compared: strict.length,
     preferred: Object.fromEntries(

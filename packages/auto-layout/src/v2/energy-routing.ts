@@ -119,7 +119,9 @@ export function extractRouteGeometryPairs(
 
 export interface SignalCrossingV2 {
   id: number;
-  point: Point;
+  anchorX: number;
+  anchorY: number;
+  localPt: Point;
   nets: readonly [string, string];
 }
 
@@ -593,7 +595,13 @@ export function classifyCrossingsV2(
     }
     closeToDot(ptId, worldPt, netA, netB);
     seenSignal.add(ptId);
-    signals?.push({ id: ptId, point: worldPt, nets: [netA, netB] });
+    signals?.push({
+      id: ptId,
+      anchorX,
+      anchorY,
+      localPt: hit.pt,
+      nets: [netA, netB],
+    });
   };
 
   for (let i = 0; i < nets.length; i++) {

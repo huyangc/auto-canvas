@@ -148,10 +148,18 @@ export function controlCrossings(
       const run = branch(path, node(from), node(target));
       if (!run) continue;
       for (const hit of related) {
+        // A fractional intersection loses precision when the page offset
+        // is added. Test it in the classifier's local frame instead.
+        const local = (p: Point) => ({
+          x: p.x - hit.anchorX,
+          y: p.y - hit.anchorY,
+        });
         if (
           run.some((p, i) => {
             const previous = run[i - 1];
-            return previous && pointOnSegment(hit.point, previous, p);
+            return (
+              previous && pointOnSegment(hit.localPt, local(previous), local(p))
+            );
           })
         )
           seen.add(hit.id);

@@ -5,7 +5,11 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "vitest";
-import { galleryPanel, readGalleryPair } from "./lib/gallery-panel.mjs";
+import {
+  referenceDrift,
+  galleryPanel,
+  readGalleryPair,
+} from "./lib/gallery-panel.mjs";
 
 const sha = (value) => createHash("sha256").update(value).digest("hex");
 
@@ -147,3 +151,15 @@ test("the editor plans from SPICE only and validates the replay even for a non-s
     /SPICE/,
   );
 }, 30_000);
+
+test("a failed evaluation without a Gate 0 verdict does not report reference drift", () => {
+  assert.deepEqual(
+    referenceDrift([
+      { id: "failed", status: "failed", strict: true },
+      { id: "unchanged", status: "ok", strict: false, referenceOK: false },
+      { id: "nowClean", status: "ok", strict: false, referenceOK: true },
+      { id: "nowWarned", status: "refused", strict: true, referenceOK: false },
+    ]),
+    ["nowClean", "nowWarned"],
+  );
+});

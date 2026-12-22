@@ -563,3 +563,18 @@ it("retains the interior cost for a rear obstruction on a different branch of th
   place(d, "far", -80, 260);
   expect(score(d).details.openInteriorPorts).toBe(1);
 });
+
+it("keeps diagonal control crossings when both routes move far from the page origin", () => {
+  const d = tappedDrive();
+  place(d, "m", 120, 50);
+  const counted = { signalCrossings: 1, controlCrossings: 1 };
+  expect(score(d).details).toMatchObject(counted);
+  for (const { position } of [
+    ...d.instances.map((i) => i.placement!),
+    ...d.junctions,
+  ]) {
+    position.x += 40_000_000;
+    position.y += 40_000_000;
+  }
+  expect(score(d).details).toMatchObject(counted);
+});
