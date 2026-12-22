@@ -1,4 +1,5 @@
 import { deriveElectricalTopologyProjection } from "@icm/derived";
+import { projectScalarCellInterface, scalarCellTerminals } from "@icm/model";
 import { devicePins } from "../placement-connectivity.js";
 import type { ContactModel, SignalGroups } from "./energy-contact-groups.js";
 import { channelPinsV2 } from "./energy-device-roles.js";
@@ -45,6 +46,7 @@ const sources = new Set<DeviceClass>([
 type End = { id: string; name: string };
 type Signal = {
   drivers: End[];
+  inputs: Map<string, End[]>;
   receivers: End[];
   candidates: End[];
   declared: boolean;
@@ -59,6 +61,7 @@ function controlSignals(model: ContactModel) {
     if (prior) return prior;
     const created: Signal = {
       drivers: [],
+      inputs: new Map(),
       receivers: [],
       candidates: [],
       declared: false,
@@ -71,14 +74,19 @@ function controlSignals(model: ContactModel) {
     document,
     resolver,
   ).logicalNetByBaseNet;
-  const declaredInputs = new Set<string>();
-  for (const t of document.netlist?.terminals ?? []) {
+  for (const t of scalarCellTerminals(document.netlist)) {
     if (t.direction === "passive") continue;
     const state = signal(aliases.get(t.netId) ?? t.netId);
     state.declared = true;
     if (t.direction === "inout") state.ambiguous = true;
-    if (t.direction === "input")
-      for (const id of t.interfaceInstanceIds) declaredInputs.add(id);
+  }
+  // Formal ports may be drawn more than once. The projection owns their
+  // identity and treats conflicting direction hints as passive.
+  const declaredInputs = new Map<string, string>();
+  for (const port of projectScalarCellInterface(document.netlist).ports) {
+    if (port.direction !== "input") continue;
+    for (const id of port.interfaceInstanceIds)
+      declaredInputs.set(id, port.key);
   }
   for (const device of document.instances) {
     const { id } = device;
@@ -91,7 +99,13 @@ function controlSignals(model: ContactModel) {
       const state = signal(net);
       const end = { id, name };
       if (isSignalPortV2(device)) {
-        (declaredInputs.has(id) ? state.drivers : state.candidates).push(end);
+        const key = declaredInputs.get(id);
+        if (key === undefined) state.candidates.push(end);
+        else {
+          const copies = state.inputs.get(key) ?? [];
+          copies.push(end);
+          state.inputs.set(key, copies);
+        }
       } else if (isControlReceiver(kind, ch?.gate, pin)) {
         state.receivers.push(end);
       } else if (kind === "switch" || sources.has(kind)) {
@@ -127,27 +141,34 @@ export function* controlPaths(
   );
   for (const [net, state] of controlSignals(model)) {
     if (state.ambiguous || !state.receivers.length) continue;
-    let drivers = state.drivers;
+    if (state.drivers.length + state.inputs.size > 1) continue;
+    const [copies] = state.inputs.values();
+    let drivers = copies ?? state.drivers;
     if (
       !drivers.length &&
+      state.candidates.length === 1 &&
       !state.declared &&
       model.logical.byNet.get(net) !== "output" &&
       !names.netMatches(net, BIAS_CONTROL_PORT_NAME) &&
       !names.netMatches(net, OUTPUT_NAME)
     )
       drivers = state.candidates;
-    const [driver] = drivers;
-    if (
-      drivers.length !== 1 ||
-      !driver ||
-      state.receivers.some((pin) => pin.id === driver.id)
-    )
+    if (drivers.some((d) => state.receivers.some((p) => p.id === d.id)))
       continue;
-    const tree = treeAt(driver.id, driver.name);
-    if (tree === undefined) continue;
-    const inputs = state.receivers
-      .filter((p) => treeAt(p.id, p.name) === tree)
-      .map((p) => ({ ...p, tree }));
-    if (inputs.length) yield { net, tree, from: { ...driver, tree }, inputs };
+    // When multiple glyphs of the same input reach a single tree, no
+    // unique source on that tree can be chosen by declaration order.
+    const roots = new Map<string, End | undefined>();
+    for (const driver of drivers) {
+      const tree = treeAt(driver.id, driver.name);
+      if (tree !== undefined)
+        roots.set(tree, roots.has(tree) ? undefined : driver);
+    }
+    for (const [tree, driver] of roots) {
+      if (!driver) continue;
+      const inputs = state.receivers
+        .filter((p) => treeAt(p.id, p.name) === tree)
+        .map((p) => ({ ...p, tree }));
+      if (inputs.length) yield { net, tree, from: { ...driver, tree }, inputs };
+    }
   }
 }

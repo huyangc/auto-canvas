@@ -3126,7 +3126,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
     and dependent sources make a control path ambiguous. For an
     amplifier either channel end may be the unique driver.
     Source ends do not establish stage alignment. Respect explicit
-    interface directions. A passive or undeclared port can drive a
+    interface directions. Drawings of one explicit formal input share
+    a driver identity. Trace the local copy on each physical tree and
+    skip trees with multiple roots. A passive or undeclared port can drive a
     receiver tree only when its entire logical signal is undriven.
     Exclude outputs and named clock or bias controls from this inference.
     Ignore ambiguous drivers,
