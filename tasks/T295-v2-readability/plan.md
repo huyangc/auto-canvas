@@ -131,3 +131,10 @@ their conducting pins stay ambiguous. The focused test covers both a
 separate gate lead and a tie to the conducting path. This adds crossings
 on four V2 drawings and one reference compared with the previous round.
 All fixed preferences are unchanged.
+
+A drawn phase bound to the mirror bias also consumes it, even without
+a control terminal. Collect those base nets from the existing phase
+resolver. Switch conduction pins can introduce another driver and make
+the path uncertain. Five synthetic cases reproduced these situations
+and passed after the fix. Two more crossing diagnostics changed with
+no change to fixed preferences.

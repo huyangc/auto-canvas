@@ -66,6 +66,7 @@ interface ExtractedPort {
 }
 
 interface PinBinding {
+  phaseControl?: boolean;
   target: InternalTarget;
   tag: string;
 }
@@ -132,6 +133,7 @@ export function resolveDocumentImplicitNetlistSignatures(
   ) => unknown,
   resolver: SymbolResolver,
   project?: Pick<CircuitProject, "componentDefinitions">,
+  phaseNets?: Set<string>,
 ): Record<string, unknown> {
   const fullContext =
     project && "documents" in project
@@ -619,6 +621,7 @@ export function resolveDocumentImplicitNetlistSignatures(
               }
               if (docId === document.id) {
                 pinBindings.push({
+                  phaseControl: true,
                   target: hit,
                   tag: `sw:${inst.id}:CP`,
                 });
@@ -695,6 +698,7 @@ export function resolveDocumentImplicitNetlistSignatures(
                 }
                 if (docId === document.id) {
                   pinBindings.push({
+                    phaseControl: true,
                     target: existing,
                     tag: `sub:${inst.id}:${token}`,
                   });
@@ -817,6 +821,17 @@ export function resolveDocumentImplicitNetlistSignatures(
               ensureBucket(pName).portRefs.add(`${idx}:${pName}`);
             });
             for (const binding of rootCell.pinBindings) {
+              // A drawn clock can name a physical bias net without a
+              // terminal on it. Collect the union over export modes.
+              if (
+                phaseNets &&
+                binding.phaseControl &&
+                binding.target.kind === "cell-net"
+              ) {
+                for (const id of netByKey.get(binding.target.netKey)!
+                  .baseNetIds)
+                  phaseNets.add(id);
+              }
               const b = ensureBucket(resolveTargetName(binding.target));
               b.implicitPins.add(binding.tag);
               if (binding.target.kind === "undriven-phase") {
