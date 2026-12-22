@@ -128,6 +128,30 @@ def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, block
     choices.append((base, cleanup))
     if base is not row and base[6][0] != row[6][0]:
         choices.append((row, None))
+    # The editor adds real port symbols at declared interfaces. Preserve the
+    # checked drawing as a fallback when the last channel schedule buries
+    # an outward-facing bank between a control trunk and its own fanout.
+    current = choices[0][0]
+    if (c.cell and "supply_corridor" not in current[5] and budget.remaining(reserve) > .06):
+        from .entry_tracks import improve
+
+        deadline = perf_counter() + min(.16, budget.remaining(reserve))
+        try:
+            alternative = improve(c, current[1], current[6], deadline)
+            if alternative:
+                net, session = alternative
+                data = deepcopy(current[5])
+                data.pop("_candidate_cleanup", None)
+                data["entry_tracks"] = dict(
+                    version=session[2]["router"], net=net,
+                    before=current[6][1], after=session[1],
+                    previous_cleanup=data.pop("route_simplification", None))
+                revised = package(c, (*current[1:5], data), session)
+                choices.insert(0, (revised, None))
+        except FAILURES as exc:
+            if exc.diagnostics.get("reason") == "power_connections":
+                raise
+            log["entry_stop"] = exc.diagnostics.get("reason", "no_safe_change")
     for finished, summary in choices:
         # Return feedback for the unchanged original only. Cleaner and
         # compaction trials may have occupied completely different sites.
@@ -141,11 +165,12 @@ def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, block
         if outcome["status"] == "failed":
             continue
         risk = outcome.get("assignment") or {}
-        if finished is not base and summary and (risk.get("far") or risk.get("ambiguous")):
+        if (finished is not base and (summary or "entry_tracks" in finished[5])
+                and (risk.get("far") or risk.get("ambiguous"))):
             continue
         if summary is None and policy != "off":
-            # A shorter but unpublishable drawing was rejected. Rechecking the
-            # original route must not silently rerun that same optimization.
+            # Preserve the validated final channels. A second cleanup might
+            # erase an interface slot or repeat a rejected shortcut.
             finished[5]["_candidate_cleanup"] = dict(
                 requested_seconds=seconds, policy=policy, allocated_seconds=0.,
                 allocated_candidates=0)
