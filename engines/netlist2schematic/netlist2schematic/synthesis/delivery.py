@@ -128,14 +128,7 @@ def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, block
     choices.append((base, cleanup))
     if base is not row and base[6][0] != row[6][0]:
         choices.append((row, None))
-    from .entry_tracks import formal_names, occupied_ports
-
-    names = formal_names(c) if row[5].get("composition_family") == "branch_frame" else ()
-    clear = occupied_ports(c, row[1], row[6][0], names)
     for finished, summary in choices:
-        if names and occupied_ports(c, finished[1], finished[6][0], names) - clear:
-            log["keep_formal_exits"] = True
-            continue
         # Return feedback for the unchanged original only. Cleaner and
         # compaction trials may have occupied completely different sites.
         if (finished[1] is row[1] and finished[6][0] == row[6][0]
@@ -150,15 +143,9 @@ def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, block
         risk = outcome.get("assignment") or {}
         if finished is not base and summary and (risk.get("far") or risk.get("ambiguous")):
             continue
-        # The compacted frame can fail presentation. Give the actual
-        # publishable geometry its interface check, exactly once.
-        revised = _reserve_entry(c, finished, check, budget, reserve, log)
-        if revised is not None and not (names and
-                occupied_ports(c, revised[1], revised[6][0], names) - clear):
-            finished, summary = revised, None
         if summary is None and policy != "off":
-            # Preserve the validated final channels. A second cleanup might
-            # erase an interface slot or repeat a rejected shortcut.
+            # A shorter but unpublishable drawing was rejected. Rechecking the
+            # original route must not silently rerun that same optimization.
             finished[5]["_candidate_cleanup"] = dict(
                 requested_seconds=seconds, policy=policy, allocated_seconds=0.,
                 allocated_candidates=0)
@@ -166,35 +153,3 @@ def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, block
         log["polish_seconds"] = round(perf_counter() - start, 5)
         return finished, summary
     return None
-
-
-def _reserve_entry(c, current, check, budget, reserve, log):
-    if not c.cell or "supply_corridor" in current[5] or budget.remaining(reserve) <= .06:
-        return None
-    from .entry_tracks import improve
-
-    deadline = perf_counter() + min(.20, budget.remaining(reserve))
-    try:
-        alternative = improve(c, current[1], current[6], deadline)
-    except FAILURES as exc:
-        if exc.diagnostics.get("reason") == "power_connections":
-            raise
-        log["entry_stop"] = exc.diagnostics.get("reason", "no_safe_change")
-        return None
-    if alternative is None:
-        return None
-    net, session = alternative
-    data = deepcopy(current[5])
-    data.pop("_candidate_cleanup", None)
-    data["entry_tracks"] = dict(
-        version=session[2]["router"], net=net, before=current[6][1], after=session[1],
-        previous_cleanup=data.pop("route_simplification", None))
-    revised = package(c, (*current[1:5], data), session)
-    if check:
-        result = check(revised)
-        log.setdefault("presentation", []).append(result)
-        risk = result.get("assignment") or {}
-        if result["status"] != "valid" or risk.get("far") or risk.get("ambiguous"):
-            log["entry_stop"] = "presentation"
-            return None
-    return revised
