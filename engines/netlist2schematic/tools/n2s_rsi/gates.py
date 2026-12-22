@@ -105,10 +105,9 @@ def judge_screen(panels, policy):
             reasons.append("more_forced_ties." + k)
         if record["net_gain"] < -limits["max_slice_net_loss"]:
             reasons.append("preference_regression." + k)
-        if (
-            k == "human"
-            and record["direction"]["proposed"]["hit"] < record["direction"]["current_judge"]["hit"]
-        ):
+        if (k == "human" or k.startswith("engineer-")) and record["direction"]["proposed"][
+            "hit"
+        ] < record["direction"]["current_judge"]["hit"]:
             reasons.append("lost_historical_engineer_preference")
     return dict(
         reasons=reasons,

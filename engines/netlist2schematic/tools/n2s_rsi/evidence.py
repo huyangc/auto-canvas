@@ -58,6 +58,10 @@ def retrospective(state, db, trial):
         panels[code].append(decision)
     for name, t in studied(state, db, trial, configs):
         panels[name].append(t)
+    from . import calibration
+
+    for name, t in calibration.prior_guards(db, state, trial, configs):
+        panels[name].append(t)
     return gates.judge_screen(panels, state.policy), panels
 
 

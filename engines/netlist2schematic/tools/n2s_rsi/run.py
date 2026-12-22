@@ -76,6 +76,7 @@ def parser():
     view.add_argument("--start", type=int, default=1)
     view.add_argument("--rows", type=int, choices=(1, 2, 3), default=2)
     view.add_argument("--out", type=Path, help="输出到新的 PNG 文件，省略则输出 base64")
+    s.add_parser("calibrate", help="导入第五轮人工校准的完整答卷").add_argument("file", type=Path)
     submit = s.add_parser("submit", help="提交一份完整的盲评答卷，三份后自动结算")
     submit.add_argument("file", type=Path)
     submit.add_argument("--kind", choices=("AI", "human", "fixture"), required=True)
@@ -211,6 +212,11 @@ def execute(o):
                     project(db, state)
                     dashboard.snapshot(db, state)
             return dict(**result, next=guidance.advice(db, state))
+        elif cmd == "calibrate":
+            from n2s_rsi import calibration
+
+            check(o.file.stat().st_size <= 1024 * 1024, "oversized calibration")
+            calibration.submit(db, state, read(o.file))
         elif cmd == "submit":
             check(o.file.stat().st_size <= 1024 * 1024, "oversized ballot")
             reading.submit(db, state, read(o.file), o.kind, o.reader)

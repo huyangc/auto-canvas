@@ -145,6 +145,7 @@ class State:
         self.stack = []
         self.seen = set()
         self.spent = set()
+        self.human = {}
         self.rounds_since = 0
         self.errors_since = 0
         self.active = None
@@ -163,11 +164,25 @@ class State:
     def apply(self, e):
         d = e["data"]
         op = e["op"]
+        from . import calibration
+
+        if op == "calibrate":
+            check(
+                not self.active
+                and calibration.due(self)
+                and d["number"] == len(self.human) + 1
+                and d["after"] == calibration.history(self)[-1]["id"],
+                "unexpected human answer",
+            )
+            self.human[d["after"]] = d
+            self.errors_since += len(d["disagree"])
+            return
         if op == "rollback":
             check(not self.active and self.stack and self.stack[-1] == d["round"], "rollback order")
             self.current = self.runs[self.stack.pop()]["before"]
             return
         if op == "start":
+            check(not calibration.due(self), "finish human calibration first")
             check(
                 d["seal"] == fingerprint({k: v for k, v in d.items() if k != "seal"})
                 and d["contract"] == fingerprint(self.env),
@@ -299,6 +314,9 @@ class State:
         return self.rounds_since >= p["due_after_rounds"] or self.errors_since >= p["due_after_errors"]
 
     def start(self, db, axis, scope, goal, candidate, cases, meta=None, *, evidence=None):
+        from . import calibration
+
+        check(not calibration.due(self), "finish human calibration first")
         check(not self.active, "finish or explicitly stop the active round")
         check(axis in {"algorithm", "judge"} and scope in {"pilot", "full"}, "invalid trial")
         check(candidate != self.current[axis], "unchanged version")
@@ -342,7 +360,16 @@ class State:
         self.apply(db.events[-1])
 
     def digest(self):
+        from . import calibration
+
         return dict(
+            calibration=dict(
+                algorithm_rounds=len(calibration.history(self)),
+                interval=calibration.interval(self),
+                completed=len(self.human),
+                due=calibration.due(self),
+                next_round=(len(self.human) + 1) * calibration.interval(self),
+            ),
             rounds=len(self.runs),
             outcomes=dict(Counter(r["outcome"] for r in self.runs.values() if "outcome" in r)),
             current=self.current,

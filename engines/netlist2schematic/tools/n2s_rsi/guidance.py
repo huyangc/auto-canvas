@@ -13,11 +13,12 @@ OUTCOMES = {
     "stopped": "已中止",
     "pilot": "试跑完成",
 }
-LANES = {"judge": "裁判", "algorithm": "算法"}
+LANES = {"human": "人工复核", "judge": "裁判", "algorithm": "算法"}
 PHASES = {
     "work": "采集证据",
     "screened": "检查准入",
     "reading": "等待独立盲评",
+    "calibration": "等待人工校准",
     "decision": "复核结论",
     "closed": "已归档",
     "idle": "可开新一轮",
@@ -109,6 +110,8 @@ def report(r):
             errors=len(s["errors"]),
             gains=s["stats"]["decision"]["counts"],
             timing_ratio=s["timing"]["ratio"],
+            web=s.get("web"),
+            conventions=s.get("conventions"),
         )
     elif s:
         entry.update(net_gain=s["net_gain"], primary_families=s["primary_families"])
@@ -120,6 +123,8 @@ def report(r):
 def findings(entry):
     if entry.get("state") == "stopped":
         return entry["reasons"]
+    if "browser_sample_failed" in entry.get("reasons", []):
+        return [reason(k) for k in entry["reasons"]]
     if entry.get("replay") and not entry.get("errors") and entry.get("changed") == 0:
         return ["原版本复现一致。此轮检查执行历史和恢复能力，不计为算法收益"]
     if entry.get("scope") == "pilot" and entry.get("axis") == "algorithm" and not entry.get("errors"):
@@ -179,6 +184,17 @@ def advice(db, state):
         elif phase == "work" and len(active["done"]) < len(active["cases"]):
             act["next_case"] = active["cases"][len(active["done"])]
         return act
+    from . import calibration
+
+    if calibration.due(state):
+        return dict(
+            phase="calibration",
+            lane="human",
+            action="human-calibration",
+            sheet=str(db.home / calibration.PAGE),
+            command="calibrate <exported.json>",
+            guide="五轮正式算法实验已结束。请独立答完校准题，导出 JSON 后用 calibrate 导入。后续实验已暂停。",
+        )
     past = list(state.runs.values())
     if past and past[-1]["before"] == state.current and gates.can_expand(past[-1]):
         r = past[-1]

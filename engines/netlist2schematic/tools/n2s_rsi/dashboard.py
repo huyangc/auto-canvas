@@ -173,7 +173,11 @@ def render(db, state, preview, *, target=None, caption=""):
 
 
 def snapshot(db, state, *, pictures=None):
-    """Always publish live facts. Historical study images need not be re-audited per case."""
+    """Publish snapshots on research boundaries, never on a refresh timer."""
+    from . import calibration
+
+    if calibration.due(state):
+        calibration.expose(db, state)
     out = g.status(db, state)
     export_memory(db, state, out)
     path = db.home / "preview.json"

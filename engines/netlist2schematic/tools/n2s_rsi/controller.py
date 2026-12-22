@@ -42,6 +42,9 @@ def begin(
     pairs=None,
     parent=None,
 ):
+    from . import calibration
+
+    check(not calibration.due(state), "finish human calibration first")
     check(not state.active, "resume or close the current round")
     rid = f"R{len(state.runs) + 1:04}"
     meta = {"framework": solver.checkout_id()}
@@ -279,6 +282,9 @@ def verify_native(db, state, r):
 def verify_all(db, state, *, deep=False, only=None):
     """Read-only replay of screens, predictions, labels and promotion conditions."""
     proof = db.audit()
+    from . import calibration
+
+    calibration.verify(db, state)
     check(original_verify(state.study)["verified"], "original study changed")
     verified = 0
     replays = 0
