@@ -1,0 +1,20 @@
+{
+  "axis": "algorithm",
+  "before": {
+    "algorithm": "8372666ce62ae3bad37e2ca9eee38253ca8c8afe",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "from_pilot": null,
+  "hypothesis": "共同负载围绕接入端并排，已在公共供电接点上对齐的端子必须保持同轴，避免拆散原有电源轨",
+  "id": "R0010",
+  "proposed": {
+    "algorithm": "f466ad40d428bd0a39e243649f9e616550733fab",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "registration": "25611d198f6c2fd50f71975bdc4b74ded377033d6e76f6f6ecd0944659fd0cda",
+  "scope": "pilot",
+  "started": "2026-12-22T17:59:05+00:00",
+  "total_cases": 12
+}
