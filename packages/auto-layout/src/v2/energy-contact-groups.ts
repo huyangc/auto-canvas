@@ -38,6 +38,7 @@ export type Drive = {
   outputs: Interface[];
   inputs: Interface[];
   sourceEnds: Interface[];
+  passGates: Interface[];
   unknownDriver: boolean;
   readonly ambiguous: boolean;
 };
@@ -101,17 +102,23 @@ function signalInterface(
     outputs: [],
     channels: [],
     sourceEnds: [],
+    passGates: [],
     unknownDriver: false,
     // Stage alignment requires a drain or an active block output. A
     // follower can drive a path without establishing stage orientation.
     get ambiguous() {
-      return this.unknownDriver || this.sourceEnds.length > 0;
+      return (
+        this.unknownDriver ||
+        this.sourceEnds.length > 0 ||
+        this.passGates.length > 0
+      );
     },
   };
   drives.set(tree, reading);
   // Do not infer an input-only tap on a driven node. Use the same
   // directional classification as the signal graph for channel ties.
-  if (independent || passSwitches.has(device.id)) {
+  const pass = passSwitches.has(device.id);
+  if (independent || (pass && name !== channel?.gate)) {
     reading.unknownDriver = true;
     return reading;
   }
@@ -129,7 +136,7 @@ function signalInterface(
     role.receive &&
     (channel ? name === channel.gate : pin.role.includes("input"))
   )
-    reading.inputs.push(end);
+    (pass ? reading.passGates : reading.inputs).push(end);
   else if (role.active && role.drive && !channel && pin.role.includes("output"))
     reading.outputs.push(end);
   else if (role.active && role.drive && channel && name === channel.drain)

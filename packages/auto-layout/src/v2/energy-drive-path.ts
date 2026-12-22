@@ -145,6 +145,7 @@ export function controlCrossings(
     if (drive?.unknownDriver || ambiguousPorts.has(tree)) continue;
     const inputs = [
       ...(drive?.inputs ?? []),
+      ...(drive?.passGates ?? []),
       ...(switchInputs.get(tree) ?? []),
     ];
     if (!inputs.length) continue;
