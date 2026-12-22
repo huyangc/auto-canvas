@@ -97,15 +97,7 @@ class Search:
         share = min(.88, max(0., 1.3 - spent))
         if share < .04:
             return draft
-        alt = allocate(self.c, draft, min(deadline, perf_counter() + share), log)
-        if alt is not draft and draft.pose.family == "branch_frame" and self.c.cell:
-            from .entry_tracks import formal_names, occupied_ports
-
-            names = formal_names(self.c)
-            old = occupied_ports(self.c, draft.pose.placement, draft.paths, names)
-            if occupied_ports(self.c, alt.pose.placement, alt.paths, names) - old:
-                return draft
-        return alt
+        return allocate(self.c, draft, min(deadline, perf_counter() + share), log)
 
     def confirm(self):
         drafts = self.frontier.shortlist
@@ -261,14 +253,7 @@ class Search:
                                 seed=seed, steps=steps, layout_budget=layout_budget,
                                 preflight=preflight, wide=True)
                 spent += steps
-        from .contact_columns import propose
-        from . import terminal_bank
-
-        # Settle the block order first. A local proposal must compete
-        # against the actual incumbent, not a displaced raw sketch.
         frontier.prioritize_blocks(self.normal_end)
-        propose(frontier, self.normal_end)
-        terminal_bank.propose(frontier, self.normal_end)
         frontier.stats["ranked"] = [
             dict(geometry=item.pose.family, metrics=item.metrics, cost=item.score,
                  branch_error=item.detail.get("penalty"), outside=item.detail.get("over"))
