@@ -155,3 +155,9 @@ crossing checks use the same receiver definition. Stage contact grouping
 is unchanged from the base revision. Synthetic cases cover each
 controlled-source class, channel ends, clocks, resets and mixed aliases.
 The fixed 269 scores remain identical.
+
+Repeated declarations of the same input now use the model's formal
+interface projection. Each physical tree with a unique copy retains
+its own control path. A synthetic two-tree test covers reversed
+declaration order and a competing input. All fixed scores on the
+269 pairs remain identical to the previous round.

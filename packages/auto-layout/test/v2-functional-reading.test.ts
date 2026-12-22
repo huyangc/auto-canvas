@@ -790,3 +790,58 @@ it.each([
     });
   },
 );
+
+it("traces one repeated formal input separately on each physical island", () => {
+  const d = tappedDrive();
+  for (const [id, symbolId] of [
+    ["remote", "port"],
+    ["second", "nmos"],
+  ] as const)
+    d.instances.push({ id, symbolId, placement: null });
+  place(d, "remote", 0, 30);
+  place(d, "second", 100, 30);
+  d.nets.push({
+    id: "island",
+    terminals: [
+      { instanceId: "remote", pinName: "P" },
+      { instanceId: "second", pinName: "G" },
+    ],
+  });
+  d.netlist!.terminals.push({
+    id: "copy",
+    name: "IN",
+    direction: "input",
+    netId: "island",
+    interfaceInstanceIds: ["remote"],
+  });
+  expect(score(d).details.controlCrossings).toBe(1);
+  d.routes.push(
+    line(
+      "second-lead",
+      "island",
+      terminal("remote", "P"),
+      terminal("second", "G"),
+    ),
+  );
+  expect(score(d).details).toMatchObject({
+    signalCrossings: 2,
+    controlCrossings: 2,
+  });
+  d.netlist!.terminals.reverse();
+  d.instances.reverse();
+  expect(score(d).details.controlCrossings).toBe(2);
+  d.netlist!.terminals[0]!.name = "Other";
+  for (const netId of ["inlet", "island"])
+    d.connectivityEvidence.push({
+      id: "alias-" + netId,
+      kind: "name-claim",
+      netId,
+      name: "shared",
+      scope: "global",
+      owner: { kind: "global-declaration", sourceNetId: netId },
+    });
+  expect(score(d).details).toMatchObject({
+    signalCrossings: 2,
+    controlCrossings: 0,
+  });
+});
