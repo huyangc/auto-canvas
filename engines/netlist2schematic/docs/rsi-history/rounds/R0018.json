@@ -1,0 +1,20 @@
+{
+  "axis": "algorithm",
+  "before": {
+    "algorithm": "8372666ce62ae3bad37e2ca9eee38253ca8c8afe",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "from_pilot": null,
+  "hypothesis": "由共源或共发射极外排识别局部横线，给桥接附件寻找靠近两端的通道，同时释放已经越过外排的信号。预期减少双跨外绕，保留主列与真实供电语义。",
+  "id": "R0018",
+  "proposed": {
+    "algorithm": "05d27b2360ce0a41400344f7e98ddd126fbc1afa",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "registration": "2de6452e5b60a1755e255978958a00c27d808980c4ab9d32f1ed235a88126e43",
+  "scope": "pilot",
+  "started": "2026-12-22T20:07:37+00:00",
+  "total_cases": 12
+}
