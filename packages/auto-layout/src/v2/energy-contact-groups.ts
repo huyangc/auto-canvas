@@ -1,3 +1,4 @@
+import { deriveElectricalTopologyProjection } from "@icm/derived";
 import type {
   CircuitProject,
   Instance,
@@ -200,9 +201,6 @@ export function groupContacts(model: ContactModel, treeAt: NetRoles["pinNet"]) {
     Pick<Interface, "id" | "name" | "tree">[]
   >();
   const switched = new Set<string>();
-  // A remote source precludes inferring an input, even on a different
-  // physical tree. A pass gate alone only consumes the signal.
-  const controlDrivers = new Set<string>();
   const driven = new Set<string>();
   const groups = new Map<string, Group>();
   for (const device of devices) {
@@ -247,10 +245,7 @@ export function groupContacts(model: ContactModel, treeAt: NetRoles["pinNet"]) {
       const pin = all.find((t) => t.name === p.name);
       // The other side can introduce a second driver when the switch
       // closes. This affects control-path certainty, not stage alignment.
-      if (kind === "switch" && pin?.role === "passive") {
-        switched.add(tree);
-        controlDrivers.add(p.net);
-      }
+      if (kind === "switch" && pin?.role === "passive") switched.add(tree);
       if (
         pin &&
         (independent ||
@@ -274,14 +269,6 @@ export function groupContacts(model: ContactModel, treeAt: NetRoles["pinNet"]) {
           (local.ambiguous || local.channels.length || local.outputs.length)
         )
           driven.add(p.net);
-        if (
-          local &&
-          (local.unknownDriver ||
-            local.channels.length ||
-            local.sourceEnds.length ||
-            local.outputs.length)
-        )
-          controlDrivers.add(p.net);
       }
     }
   }
@@ -293,7 +280,41 @@ export function groupContacts(model: ContactModel, treeAt: NetRoles["pinNet"]) {
     driven,
     switchInputs,
     switched,
-    controlDrivers,
   };
 }
 export type SignalGroups = ReturnType<typeof groupContacts>;
+
+// Determine whether a generic interface can supply this logical net.
+// Placements and route order govern path visibility, not driver identity.
+export function portInferenceExclusions(model: ContactModel) {
+  const { document, logical, resolver, project } = model;
+  const excluded = new Set<string>();
+  const aliases = deriveElectricalTopologyProjection(
+    document,
+    resolver,
+  ).logicalNetByBaseNet;
+  for (const terminal of document.netlist?.terminals ?? []) {
+    if (terminal.direction !== "passive")
+      excluded.add(aliases.get(terminal.netId) ?? terminal.netId);
+  }
+  for (const device of document.instances) {
+    const ch = channelPinsV2(device, resolver, project);
+    const kind = deviceClassV2(device, resolver, project);
+    for (const { name, role } of devicePins(device, resolver)) {
+      if (
+        name === ch?.source ||
+        name === ch?.drain ||
+        role.includes("output") ||
+        kind === "current-source" ||
+        kind === "voltage-source" ||
+        (kind === "switch" &&
+          role === "passive" &&
+          !isSwitchControl(kind, name))
+      ) {
+        const net = logical.pinNet(device.id, name);
+        if (net !== undefined) excluded.add(net);
+      }
+    }
+  }
+  return excluded;
+}

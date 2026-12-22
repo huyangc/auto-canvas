@@ -746,5 +746,14 @@ it.each([
       signalCrossings: 1,
       controlCrossings: expected,
     });
+    if (symbolId === "port") {
+      d.netlist!.terminals[1]!.direction = "output";
+      for (const order of [false, true]) {
+        if (order) d.netlist!.terminals.reverse();
+        expect(score(d).details.controlCrossings).toBe(0);
+      }
+    }
+    d.instances.find((i) => i.id === "remote")!.placement = null;
+    expect(score(d).details.controlCrossings).toBe(expected);
   },
 );
