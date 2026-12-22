@@ -8,7 +8,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from n2s_judge import lab_book, rounds
-from .vision import READERS
+from .vision import READERS, profile as reader_profile
 from n2s_judge.evidence import check, digest, packed
 from n2s_judge.release import activate, challenger, champion, checkup, hashes, read
 from n2s_judge.verify import PACKAGE, verify
@@ -248,14 +248,14 @@ class State:
                 )
                 if key in jobs:
                     check(
-                        all(d[f] == jobs[key][f] for f in ("pixels", "prompt", "model")),
+                        all(d.get(f) == jobs[key][f] for f in ("pixels", "prompt", *reader_profile())),
                         "retry changed the blind request",
                     )
                 jobs[key] = dict(
                     state="pending",
                     attempt=jobs.get(key, {}).get("attempt", 0) + 1,
                     pixels=d["pixels"],
-                    model=d["model"],
+                    **{f: d[f] for f in reader_profile()},
                     prompt=d["prompt"],
                 )
             else:
@@ -376,6 +376,7 @@ class State:
         from . import calibration
 
         return dict(
+            visual_readers=dict(**reader_profile(), readers=list(READERS)),
             calibration=dict(
                 algorithm_rounds=len(calibration.history(self)),
                 interval=calibration.interval(self),

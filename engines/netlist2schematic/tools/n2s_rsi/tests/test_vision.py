@@ -21,6 +21,22 @@ class VisualContracts(unittest.TestCase):
         self.assertRaises(ValueError, vision.payload, b"<svg/>")
         self.assertRaises(ValueError, vision.response, {"status": "incomplete"})
 
+    def test_all_readers_request_astra_max_without_live_calls(self):
+        self.assertEqual(vision.READERS, "ABC")
+        with patch.object(vision, "send") as send, patch.object(vision, "response"):
+            for reader in vision.READERS:
+                for demo in (False, True):
+                    with self.subTest(reader=reader, synthetic=demo):
+                        vision.ask(b"\x89PNG\r\n\x1a\n" + reader.encode(), demo=demo, channel=Mock())
+                        _, path, body = send.call_args.args
+                        self.assertEqual(path, "/v1/responses")
+                        request = json.loads(body)
+                        self.assertEqual(request["model"], "gpt-6.3-astra")
+                        self.assertEqual(request["reasoning"], {"effort": "max"})
+                        self.assertEqual(request["max_output_tokens"], 4096 if demo else 8192)
+                        self.assertFalse(request["store"])
+            self.assertEqual(send.call_count, 6)
+
     def test_bad_controls_cannot_win_by_majority(self):
         settings = read(model.CONFIG)
         row = dict(
@@ -97,7 +113,12 @@ class VisualContracts(unittest.TestCase):
                     ],
                 )
             )
-            self.assertEqual(readers.run(db, state, "R0001", 0)["calls"], 9)
+            plan = readers.run(db, state, "R0001", 0)
+            self.assertEqual(plan["calls"], 9)
+            self.assertEqual(plan["model"], "gpt-6.3-astra")
+            self.assertEqual(plan["reasoning_effort"], "max")
+            self.assertEqual(plan["readers"], list("ABC"))
+            self.assertEqual(plan["max_output_tokens"], 8192)
             send.assert_not_called()
             self.assertRaisesRegex(ValueError, "unknown receipt", readers.run, db, state, "R0001", 2)
             state = model.State(db)
@@ -115,6 +136,18 @@ class VisualContracts(unittest.TestCase):
                     model=job["model"],
                     prompt=job["prompt"],
                 )
+            with self.assertRaisesRegex(ValueError, "changed the blind request"):
+                state.write(
+                    db,
+                    "api_start",
+                    number="B001",
+                    retry=True,
+                    pixels=job["pixels"],
+                    prompt=job["prompt"],
+                    model=job["model"],
+                    reasoning_effort="low",
+                    max_output_tokens=job["max_output_tokens"],
+                )
             self.assertEqual(send.call_count, 2)
             self.assertEqual(readers.run(db, state, "R0001", 2, retry=["B001"])["completed"], 3)
             state = model.State(db)
@@ -122,6 +155,13 @@ class VisualContracts(unittest.TestCase):
             self.assertEqual(state.active["raters"], list("ABC"))
             self.assertEqual(send.call_count, 10)
             readers.verify(db, state.active, bundle)
+            for job in state.active["api"].values():
+                self.assertEqual(job["model"], "gpt-6.3-astra")
+                self.assertEqual(job["reasoning_effort"], "max")
+            with patch.dict(job, {"reasoning_effort": "low"}):
+                self.assertRaisesRegex(
+                    ValueError, "implementation changed", readers.verify, db, state.active, bundle
+                )
             self.assertEqual(len(list(db.home.glob("n2s-pixels-*"))), 0)
 
     def test_answer_validation_and_identity(self):
@@ -137,6 +177,14 @@ class VisualContracts(unittest.TestCase):
             ],
         )
         self.assertEqual(vision.response(raw)[0]["vote"], "L")
+        receipt = vision.response(dict(raw, reasoning={"effort": "max"}))[1]
+        self.assertEqual(receipt["reasoning_effort"], "max")
+        self.assertRaisesRegex(
+            ValueError,
+            "unexpected reasoning effort",
+            vision.response,
+            dict(raw, reasoning={"effort": "low"}),
+        )
         self.assertRaisesRegex(
             ValueError, "unexpected visual model", vision.response, dict(raw, model="unexpected")
         )

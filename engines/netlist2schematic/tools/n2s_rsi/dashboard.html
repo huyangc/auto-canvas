@@ -498,7 +498,7 @@
     txt('lane', d.lane + '循环')
     for (const [k, v, h] of [
       ['研究算法', alg, current.algorithm.basis === 'study' ? '初始参考版本' : current.algorithm.basis],
-      ['当前裁判', current.judge.version, '规则 ' + current.judge.id.slice(0, 10)],
+      ['量化裁判', current.judge.version, '规则 ' + current.judge.id.slice(0, 10)],
       [
         '已归档',
         d.progress.filter(
@@ -523,6 +523,11 @@
     for (const value of [
       '正式算法 ' + cal.algorithm_rounds + ' 轮',
       '第 ' + cal.next_round + ' 轮人工校准',
+      d.visual_readers.readers.length +
+        ' 位视觉裁判 · ' +
+        d.visual_readers.model +
+        ' · ' +
+        d.visual_readers.reasoning_effort,
       '已校准 ' + cal.completed + ' 次',
       '实验目录 ' + stats.lab_mib + ' / ' + p.limits.workspace_mib + ' MiB',
       '可用内存 ' + (stats.free_ram_mib ?? '未知') + ' MiB',

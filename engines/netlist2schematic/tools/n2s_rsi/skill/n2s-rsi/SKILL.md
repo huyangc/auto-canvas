@@ -17,15 +17,15 @@ $rsi = Join-Path $root 'rsi.cmd'
 & $rsi brief
 ```
 
-缺少入口或数据库时先找现有研究目录与备份，不能为恢复任务初始化空库。新机器的搭建步骤和完整规范在 `v2/engines/netlist2schematic/tools/n2s_rsi/README.md`。流转以程序返回的 `next` 为准，不能通过编辑看板、配置、SQLite、历史输出或图对改变判定。
+缺少入口或数据库时先找现有研究目录与备份，不能为恢复任务初始化空库。新机器的搭建步骤和完整规范在 `astra/engines/netlist2schematic/tools/n2s_rsi/README.md`。流转以程序返回的 `next` 为准，不能通过编辑看板、配置、SQLite、历史输出或图对改变判定。
 
-入口默认使用 `v2` 与 `research-v2`。上一版保留为 `rsi-v1.cmd`，不混用两套数据库。只看进度时用 `status` 或 `brief`，本地在线页为 `http://127.0.0.1:4180/`，离线页为 `research-v2/index.html`。用户要求开启时用 `serve`，Windows 后台启动需隐藏窗口。关闭用 `serve --stop`。看板随实验状态发布更新，没有五秒刷新或自动实验任务。
+入口默认使用 `astra` 与 `research-astra`。保留旧版 `rsi-v2.cmd` 和 `rsi-v1.cmd`，各版独立核验。只看进度时用 `status` 或 `brief`，本地在线页为 `http://127.0.0.1:4180/`，离线页为 `research-astra/index.html`。用户要求开启时用 `serve`，Windows 后台启动需隐藏窗口。关闭用 `serve --stop`。看板随实验状态发布更新，没有五秒刷新或自动实验任务。
 
 ## 继续迭代
 
-1. 读 `brief`、`research-v2/memory/experience.md` 和 `research-v2/memory/rejected.md`，确认当前研究算法提交、裁判、时间和剩余空间。以用户最新边界为准。已有实验先完成，不能开展平行替换。
+1. 读 `brief`、`research-astra/memory/experience.md` 和 `research-astra/memory/rejected.md`，确认当前研究算法提交、裁判、时间和剩余空间。以用户最新边界为准。已有实验先完成，不能开展平行替换。
 2. `run` 继续未完成工作。只有用户要求继续且暂停原因已解除时用 `resume`。`--max-cases N` 在电路之间暂停，`--minutes M` 是软上限。临近硬截止时预留一张图的最大时限及复核时间。退出码非零先找原因。`pause` 可由另一个终端请求。停止整轮才用 `stop --reason "具体原因"`。不得因结果不利而中断后重抽。
-3. `design-algorithm` 和 `diagnose-failures` 先用 `& $rsi compare --cases X001 X002` 查看程序实际建议的图号，用浏览器或截图实际读图。每轮一个通用假设。先考虑功能分区、有源骨架、接入关系、导线追踪以及可读的稀疏交叉。只在用户授权的引擎范围内开发，从 `current.algorithm.commit` 开独立工作树与分支，遵守项目 AGENTS.md。不要动 v2、framework、旧实验、主工作区、网页或算法 A。提交源码及针对性测试，只执行可信本地提交。不能按样例名称、器件号、网名特调或让生成器读取 GT 和历史结果。
+3. `design-algorithm` 和 `diagnose-failures` 先用 `& $rsi compare --cases X001 X002` 查看程序实际建议的图号，用浏览器或截图实际读图。每轮一个通用假设。先考虑功能分区、有源骨架、接入关系、导线追踪以及可读的稀疏交叉。只在用户授权的引擎范围内开发，从 `current.algorithm.commit` 开独立工作树与分支，遵守项目 AGENTS.md。不要动 astra、v2、framework、旧实验、主工作区、网页或算法 A。提交源码及针对性测试，只执行可信本地提交。不能按样例名称、器件号、网名特调或让生成器读取 GT 和历史结果。
 4. `design-judge` 先核查错误方向、选择性弃权、工程师历史偏好及判错例。固定图和生成器，写一份全新版本的规则 JSON 到研究目录外，例如 `proposals/`。改一项可解释规则，保留直接对照。不要见到确认集后回头调权重新宣称这批数据独立。R3.3 在导线追踪中计供电边界外附加线长，在整体组织中计有把握的输入输出方向。无证据记未知。历史开发集 178 族净正确数相对 R3.1 为 −1，尚未晋级。后续可用 `{"version":"ports-study-01","base":"r33","trace_max":12}` 这类单项配置，独立登记、复测、确认，不改原标准。
 5. 每个新提案先登记试跑，再 `run`。示例中的提交、假设和文件换成实际值，避免在 CMD 参数中使用 shell 元字符。
    - `& $rsi start algorithm --revision <本地提交> --hypothesis "改动及其可检验预期"`
@@ -43,9 +43,9 @@ $rsi = Join-Path $root 'rsi.cmd'
 
 `blind-read` 时 A、B、C 三份盲卷要隔离，最多 48 个变化电路族加各自控制题。禁止共享图号、方法身份、指标、GT、答案、过往偏好或期望结论。AI 读图属于代理证据。每次主任务的费用和数据授权单独核实，不能把之前获准的三次合成图测试沿用到正式请求。
 
-1. 首选已配置的三份 API 盲评。只用 `& $rsi credential` 检查是否配置，切勿打印、抄写、读取或传递密钥。需要更换时由操作者在终端运行 `& $rsi credential --set`。先执行 `& $rsi readers --round R编号` 获取剩余数量、状态未知题号和模型，此命令不发网络请求。每次只传一对盲化 PNG，独立请求且无历史上下文。
+1. 首选已配置的三份 API 盲评。A、B、C 均使用 `gpt-6.3-astra` 和 `reasoning.effort=max`，从 `status` 的 `visual_readers` 核对。旧模型授权不沿用。只用 `& $rsi credential` 检查是否配置，切勿打印、抄写、读取或传递密钥。需要更换时由操作者在终端运行 `& $rsi credential --set`。先执行 `& $rsi readers --round R编号` 获取剩余数量、状态未知题号和模型，此命令不发网络请求。每次只传一对盲化 PNG，独立请求且无历史上下文。
 2. 只有用户已明确允许传输本批图片，并已授权对应 API 费用，才可执行 `& $rsi readers --round R编号 --allow-requests N --minutes M`。N 不能超过剩余授权。配额用完或状态未知时不自动重发。核对回执和费用，取得对应题号的重试授权后才可显式指定 `--retry B001`。不混用 API 和外部答卷。
 3. 如选人工或独立会话，分给三名相互隔离、未看过结果的读图者。只给各自的一份 HTML 和读图规则。仅当用户或项目允许时安排独立子代理。每名读图者仅使用 `& $rsi sheet $form --start 1 --rows 2 --out $png` 查看像素和题号，逐页覆盖。不得读取实验库、HTML 源码、图形哈希、映射和预测。看主支路、成对关系、真实引脚、附件接入、标签、供电界外绕线及可信的信号走向。允许少量清楚的交叉换明显缩短。求证不了就选 U。L 选左，R 选右，T 相当。
 4. 表单可导出 JSON，独立会话也可用实际题号填写 `{"reader":"A","formHash":"...","answers":{"A001":{"vote":"L","reason":"具体观察"}}}`。协调者用 `& $rsi submit $reply --kind AI --reader session-01` 导入。三名会话 ID 不同，三张全是真人时才用 human。不得冒充真人、复制同份投票或把测试标为实测。无法取得独立读图时保存等待状态。
 
-完整命令、判定条款和离线复现方法见 `v2/engines/netlist2schematic/tools/n2s_rsi/README.md`。每次交付说明算法与裁判版本、样本数、证据、结果、退步、未决事项和看板路径。
+完整命令、判定条款和离线复现方法见 `astra/engines/netlist2schematic/tools/n2s_rsi/README.md`。每次交付说明算法与裁判版本、样本数、证据、结果、退步、未决事项和看板路径。

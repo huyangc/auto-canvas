@@ -96,7 +96,7 @@ def plan(trial):
     panel = trial["review"]
     total = (panel["size"] + panel["controls"]) * len(vision.READERS)
     return dict(
-        model=vision.MODEL,
+        **vision.profile(),
         readers=list(vision.READERS),
         calls=total,
         completed=count,
@@ -122,7 +122,8 @@ def verify(db, trial, bundle):
     calls = set()
     for job in trial["api"].values():
         check(
-            job["prompt"] == digest(vision.PROMPT.encode()) and job["model"] == vision.MODEL,
+            job["prompt"] == digest(vision.PROMPT.encode())
+            and all(job.get(k) == v for k, v in vision.profile().items()),
             "reader implementation changed",
         )
         if job["state"] == "received":
@@ -191,7 +192,7 @@ def run(db, state, rid, limit, *, retry=(), minutes=None):
                         number=k,
                         retry=k in require,
                         pixels=digest(image),
-                        model=vision.MODEL,
+                        **vision.profile(),
                         prompt=digest(vision.PROMPT.encode()),
                     )
                     vote, meta = vision.ask(image, channel=conn)
