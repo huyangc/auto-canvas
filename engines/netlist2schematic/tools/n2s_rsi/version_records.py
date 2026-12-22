@@ -1,0 +1,258 @@
+"""Allowlisted, replayable snapshots of research decisions. Raw evidence stays local."""
+
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime
+
+from n2s_judge.evidence import packed
+
+from . import model, vision
+from .version_git import public, require, valid
+
+BOUNDARIES = {"init", "start", "close", "rollback", "calibrate"}
+FOLDER = model.ENGINE_PATH + "/docs/rsi-history"
+
+
+def journal(db):
+    return [event for event in db.events if event["op"] in BOUNDARIES]
+
+
+def rule_file(ref):
+    require(ref == model.judge_ref(ref["spec"]), "unrecognized_judge")
+    doc = {"spec": ref["spec"], "resolved": model.rule(ref["spec"])}
+    public(packed(doc))
+    return {"rules/" + ref["id"] + ".json": doc}
+
+
+def pair(versions):
+    judge = versions["judge"]
+    sha = versions["algorithm"]["commit"]
+    require(valid(sha), "invalid_algorithm")
+    return {"algorithm": sha, "judge": judge["version"], "judge_id": judge["id"]}
+
+
+def measure(trial):
+    out = {"completed_cases": len(trial["done"])}
+    screen = trial.get("screen")
+    if screen and trial["axis"] == "algorithm":
+        out.update(
+            paired=screen["paired"],
+            changed=screen["changed"],
+            errors=len(screen["errors"]),
+            gains=screen["stats"]["decision"]["counts"],
+            timing_ratio=screen["timing"]["ratio"],
+            web_passed=(screen.get("web") or {}).get("passed"),
+        )
+    elif screen:
+        out.update(net_gain=screen["net_gain"], primary_families=screen["primary_families"])
+    if "votes" in trial:
+        out.update(visual=trial["votes"]["counts"], kind=trial["reader_kind"])
+    return out
+
+
+def checkpoint(number, rounds, current, human=None):
+    name = f"C{number:04}"
+    info = {"name": name, "after": rounds[-1]["id"], "active": pair(current), "rounds": list(rounds)}
+    lines = [
+        "# " + name + " · 正式算法轮阶段报告",
+        "",
+        f"算法版本 {info['active']['algorithm']}，量化裁判 {info['active']['judge']}。",
+        "",
+        "| 轮次 | 结果 | 完成 | 成品有变化 | 异常 | 用时比 |",
+        "| --- | --- | ---: | ---: | ---: | ---: |",
+    ]
+    for row in rounds:
+        m = row["metrics"]
+        ratio = m.get("timing_ratio")
+        t = "—" if ratio is None else f"{ratio:.3f}"
+        lines.append(
+            f"| [{row['id']}](../rounds/{row['id']}.json) | {row['outcome']} | {m['completed_cases']} "
+            f"| {m.get('changed', '—')} | {m.get('errors', '—')} | {t} |"
+        )
+    lines += ["", "用时比为新版本耗时除以参照版本耗时。成品有变化只统计差异，不代表视觉改善。", ""]
+    if human is None:
+        info["human"] = "pending"
+        lines.append("等待人工校准。")
+    else:
+        n = len(human["disagree"])
+        info["human"] = {"pairs": human["count"], "controls": human["controls"], "disagreements": n}
+        lines.append(
+            f"已完成 {human['count']} 组人工校准，另含 {human['controls']} 道控制题。有 {n} 组明确分歧。"
+        )
+    return {f"calibration/{name}.json": info, f"calibration/{name}.md": "\n".join(lines) + "\n"}
+
+
+def overview(current, checkout, rows, calibrations, at):
+    ref = pair(current)
+    lines = [
+        "# Netlist2Schematic 研究版本",
+        "",
+        (
+            f"最近一次研究事件发生于 {at}。当前研究基线为 `{ref['algorithm']}`。"
+            f" [量化裁判配置](rules/{ref['judge_id']}.json) · [框架和初始版本](study.json) · [当前指针](current.json)"
+        ),
+        "",
+    ]
+    if checkout != ref["algorithm"]:
+        lines += [f"当前目录展示待评算法 `{checkout}`，正式验收前继续保留原基线。", ""]
+    if rows:
+        lines += [
+            "## 最近 20 轮",
+            "",
+            "| 轮次 | 方向 | 范围 | 候选算法 | 候选裁判 | 结论 |",
+            "| --- | --- | --- | --- | --- | --- |",
+        ]
+        labels = {
+            "pilot": "试跑完成",
+            "promoted": "通过",
+            "rejected": "未通过",
+            "stopped": "中止",
+            "inconclusive": "证据不足",
+            None: "已登记",
+        }
+        for rid, item in list(rows.items())[-20:][::-1]:
+            v = item["proposed"]
+            axis = "算法" if item["axis"] == "algorithm" else "裁判"
+            scope = "正式" if item["scope"] == "full" else "先导"
+            result = "已回退" if item.get("reverted") else labels[item.get("outcome")]
+            lines.append(
+                f"| [{rid}](rounds/{rid}.json) | {axis} | {scope} | `{v['algorithm'][:10]}` "
+                f"| [{v['judge_id'][:10]}](rules/{v['judge_id']}.json) | {result} |"
+            )
+        lines += [
+            "",
+            (
+                "[全部轮次](rounds/) 保留每次假设、原始提交号、规则和汇总指标。"
+                "可用轮次记录中的 proposed.algorithm 提取当时测试的算法代码。"
+            ),
+            "",
+        ]
+    else:
+        lines += ["基线已登记，尚无实验轮次。", ""]
+    if calibrations:
+        key = f"C{calibrations:04}"
+        lines += [f"[最近一次阶段报告](calibration/{key}.md) · [全部阶段报告](calibration/)", ""]
+    lines += ["研究分支独立于 main。完整电路、个人意见和实验数据库仅在本机保存。", ""]
+    return "\n".join(lines)
+
+
+def snapshots(db, state):
+    """Rebuild historical boundaries as they were then, never leaking later votes into a start."""
+    current = state.init["initial"]
+    interval = state.policy["visual"]["calibration_interval"]
+    batch, number = [], 1
+    rows, checkpoints = {}, 0
+    for event in journal(db):
+        op, d = event["op"], event["data"]
+        rid = d.get("round", d.get("after", d.get("id")))
+        require(rid is None or re.fullmatch(r"R[0-9]{4,}", rid), "unexpected_round")
+        tag, change = None, None
+        files = {}
+        subject = "initialize"
+        if op == "init":
+            files.update(rule_file(current["judge"]))
+            files["study.json"] = {
+                "framework": state.init["framework"],
+                "registration": state.env["registration"],
+                "policy": state.policy["version"],
+                "initial": pair(current),
+                "readers": dict(**vision.profile(), seats=list(vision.READERS)),
+            }
+        elif op in ("start", "close"):
+            trial = state.runs[rid]
+            before = trial["before"]
+            require(before == current, "wrong_research_baseline")
+            axis = trial["axis"]
+            proposed = {**before, axis: trial["candidate"]}
+            summary = {
+                "id": rid,
+                "axis": axis,
+                "scope": trial["scope"],
+                "hypothesis": trial["goal"],
+                "before": pair(before),
+                "proposed": pair(proposed),
+                "registration": trial["seal"],
+                "from_pilot": trial["meta"].get("from_pilot"),
+                "started": trial["started"],
+                "total_cases": len(trial["cases"]),
+            }
+            if op == "start":
+                subject = f"{rid} {axis} {trial['scope']} proposal"
+                if axis == "algorithm":
+                    change = (pair(before)["algorithm"], pair(proposed)["algorithm"], False)
+                else:
+                    files.update(rule_file(trial["candidate"]))
+            else:
+                current = trial["after"]
+                outcome = trial["outcome"]
+                subject = f"{rid} {axis} {outcome}"
+                # The operator's free text, including a stop/rollback reason, stays on device.
+                summary.update(
+                    finished=event["at"],
+                    outcome=outcome,
+                    metrics=measure(trial),
+                    reasons=[] if outcome == "stopped" else trial["reasons"],
+                    after=pair(current),
+                )
+                if outcome == "promoted":
+                    require(
+                        trial["scope"] == "full"
+                        and trial["reader_kind"] in ("AI", "human")
+                        and not trial["reasons"]
+                        and current == proposed,
+                        "invalid_promotion",
+                    )
+                    tag = axis + "/" + rid
+                elif axis == "algorithm":
+                    change = (pair(before)["algorithm"], pair(proposed)["algorithm"], True)
+                if axis == "algorithm" and trial["scope"] == "full" and outcome != "stopped":
+                    batch.append({"id": rid, "outcome": outcome, "metrics": summary["metrics"]})
+                    if len(batch) == interval:
+                        files.update(checkpoint(number, batch, current))
+                        checkpoints = number
+            files[f"rounds/{rid}.json"] = rows[rid] = summary
+        elif op == "calibrate":
+            require(
+                len(batch) == interval and d["number"] == number and d["after"] == batch[-1]["id"],
+                "invalid_calibration",
+            )
+            files.update(checkpoint(number, batch, current, d))
+            tag = f"calibration/C{number:04}"
+            subject = f"{rid} {tag} complete"
+            number += 1
+            batch = []
+        elif op == "rollback":
+            previous = current
+            current = state.runs[rid]["before"]
+            subject = f"{rid} rollback"
+            rows[rid] = dict(rows[rid], reverted=True)
+            files[f"rounds/{rid}.json"] = rows[rid]
+            change = (pair(current)["algorithm"], pair(previous)["algorithm"], True)
+            files[f"rollbacks/{event['n']}.json"] = {
+                "round": rid,
+                "before": pair(previous),
+                "after": pair(current),
+            }
+        tree = change[1] if change and not change[-1] else pair(current)["algorithm"]
+        files["current.json"] = {
+            "event": op,
+            "round": rid,
+            "created": event["at"],
+            "framework": state.init["framework"],
+            "active": pair(current),
+            "checkout": tree,
+            "evidence": model.fingerprint(event),
+        }
+        files["README.md"] = overview(current, tree, rows, checkpoints, event["at"])
+        timestamp = int(datetime.fromisoformat(event["at"]).timestamp())
+        yield timestamp, subject, tag, change, files
+
+
+def serialize(value):
+    if not isinstance(value, str):
+        value = json.dumps(value, sort_keys=True, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+    raw = value.encode("utf-8")
+    public(raw)
+    return raw

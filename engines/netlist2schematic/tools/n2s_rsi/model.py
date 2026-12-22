@@ -119,7 +119,7 @@ def environment(study):
     )
 
 
-def initialize(db, study, framework):
+def initialize(db, study, framework, *, tracking=None):
     from .evidence import priorities
 
     check(not db.events, "lab exists")
@@ -133,7 +133,7 @@ def initialize(db, study, framework):
     notes = priorities(study, cohorts(study), rule("r31"))
     db.record(
         "init",
-        dict(study=str(study), env=env, initial=initial, framework=framework),
+        dict(study=str(study), env=env, initial=initial, framework=framework, tracking=tracking),
         {"original-check": checkup_result, "diagnosis": notes},
     )
 

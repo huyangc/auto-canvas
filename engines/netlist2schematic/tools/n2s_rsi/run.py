@@ -19,16 +19,19 @@ if __package__ in ("", None):
 
 from n2s_judge.evidence import check, packed
 from n2s_judge.release import read
-from n2s_rsi import controller, dashboard, guidance, model, reading, storage
+from n2s_rsi import controller, dashboard, guidance, model, reading, storage, versioning
 
 
 def parser():
     cli = argparse.ArgumentParser(
-        description="Netlist2Schematic 双循环实验。默认离线，只有显式授权的 readers 请求发送盲评像素。"
+        description="Netlist2Schematic 双循环实验。登记了 Git 同步的实验库会推送版本摘要。付费盲评须单独授权。"
     )
     cli.add_argument("--home", default=os.getenv("N2S_RSI_HOME"), type=Path, help="独立实验目录")
     s = cli.add_subparsers(dest="command", required=True)
-    s.add_parser("init", help="登记原始研究和版本").add_argument("--study", type=Path, required=True)
+    init = s.add_parser("init", help="登记原始研究和版本")
+    init.add_argument("--study", type=Path, required=True)
+    init.add_argument("--track-origin", action="store_true", help="为本库启用独立的 GitHub 研究分支")
+    s.add_parser("sync", help="核对并补推本库已登记的研究版本，不运行实验")
     for name, msg in (
         ("status", "进度和下一步"),
         ("brief", "下一轮任务和历史经验"),
@@ -51,7 +54,9 @@ def parser():
     start.add_argument("axis", choices=("algorithm", "judge"))
     start.add_argument("--scope", choices=("pilot", "full"), default="pilot")
     start.add_argument("--hypothesis", required=True, help="一项可检验的假设")
-    start.add_argument("--revision", help="本地生成算法的 Git SHA")
+    source = start.add_mutually_exclusive_group()
+    source.add_argument("--revision", help="本地生成算法的 Git SHA")
+    source.add_argument("--commit-staged", type=Path, help="提交独立算法工作树已暂存的引擎源码与测试")
     start.add_argument("--cases", nargs="+", help="算法试跑的样本，默认分层选择")
     start.add_argument("--proposal", help="独立裁判规则 JSON 或 r30、r31、r32、r33")
     start.add_argument("--pairs", type=Path, help="裁判完整验证的未读图对清单")
@@ -167,7 +172,8 @@ def execute(o):
                 not storage.resources(home, read(model.CONFIG)["limits"])["risks"],
                 "insufficient resources",
             )
-            model.initialize(db, o.study, framework)
+            tracking = versioning.register(home) if o.track_origin else None
+            model.initialize(db, o.study, framework, tracking=tracking)
         state = model.State(db)
         if cmd in ("status", "brief"):
             return guidance.status(db, state, brief=cmd == "brief")
@@ -178,6 +184,12 @@ def execute(o):
         if cmd not in ("init", "stop"):
             controller.preflight()
             state.compatible()
+        if cmd == "sync":
+            check(state.init.get("tracking"), "this lab was initialized without remote tracking")
+            result = versioning.sync(db, state, force_check=True)
+            project(db, state)
+            dashboard.snapshot(db, state)
+            return result
         if cmd == "tidy":
             return dict(
                 **reading.tidy(db, state), resources=storage.resources(home, state.policy["limits"])
@@ -202,6 +214,7 @@ def execute(o):
                 o.scope,
                 o.hypothesis,
                 revision=o.revision,
+                staged=o.commit_staged,
                 proposal=o.proposal,
                 cases=o.cases,
                 pairs=o.pairs,
@@ -221,9 +234,11 @@ def execute(o):
                 )
             finally:
                 if o.allow_requests:
+                    if not state.active:
+                        versioning.sync(db, state)
                     project(db, state)
                     dashboard.snapshot(db, state)
-            return dict(**result, next=guidance.advice(db, state))
+            return dict(**result, next=guidance.advice(db, state), remote=versioning.status(db, state))
         elif cmd == "calibrate":
             from n2s_rsi import calibration
 
@@ -244,6 +259,8 @@ def execute(o):
             state.rollback(db, o.reason)
         elif cmd == "report" and state.active and state.active["phase"] == "reading":
             reading.expose(db, state.active)
+        if cmd != "report":
+            versioning.sync(db, state)
         project(db, state)
         dashboard.snapshot(db, state)
         return guidance.status(db, state)
@@ -272,7 +289,7 @@ def main(args=None):
         sys.stderr.buffer.write(packed(dict(error=str(exc), type=type(exc).__name__)) + b"\n")
         return 2
     sys.stdout.buffer.write(packed(result) + b"\n")
-    return 0
+    return 3 if o.command == "sync" and (result["error"] or result["pending"]) else 0
 
 
 if __name__ == "__main__":

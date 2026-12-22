@@ -1,4 +1,4 @@
-"""One checkpointable experiment at a time. No git branch or deployment is modified."""
+"""One checkpointable experiment at a time. Staged work must be explicitly selected."""
 
 from __future__ import annotations
 
@@ -37,6 +37,7 @@ def begin(
     hypothesis,
     *,
     revision=None,
+    staged=None,
     proposal=None,
     cases=None,
     pairs=None,
@@ -46,18 +47,30 @@ def begin(
 
     check(not calibration.due(state), "finish human calibration first")
     check(not state.active, "resume or close the current round")
+    from . import versioning
+
+    if staged is not None:
+        check(
+            axis == "algorithm" and not revision and state.init.get("tracking"),
+            "use --commit-staged only for a tracked algorithm lab without --revision",
+        )
+        versioning.public(model.explain(hypothesis).encode())
     rid = f"R{len(state.runs) + 1:04}"
     meta = {"framework": solver.checkout_id()}
     if parent:
         meta["from_pilot"] = parent
     blobs = {}
+    prepared = None
     if axis == "algorithm":
         check(
-            revision and not (pairs or proposal),
-            "algorithm requires only --revision and optional pilot --cases",
+            (revision or staged is not None) and not (pairs or proposal),
+            "algorithm requires --revision or --commit-staged and optional pilot --cases",
         )
         ids, meta["timing"] = evidence.allowed_ids(state, cases, scope)
         meta["custom_cases"] = bool(cases)
+        if staged is not None:
+            prepared = versioning.Git().staged(staged, state.current["algorithm"]["commit"], rid)
+            revision = prepared.commit
         spec = solver.candidate_ref(revision, scope, state.current["algorithm"], rid)
         identity = spec["source"]
     else:
@@ -102,6 +115,9 @@ def begin(
                 continue
             unexposed = t.get("outcome") in {"stopped", "inconclusive"} and "review" not in t
             check(unexposed, "a full trial already tested this change against this reference")
+    versioning.preflight(state, hypothesis, spec, axis)
+    if prepared:
+        prepared.finish(rid)
     return state.start(db, axis, scope, hypothesis, spec, ids, meta, evidence=blobs)
 
 

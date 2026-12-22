@@ -534,6 +534,22 @@
       '磁盘剩余 ' + format(stats.free_disk_mib / 1024) + ' GiB',
     ])
       add($('system'), 'span', value, 'pill')
+    if (d.remote.enabled) {
+      const r = d.remote
+      const note = r.error
+        ? 'Git 同步待核对 · ' + r.error
+        : r.pending
+          ? 'Git 待同步 ' + r.pending + ' 条'
+          : 'Git 已核验 · ' + r.head.slice(0, 8) + ' · 标签 ' + r.tags
+      const badge = add($('system'), r.head ? 'a' : 'span', note, 'pill')
+      if (r.head) {
+        badge.href = 'https://github.com/huyangc/auto-canvas/tree/' + r.branch + '/engines/netlist2schematic/docs/rsi-history'
+        badge.target = '_blank'
+        badge.rel = 'noopener noreferrer'
+      }
+      badge.title = r.branch + (r.verified_at ? ' · ' + new Date(r.verified_at).toLocaleString('zh-CN') : '')
+      if (r.error || r.pending) line($('system'), '本地记录已保存。待同步 ' + r.pending + ' 条，可用 rsi.cmd sync 补推。')
+    }
     if (stats.risks.length) line($('system'), '资源预警　' + stats.risks.join(' / '))
     if (human) {
       const link = add($('system'), 'a', '打开人工校准卷')
@@ -593,7 +609,7 @@
       const feed = new EventSource('/events')
       feed.onopen = () => txt('live', '已连接 · 每轮更新')
       feed.onmessage = (e) => {
-        if (e.data !== d.tip) location.reload()
+        if (e.data !== d.snapshot_id) location.reload()
       }
       feed.onerror = () => txt('live', '连接中断 · 等待本机服务')
     }

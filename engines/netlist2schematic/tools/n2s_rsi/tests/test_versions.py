@@ -1,0 +1,393 @@
+"""Real temporary Git remotes. No live network, real votes, or changes to a production ref."""
+
+import json
+import unittest
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from n2s_judge.release import read
+from n2s_rsi import controller, model, run, solver, storage, version_git
+from n2s_rsi import versioning as v
+from n2s_rsi.version_git import Blocked, Git
+from n2s_rsi.version_records import FOLDER
+
+CODE = model.ENGINE_PATH + "/run_flow.py"
+TEST = model.ENGINE_PATH + "/tests/test_layout.py"
+FRAME = "N2Simprove-by-zsh-rsi-test"
+HIDDEN = "do not publish any of these private notes"
+
+
+class GitHistory(unittest.TestCase):
+    def setUp(self):
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        self.tmp = root = Path(stack.enter_context(TemporaryDirectory())).resolve()
+        self.git, self.remote = g, remote = Git(root / "framework"), Git(root / "test.git")
+        self.work = Git(root / "candidate")
+        g.root.mkdir()
+        remote.root.mkdir()
+        remote.run("init", "--bare", "-q", "-b", "main")
+        g.run("init", "-q", "-b", FRAME)
+        (g.root / CODE).parent.mkdir(parents=True)
+        (g.root / CODE).write_bytes(b"baseline\n")
+        g.run("add", "--", CODE)
+        g.run("commit", "-m", "trusted test base", identity=True)
+        self.base = g.text("rev-parse", "HEAD")
+        # Absolute path to a bare test repo, never the production origin.
+        g.run("remote", "add", "origin", remote.root.as_posix())
+        g.run("push", "origin", "HEAD:refs/heads/main", "HEAD:refs/heads/" + FRAME)
+        g.run("worktree", "add", "-q", "-b", "rsi-work/pilot", str(self.work.root), self.base)
+        stack.enter_context(patch.object(version_git, "ORIGIN", remote.root.as_posix()))
+        stack.enter_context(patch.object(v, "Git", return_value=g))
+        stack.enter_context(patch.object(solver, "ROOT", g.root))
+        self.home = root / "data"
+        self.home.mkdir()
+        db = self.db = stack.enter_context(storage.Ledger(self.home, new=True))
+        initial = {
+            "algorithm": {"commit": self.base, "basis": "study"},
+            "judge": model.judge_ref("r31"),
+        }
+        db.record(
+            "init",
+            {
+                "tracking": v.register(self.home),
+                "study": str(root),
+                "initial": initial,
+                "framework": self.base,
+                "env": {"policy": read(model.CONFIG), "registration": "0" * 64},
+            },
+            {"not-public": {"payload": HIDDEN}},
+        )
+        self.state = model.State(db)
+        self.branch = "refs/heads/" + v.branch(db)
+        self.tags = "refs/tags/" + v.tag_prefix(db)
+
+    def write(self, path, body):
+        p = self.work.root / path
+        p.parent.mkdir(exist_ok=True, parents=True)
+        p.write_bytes(body)
+        self.work.run("add", "--", path)
+
+    def sync(self, **kwargs):
+        result = v.sync(self.db, self.state, **kwargs)
+        self.assertIsNone(result["error"], result)
+        self.assertEqual(result["pending"], 0)
+        self.assertEqual(result["head"], self.remote.text("rev-parse", self.branch))
+        self.assertEqual(self.remote.text("rev-parse", "main"), self.base)
+        return result
+
+    def doc(self, path, ref=None):
+        return json.loads(self.remote.run("show", (ref or self.branch) + ":" + FOLDER + "/" + path))
+
+    def close(self, ok=True):
+        # Mechanical journal-transition fixtures, only inside the temporary test lab.
+        state, db = self.state, self.db
+        screen = {
+            "reasons": [] if ok else ["weak_family_evidence"],
+            "paired": 0,
+            "changed": 0,
+            "errors": {},
+            "stats": {"decision": {"counts": {}}},
+            "timing": {"ratio": None},
+            "net_gain": 0,
+            "primary_families": 1,
+        }
+        state.write(db, "screen", summary=screen)
+        if ok:
+            state.write(db, "review", receipt={}, families=[])
+            for who in "ABC":
+                state.write(db, "reader", form=who, kind="AI", identity=HIDDEN)
+            state.write(
+                db, "votes", summary={"kind": "AI", "counts": {"B": 1}, "reasons": [], "miss": 0}
+            )
+        state.write(db, "close", outcome="promoted" if ok else "rejected", reasons=screen["reasons"])
+
+    def test_staged_engine_recover_exact_source_then_rollback_without_erasing_tag(self):
+        self.sync()
+        self.write(CODE, b"proposal = 1\n")
+        self.write(TEST, b"assert 1\n")
+        (self.work.root / "untracked.txt").write_text(HIDDEN)
+        with patch.object(controller.evidence, "allowed_ids", return_value=([], [])):
+            controller.begin(
+                self.db, self.state, "algorithm", "full", "improve rails", staged=self.work.root
+            )
+        candidate = self.state.active["candidate"]["commit"]
+        self.assertEqual(candidate, self.work.text("rev-parse", "HEAD"))
+        first = self.sync()
+        self.assertEqual(first["tags"], 0)
+        self.assertEqual(self.doc("current.json")["checkout"], candidate)
+        self.assertEqual(self.doc("current.json")["active"]["algorithm"], self.base)
+        self.assertEqual(self.remote.text("show", candidate + ":" + CODE), "proposal = 1")
+        self.close()
+        tag = self.tags + "algorithm/R0001"
+        accepted = self.sync()
+        self.assertEqual(accepted["tags"], 1)
+        self.assertEqual(accepted["head"], self.remote.text("rev-parse", tag))
+        self.assertEqual(self.doc("current.json", tag)["active"]["algorithm"], candidate)
+        self.assertEqual(self.remote.text("show", tag + ":" + TEST), "assert 1")
+        self.state.rollback(self.db, HIDDEN)
+        last = self.sync()
+        self.assertEqual(last["head"], self.sync(force_check=True)["head"])
+        self.assertEqual(self.remote.text("show", self.branch + ":" + CODE), "baseline")
+        self.assertEqual(self.remote.text("show", tag + ":" + CODE), "proposal = 1")
+        self.assertEqual(
+            self.remote.text("rev-list", "--count", "--first-parent", self.base + ".." + self.branch),
+            "4",
+        )
+        self.assertNotIn(HIDDEN.encode(), self.remote.run("archive", self.branch))
+        self.assertFalse(self.remote.text("ls-tree", self.branch, TEST))
+        self.assertEqual(self.git.text("rev-parse", "HEAD"), self.base)
+        self.assertEqual(self.git.text("status", "--porcelain"), "")
+
+    def test_judge_and_every_fifth_completed_algorithm_with_private_human_answers(self):
+        db, state = self.db, self.state
+        state.start(db, "judge", "full", "judge test", model.judge_ref("r33"), [])
+        self.close()
+        state.start(db, "algorithm", "pilot", "diagnostic", {"commit": self.base}, [])
+        state.write(db, "close", outcome="stopped", reasons=[HIDDEN])
+        for i in range(5):
+            state.start(db, "algorithm", "full", "algorithm test", {"commit": self.base}, [])
+            self.close(ok=False)
+        result = self.sync()
+        self.assertEqual(result["tags"], 1)
+        self.assertEqual(self.doc("calibration/C0001.json")["human"], "pending")
+        self.assertEqual(self.doc("calibration/C0001.json")["after"], "R0007")
+        ref = self.tags + "judge/R0001"
+        judge = self.doc("current.json", ref)["active"]["judge_id"]
+        self.assertEqual(self.doc("rules/" + judge + ".json", ref)["resolved"], model.rule("r33"))
+        db.record(
+            "calibrate",
+            {"after": "R0007", "number": 1, "count": 8, "controls": 2, "disagree": [HIDDEN]},
+            {"human/R0007": {"reply": HIDDEN}},
+        )
+        self.state = model.State(db)
+        self.assertEqual(self.sync()["tags"], 2)
+        tag = self.tags + "calibration/C0001"
+        snapshot = self.doc("calibration/C0001.json", tag)
+        self.assertEqual(snapshot["human"], {"pairs": 8, "controls": 2, "disagreements": 1})
+        self.assertEqual(len(snapshot["rounds"]), 5)
+        self.assertNotIn(HIDDEN.encode(), self.remote.run("archive", self.branch))
+        self.assertNotIn(str(self.tmp).encode(), self.remote.run("archive", self.branch))
+        self.assertEqual(self.remote.text("tag", "--list").splitlines(), [tag[10:], ref[10:]])
+
+    def test_failure_then_replay_is_idempotent_and_takes_no_votes(self):
+        init = self.sync()
+        self.state.start(self.db, "judge", "pilot", "pilot check", model.judge_ref("r32"), [])
+        # Accepted by the remote but the response disappears. Rebuild the same exact commit.
+        real = Git.run
+
+        def lose_reply(git, *args, **kw):
+            raw = real(git, *args, **kw)
+            if args[0] == "push":
+                raise Blocked("remote_unconfirmed")
+            return raw
+
+        with patch.object(Git, "run", lose_reply):
+            receipt = v.sync(self.db, self.state)
+        self.assertEqual(receipt["pending"], 1)
+        self.assertEqual(receipt["head"], init["head"])
+        self.assertEqual(receipt["error"], "remote_unconfirmed")
+        accepted = self.remote.text("rev-parse", self.branch)
+        self.assertEqual(receipt["local"], accepted)
+        self.assertEqual(self.sync()["head"], accepted)
+        self.state.write(self.db, "close", outcome="stopped", reasons=[HIDDEN])
+        with patch.object(Git, "run", side_effect=Blocked("local_git_unavailable")):
+            self.assertEqual(v.sync(self.db, self.state)["pending"], 1)
+        self.assertEqual(self.remote.text("rev-parse", self.branch), accepted)
+        self.assertEqual(self.sync()["tags"], 0)
+        (self.home / v.RECEIPT).unlink()
+        again = self.sync()
+        self.assertEqual(
+            self.remote.text("rev-list", "--count", "--first-parent", self.base + ".." + again["head"]),
+            "3",
+        )
+        self.assertEqual(len(self.db.events), 3)
+        with patch.object(Git, "run", side_effect=AssertionError("must be offline")):
+            self.assertEqual(v.status(self.db, self.state), again)
+            self.assertEqual(v.sync(self.db, self.state), again)
+
+    def test_different_remote_history_or_tag_cannot_be_overwritten(self):
+        init = self.sync()
+        self.state.start(self.db, "judge", "full", "test protected tag", model.judge_ref("r32"), [])
+        self.close()
+        tag = self.tags + "judge/R0001"
+        self.remote.run("update-ref", tag, self.base)
+        self.assertEqual(v.sync(self.db, self.state)["error"], "remote_tag_conflict")
+        self.assertEqual(self.remote.text("rev-parse", tag), self.base)
+        self.assertEqual(self.remote.text("rev-parse", self.branch), init["head"])
+        other = self.remote.text(
+            "commit-tree", self.base + "^{tree}", "-p", init["head"], "-m", "concurrent", identity=True
+        )
+        self.remote.run("update-ref", self.branch, other)
+        receipt = v.sync(self.db, self.state)
+        self.assertEqual(receipt["error"], "remote_history_conflict")
+        self.assertEqual(receipt["pending"], 2)
+        self.assertEqual(self.remote.text("rev-parse", self.branch), other)
+        self.assertEqual(self.remote.text("rev-parse", "main"), self.base)
+
+    def test_reject_unrelated_ancestors_scope_and_secrets_before_registration(self):
+        git, work, state = self.git, self.work, self.state
+        with self.assertRaisesRegex(Blocked, "sensitive"):
+            v.preflight(state, "a token " + "sk-" + "x" * 32, model.judge_ref("r33"), "judge")
+        self.write(CODE, b"password = 'secret string'\n")
+        with self.assertRaisesRegex(Blocked, "sensitive"):
+            git.staged(work.root, self.base, "R0001")
+        self.assertEqual(work.text("rev-parse", "HEAD"), self.base)
+        self.write(CODE, b"harmless = True\n")
+        self.write("packages/editor/changed.py", b"not_this_repo_area = True\n")
+        with self.assertRaisesRegex(Blocked, "outside_engine_source"):
+            git.staged(work.root, self.base, "R0001")
+        work.run("commit", "-qm", "hidden parent", identity=True)
+        first = work.text("rev-parse", "HEAD")
+        with self.assertRaisesRegex(Blocked, "outside_engine_source"):
+            git.revisions([(self.base, first)])
+        work.run("rm", "-q", "packages/editor/changed.py")
+        work.run("commit", "-qm", "remove it", identity=True)
+        with self.assertRaisesRegex(Blocked, "expected_one_commit"):
+            git.revisions([(self.base, work.text("rev-parse", "HEAD"))])
+        self.assertEqual(len(self.db.events), 1)
+        self.assertFalse(self.remote.text("branch", "--list", v.branch(self.db)))
+
+    def test_readonly_and_foreign_destinations_cannot_publish(self):
+        with self.assertRaisesRegex(Blocked, "use_separate"):
+            self.git.staged(self.git.root, self.base, "R0001")
+        self.git.run("remote", "set-url", "--push", "origin", (self.tmp / "other.git").as_posix())
+        with self.assertRaisesRegex(Blocked, "wrong_origin"):
+            v.register(self.home)
+        failed = v.sync(self.db, self.state)
+        self.assertEqual(failed["error"], "wrong_origin")
+        self.assertEqual(failed["pending"], 1)
+        self.assertFalse(self.remote.text("branch", "--list", v.branch(self.db)))
+        with (
+            patch.dict(self.state.init, {"tracking": None}),
+            patch.object(Git, "run", side_effect=AssertionError),
+        ):
+            self.assertEqual(v.sync(self.db, self.state), {"enabled": False})
+        with patch.dict(self.state.init["tracking"], {"home": str(self.tmp / "copy")}):
+            self.assertEqual(v.sync(self.db, self.state)["error"], "use_original_lab_for_sync")
+
+    def test_cli_start_stop_and_verify_do_not_duplicate_versions(self):
+        def call(*args):
+            return run.execute(run.parser().parse_args(["--home", str(self.home), *args]))
+
+        # Stand in only for the large local study, still exercise real CLI, SQLite and Git.
+        with (
+            patch.object(controller, "preflight"),
+            patch.object(model.State, "compatible"),
+            patch.object(run.dashboard, "snapshot"),
+            patch.object(run.guidance, "advice", return_value={}),
+            patch.object(storage, "resources", return_value={"risks": []}),
+        ):
+            self.write(CODE, b"new_version = 2\n")
+            with patch.object(controller.evidence, "allowed_ids", return_value=(["example"], [])):
+                started = call(
+                    "start",
+                    "algorithm",
+                    "--commit-staged",
+                    str(self.work.root),
+                    "--hypothesis",
+                    "try a more compact layout",
+                )
+            self.assertEqual(started["remote"]["pending"], 0)
+            self.assertEqual(self.remote.text("show", self.branch + ":" + CODE), "new_version = 2")
+            self.assertEqual(self.doc("rounds/R0001.json")["hypothesis"], "try a more compact layout")
+            with patch.object(v, "sync", side_effect=AssertionError):
+                self.assertEqual(call("status")["remote"], started["remote"])
+                self.assertEqual(len(call("history")), 1)
+                call("report")
+            stopped = call("stop", "--reason", HIDDEN)
+            self.assertEqual(stopped["remote"]["tags"], 0)
+            self.assertEqual(self.remote.text("show", self.branch + ":" + CODE), "baseline")
+            self.assertNotIn(HIDDEN.encode(), self.remote.run("archive", self.branch))
+            self.assertEqual(call("sync")["head"], stopped["remote"]["head"])
+            j = call("start", "judge", "--proposal", "r32", "--hypothesis", "judge version")
+            self.assertEqual(j["remote"]["pending"], 0)
+            ref = self.doc("rounds/R0002.json")["proposed"]["judge_id"]
+            self.assertEqual(self.doc(f"rules/{ref}.json")["spec"], "r32")
+
+    def test_stage_is_compare_and_swap_and_ignores_untracked_files(self):
+        self.write(CODE, b"first = True\n")
+        plan = self.git.staged(self.work.root, self.base, "R0001")
+        self.write(CODE, b"someone_else_edited = True\n")
+        with self.assertRaisesRegex(Blocked, "index_changed"):
+            plan.finish("R0001")
+        self.assertEqual(self.work.text("rev-parse", "HEAD"), self.base)
+        self.work.run("switch", "-q", "-c", "unrelated")
+        with self.assertRaisesRegex(Blocked, "protected_branch"):
+            self.git.staged(self.work.root, self.base, "R0001")
+        self.assertEqual(self.work.text("show", ":" + CODE), "someone_else_edited = True")
+
+    def test_no_publication_of_blind_material_and_no_tags_on_pilot(self):
+        self.state.start(self.db, "judge", "pilot", "single parameter", model.judge_ref("r33"), [])
+        self.sync()
+        self.state.write(
+            self.db,
+            "screen",
+            summary={
+                "reasons": [],
+                "net_gain": 3,
+                "primary_families": 33,
+                "panels": {"held_out": HIDDEN},
+            },
+        )
+        self.state.write(self.db, "close", outcome="pilot", reasons=["pilot_no_promotion"])
+        result = self.sync()
+        self.assertEqual(result["tags"], 0)
+        self.assertEqual(self.doc("rounds/R0001.json")["metrics"]["net_gain"], 3)
+        self.assertEqual(self.doc("current.json")["active"]["judge"], "R3.1")
+        self.assertIn("R0001", self.remote.text("show", self.branch + ":" + FOLDER + "/README.md"))
+        self.assertNotIn(HIDDEN.encode(), self.remote.run("archive", self.branch))
+        self.assertEqual(
+            self.remote.text("rev-list", "--count", "--first-parent", self.base + ".." + self.branch),
+            "3",
+        )
+
+    def test_no_prior_data_leaks_on_wrong_remote_or_unstageable_content(self):
+        self.write(model.ENGINE_PATH + "/tests/report.svg", b"<svg/>")
+        with self.assertRaisesRegex(Blocked, "outside_engine_source"):
+            self.git.staged(self.work.root, self.base, "R0001")
+        self.assertEqual(self.work.text("rev-parse", "HEAD"), self.base)
+        self.assertEqual(self.remote.text("rev-parse", "main"), self.base)
+        with self.assertRaisesRegex(Blocked, "sensitive"):
+            version_git.public(b"binary\x00content")
+        with self.assertRaisesRegex(Blocked, "sensitive"):
+            version_git.public(b"data:image/png;base64," + b"x" * 50)
+
+    def test_batched_audit_and_clean_clone_restore_the_original_commit(self):
+        pairs = []
+        parent = self.base
+        for i in range(9):
+            self.write(CODE, f"new_{i} = {i}\n".encode())
+            self.work.run("commit", "-qm", f"candidate {i}", identity=True)
+            child = self.work.text("rev-parse", "HEAD")
+            pairs.append((parent, child))
+            parent = child
+        with patch.object(Git, "run", autospec=True, side_effect=Git.run) as calls:
+            audit = self.git.revisions([*pairs, *pairs])
+            self.assertEqual(calls.call_count, 8)
+        self.assertEqual(list(audit), pairs)
+        for parent, child in pairs:
+            self.assertEqual(audit[(parent, child)][0][0], CODE.encode())
+        sha = pairs[0][1]
+        self.state.start(self.db, "algorithm", "pilot", "reconstruct the source", {"commit": sha}, [])
+        self.state.write(self.db, "close", outcome="stopped", reasons=[HIDDEN])
+        self.sync()
+        # The stopped candidate isn't at branch tip. The clone must still have its code.
+        clone = Git(self.tmp / "clone")
+        self.git.run(
+            "clone",
+            "-q",
+            "--no-local",
+            "--no-checkout",
+            "--single-branch",
+            "--branch",
+            v.branch(self.db),
+            self.remote.root.as_posix(),
+            str(clone.root),
+        )
+        self.assertEqual(clone.text("show", sha + ":" + CODE), "new_0 = 0")
+        self.assertEqual(clone.text("show", "HEAD:" + CODE), "baseline")
+        self.assertEqual(clone.text("rev-list", "--count", "--first-parent", self.base + "..HEAD"), "3")
+        self.assertEqual(clone.text("rev-list", "--count", self.base + "..HEAD"), "4")

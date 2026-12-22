@@ -191,12 +191,17 @@ def description(state, r):
     return doc
 
 
+def snapshot_id(out):
+    return model.fingerprint([out["tip"], out["remote"]]) if out["remote"]["enabled"] else out["tip"]
+
+
 def render(db, state, preview, *, target=None, caption=""):
     out = g.status(db, state)
     ledger = [description(state, r) for r in reversed(state.runs.values())]
     origin = db.read("original-check")
     data = dict(
         **out,
+        snapshot_id=snapshot_id(out),
         progress=ledger,
         examples=preview,
         resources=storage.resources(db.home, state.policy["limits"]),
@@ -265,7 +270,7 @@ def snapshot(db, state, *, pictures=None):
                 packed(dict(algorithm=key, digest=model.fingerprint(pictures), images=pictures)),
             )
     render(db, state, pictures, caption=last["id"] + " · 最近算法实验" if last else "")
-    viewer.publish(db.home, db.tip)
+    viewer.publish(db.home, snapshot_id(out))
 
 
 def compare(db, state, trial, keys):

@@ -261,7 +261,10 @@ def advice(db, state):
 
 
 def status(db, state, *, brief=False):
+    from . import versioning
+
     result = {
+        "remote": versioning.status(db, state),
         **state.digest(),
         "tip": db.tip,
         "framework": state.init["framework"],
