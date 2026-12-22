@@ -138,3 +138,8 @@ resolver. Switch conduction pins can introduce another driver and make
 the path uncertain. Five synthetic cases reproduced these situations
 and passed after the fix. Two more crossing diagnostics changed with
 no change to fixed preferences.
+
+Driver inference checks the complete logical signal for remote channel,
+block, switch and input sources. A remote receiver alone still permits
+an inferred drive, and the crossing must be on the local physical path.
+This change preserves all 269 fixed scores from the preceding round.

@@ -3124,8 +3124,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
     ambiguous. For an amplifier either channel end may be the unique driver.
     Source ends do not establish stage alignment. Respect explicit
     interface directions. A passive or undeclared port can drive a
-    receiver tree without an active driver unless the port represents
-    an output or a named clock or bias control. Ignore ambiguous drivers,
+    receiver tree only when its entire logical signal is undriven.
+    Exclude outputs and named clock or bias controls from this inference.
+    Ignore ambiguous drivers,
     cyclic route graphs, unrelated tap branches, rail crossings and
     exempt cross-coupled feedback. Count a point only once even if both
     signals carry controls. These terms use the normal per-device scale

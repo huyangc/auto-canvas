@@ -92,7 +92,7 @@ function driveNode(model: ContactModel) {
 // path. Inspect just the unique conductor run to each receiver.
 export function controlCrossings(
   model: ContactModel,
-  { drives, treeAt, switchInputs, switched }: SignalGroups,
+  { drives, treeAt, switchInputs, switched, controlDrivers }: SignalGroups,
   lines: readonly RouteGeometryPair[],
   hits: readonly SignalCrossingV2[],
 ) {
@@ -110,6 +110,12 @@ export function controlCrossings(
     ),
   );
 
+  const externallyDriven = new Set<string>();
+  for (const [id, direction] of terminals) {
+    if (direction !== "input" && direction !== "inout") continue;
+    const net = model.logical.pinNet(id, "P");
+    if (net) externallyDriven.add(net);
+  }
   for (const device of model.document.instances) {
     if (!device.placement || !isSignalPortV2(device)) continue;
     const tree = treeAt(device.id, "P");
@@ -121,16 +127,13 @@ export function controlCrossings(
       if (direction !== "input") continue;
     } else {
       // A generic SPICE port may feed control pins with passive roles.
-      // Infer an inlet only on a tree with no active driver. Receivers
-      // are checked below, including the separate switch controls.
-      const role = model.logical.byNet.get(net);
-      const drive = drives.get(tree);
+      // Infer an inlet only when the whole signal lacks a driver.
+      // Receivers are checked on the physical tree below.
       if (
-        role === "output" ||
+        model.logical.byNet.get(net) === "output" ||
         names.netMatches(net, BIAS_CONTROL_PORT_NAME) ||
-        drive?.outputs.length ||
-        drive?.channels.length ||
-        drive?.sourceEnds.length
+        controlDrivers.has(net) ||
+        externallyDriven.has(net)
       )
         continue;
     }

@@ -700,3 +700,51 @@ it.each([
     });
   },
 );
+
+it.each([
+  ["nmos", "S", 0],
+  ["nmos", "D", 0],
+  ["nmos", "G", 1],
+  ["opamp", "OUT", 0],
+  ["externally-controlled-switch", "P", 0],
+  ["externally-controlled-switch", "CTRL", 1],
+  ["port", "P", 0],
+] as const)(
+  "checks logical drivers on other trees before inferring a port near %s.%s",
+  (symbolId, pinName, expected) => {
+    const d = tappedDrive();
+    Object.assign(d.netlist!.terminals[0]!, {
+      direction: "passive",
+      name: "trigger",
+    });
+    d.instances.push({ id: "remote", symbolId, placement: null });
+    place(d, "remote", -320, 250);
+    d.nets.push({
+      id: "island",
+      terminals: [{ instanceId: "remote", pinName }],
+    });
+    if (symbolId === "port")
+      d.netlist!.terminals.push({
+        id: "external",
+        name: "otherInput",
+        direction: "input",
+        netId: "island",
+        interfaceInstanceIds: ["remote"],
+      });
+    expect(score(d).details.controlCrossings).toBe(1);
+    if (symbolId === "port") d.netlist!.terminals[1]!.name = "trigger";
+    for (const netId of ["inlet", "island"])
+      d.connectivityEvidence.push({
+        id: "alias-" + netId,
+        kind: "name-claim",
+        netId,
+        name: "trigger",
+        scope: "global",
+        owner: { kind: "global-declaration", sourceNetId: netId },
+      });
+    expect(score(d).details).toMatchObject({
+      signalCrossings: 1,
+      controlCrossings: expected,
+    });
+  },
+);
