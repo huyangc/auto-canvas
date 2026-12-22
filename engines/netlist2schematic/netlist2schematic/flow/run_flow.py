@@ -15,7 +15,7 @@ import tempfile
 import os
 from time import perf_counter
 
-from netlist2schematic.common.sa_common import ROOT, configure_resources, load_local, read_json, resource_root, write_json
+from netlist2schematic.common.sa_common import ROOT, configure_resources, load_local, read_json, saved_resource_root, write_json
 from netlist2schematic.rendering.sa_render import render_svg
 from netlist2schematic.routing.sa_routing import final_route, validate_final_routes, RoutingValidationError
 from netlist2schematic.common.sa_geometry import validate_geometry
@@ -346,7 +346,7 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
         'format_version': 1, 'source_netlist': str(source), 'source_cell': cell,
         'source_sha256': source_hash,
         'supply_marker_policy': par.CURRENT_POLICY,
-        'analog_canvas_root': str(resource_root()), 'mode': mode,
+        'analog_canvas_root': saved_resource_root(), 'mode': mode,
         'seed': seed, 'iterations': iterations, **metadata,
         'time_budget': budget.snapshot(),
         'requested_passive_layout': passive_layout,
@@ -1211,7 +1211,7 @@ def reroute_placement(jpath, out_dir=None, analog_canvas_root=None, routing_opti
                    ROOT / 'output' / f'{base}-rerouted')
     metadata = {key: value for key, value in data.items()
                 if key not in ('routes', 'metrics', 'validation')}
-    metadata.update(source_netlist=str(source), analog_canvas_root=str(resource_root()),
+    metadata.update(source_netlist=str(source), analog_canvas_root=saved_resource_root(),
                     rerouted_from=str(source_json))
     if presentation is not None:
         if presentation not in ('legacy','clean'):raise ValueError('presentation must be legacy or clean')
@@ -1304,7 +1304,7 @@ def simplify_placement(jpath, out_dir=None, analog_canvas_root=None, routing_opt
         validation['router'] = original_router
     metadata = {key: deepcopy(value) for key, value in data.items()
                 if key not in ('routes', 'metrics', 'validation')}
-    metadata.update(source_netlist=str(source), analog_canvas_root=str(resource_root()),
+    metadata.update(source_netlist=str(source), analog_canvas_root=saved_resource_root(),
                     simplified_from=str(source_json))
     if presentation is not None:
         if presentation not in ('legacy','clean'):raise ValueError('presentation must be legacy or clean')
