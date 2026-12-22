@@ -2,7 +2,11 @@ import { areCollinear } from "@icm/derived";
 import type { Point } from "@icm/model";
 import { plannedContacts } from "../planning-reuse.js";
 import { pointOnSegment } from "./energy-feedback-path.js";
-import { isSignalPortV2 } from "./energy-net-conventions.js";
+import {
+  BIAS_CONTROL_PORT_NAME,
+  electricalNamesV2,
+  isSignalPortV2,
+} from "./energy-net-conventions.js";
 import type {
   ContactModel,
   Drive,
@@ -95,6 +99,11 @@ export function controlCrossings(
   if (!hits.length) return 0;
   const ports = new Map<string, Terminal[]>();
   const ambiguousPorts = new Set<string>();
+  const names = electricalNamesV2(
+    model.document,
+    model.resolver,
+    model.logical,
+  );
   const terminals = new Map(
     (model.document.netlist?.terminals ?? []).flatMap((t) =>
       t.interfaceInstanceIds.map((id) => [id, t.direction] as const),
@@ -108,14 +117,23 @@ export function controlCrossings(
     if (!tree || !net) continue;
     const direction = terminals.get(device.id);
     if (direction === "inout") ambiguousPorts.add(tree);
-    // A passive SPICE interface has no declared direction. Only then,
-    // or for a bare marker, infer its role from the logical signal.
-    if (
-      direction && direction !== "passive"
-        ? direction !== "input"
-        : model.logical.byNet.get(net) !== "input"
-    )
-      continue;
+    if (direction && direction !== "passive") {
+      if (direction !== "input") continue;
+    } else {
+      // A generic SPICE port may feed control pins with passive roles.
+      // Infer an inlet only on a tree with no active driver. Receivers
+      // are checked below, including the separate switch controls.
+      const role = model.logical.byNet.get(net);
+      const drive = drives.get(tree);
+      if (
+        role === "output" ||
+        names.netMatches(net, BIAS_CONTROL_PORT_NAME) ||
+        drive?.outputs.length ||
+        drive?.channels.length ||
+        drive?.sourceEnds.length
+      )
+        continue;
+    }
     const group = ports.get(tree) ?? [];
     group.push({ id: device.id, name: "P", tree });
     ports.set(tree, group);
@@ -124,7 +142,7 @@ export function controlCrossings(
   const node = driveNode(model);
   for (const tree of new Set([...drives.keys(), ...switchInputs.keys()])) {
     const drive = drives.get(tree);
-    if (drive?.ambiguous || ambiguousPorts.has(tree)) continue;
+    if (drive?.unknownDriver || ambiguousPorts.has(tree)) continue;
     const inputs = [
       ...(drive?.inputs ?? []),
       ...(switchInputs.get(tree) ?? []),
@@ -133,6 +151,7 @@ export function controlCrossings(
     const sources = [
       ...(drive?.outputs ?? []),
       ...(drive?.channels ?? []),
+      ...(drive?.sourceEnds ?? []),
       ...(ports.get(tree) ?? []),
     ];
     const [from] = sources;

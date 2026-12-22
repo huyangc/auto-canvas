@@ -115,3 +115,13 @@ uses all visible wire segments while the existing enclosure count still
 measures foreign nets only. On the original 269 fixed pairs this changes
 one non-strict V2 drawing's interior-access count. All 269 preferences
 remain the same as those frozen before the independent readings.
+
+The next rounds exercised large translated coordinates, a missing
+worker result, a passive interface driving a switch, and a follower
+driving a gate. Intersections are tested in the same local frame used
+for classification. Missing worker results fail the run without claiming
+reference drift. Physical controls accept an otherwise undriven generic
+interface, and a unique source end can drive a path without contributing
+to stage alignment. These control fixes change the crossing diagnostic
+on nine fixed V2 drawings. All 269 original pair preferences remain
+unchanged. The initial vote and score lock is retained.

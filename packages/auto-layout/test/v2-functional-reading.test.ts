@@ -578,3 +578,49 @@ it("keeps diagonal control crossings when both routes move far from the page ori
   }
   expect(score(d).details).toMatchObject(counted);
 });
+
+it.each([
+  ["trigger", "passive", 1],
+  ["trigger", "output", 0],
+  ["CLK", "passive", 0],
+  ["Vout", "passive", 0],
+] as const)(
+  "infers a differential control from a lone %s %s port and its receiver",
+  (name, direction, count) => {
+    const d = tappedDrive();
+    Object.assign(d.netlist!.terminals[0]!, { name, direction });
+    d.instances.find((i) => i.id === "m")!.symbolId =
+      "voltage-controlled-switch";
+    place(d, "m", 120, -20);
+    d.nets[0]!.terminals[1]!.pinName = "CP";
+    d.routes[1]!.start = terminal("m", "CP");
+    expect(score(d).details).toMatchObject({
+      signalCrossings: 1,
+      controlCrossings: count,
+    });
+  },
+);
+
+it("follows an unambiguous source end to a gate without treating a shared source as a driver", () => {
+  const d = tappedDrive();
+  delete d.netlist;
+  d.instances.find((i) => i.id === "p")!.symbolId = "nmos";
+  place(d, "p", -10, -20);
+  d.nets[0]!.terminals[0]!.pinName = "S";
+  d.routes[0]!.start = terminal("p", "S");
+  d.nets.push(
+    { id: "power", terminals: [{ instanceId: "p", pinName: "D" }] },
+    { id: "control", terminals: [{ instanceId: "p", pinName: "G" }] },
+  );
+  expect(score(d).details).toMatchObject({
+    signalCrossings: 1,
+    controlCrossings: 1,
+  });
+  d.instances.find((i) => i.id === "other")!.symbolId = "nmos";
+  d.nets[0]!.terminals[2]!.pinName = "S";
+  d.routes[2]!.start = terminal("other", "S");
+  expect(score(d).details).toMatchObject({
+    signalCrossings: 1,
+    controlCrossings: 0,
+  });
+});
