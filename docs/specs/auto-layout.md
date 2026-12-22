@@ -3119,8 +3119,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
     (`controlCrossings`) in addition to the ordinary crossing cost.
     Follow the physical route from one active output, channel driver or
     input port to active receiving pins, including differential switch
-    controls. Respect explicit interface directions. Infer a direction
-    for a passive or undeclared port. Ignore ambiguous drivers,
+    controls. For this path either channel end may be the unique driver.
+    Source ends do not establish stage alignment. Respect explicit
+    interface directions. A passive or undeclared port can drive a
+    receiver tree without an active driver unless the port represents
+    an output or a named clock or bias control. Ignore ambiguous drivers,
     cyclic route graphs, unrelated tap branches, rail crossings and
     exempt cross-coupled feedback. Count a point only once even if both
     signals carry controls. These terms use the normal per-device scale
