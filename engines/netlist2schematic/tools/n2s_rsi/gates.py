@@ -10,6 +10,13 @@ from n2s_judge.delivery import DIRECT
 from n2s_judge.evidence import check
 
 
+def reliable(votes):
+    """A toy ballot or an inconsistent visual panel should never change the schedule."""
+    return votes.get("kind") in ("AI","human") and not any(code.startswith(
+        ("identity_control.","reversal_control.","reader_disagreement","too_many_unresolved"))
+        for code in votes["reasons"])
+
+
 def verdict_counts(rows, method):
     p = replay.performance(rows,method)
     return {key:p[key] for key in ("total","clear","both","hit","miss","coverage",

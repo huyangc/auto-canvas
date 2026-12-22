@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections import Counter
 
-from . import controller, model, storage
+from . import controller, gates, model, storage
 
 OUTCOMES={"promoted":"研究基线已更新","rejected":"未通过预检","inconclusive":"证据不足",
           "stopped":"已中止","pilot":"试跑完成"}
@@ -113,7 +113,7 @@ def advice(db,state):
         for r in reversed(past):
             if r["axis"]=="judge" and r["scope"]=="full" and r.get("outcome")!="stopped":
                 break
-            if "votes" in r and r["reader_kind"]!="fixture":
+            if gates.reliable(r.get("votes",{})):
                 misses.update(r["votes"]["by_direction"]["current"]["mistakes"])
         return dict(phase="idle",lane="judge",action="design-judge",mistakes=misses.most_common(8),
                     guide="固定成品，先解释误判与弃权，再登记一份新的裁判规则。不要调生成器。")

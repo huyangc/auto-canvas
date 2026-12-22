@@ -122,6 +122,7 @@ class Gates(unittest.TestCase):
         self.assertNotEqual([v["swap"]for v in a.values()if not v.get("repeat")and not v.get("identical")],
                             [v["swap"]for v in b.values()if not v.get("repeat")and not v.get("identical")])
         data=dict(reader="A",formHash=m.fingerprint(a),answers={k:dict(vote="T") for k in a})
+        self.assertNotEqual(m.fingerprint(a),m.fingerprint(reading.forms(entries,"another round")["A"]))
         self.assertEqual(len(reading.checked_answer(panel,data).splitlines()),len(a))
         self.assertRaises(ValueError,reading.checked_answer,panel,{**data,"reader":"B"})
         data["answers"]["A001"]={"vote":"B"}

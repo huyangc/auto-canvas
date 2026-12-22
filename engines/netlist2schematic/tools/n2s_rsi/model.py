@@ -202,7 +202,9 @@ class State:
                     self.errors_since=self.rounds_since=0
                 else:
                     self.rounds_since+=1
-                    self.errors_since+=r.get("votes",{}).get("miss",0)
+                    from .gates import reliable
+                    if reliable(r.get("votes",{})):
+                        self.errors_since+=r["votes"]["miss"]
             self.paused=False
             r.update(phase="closed",finished=e["at"],outcome=d["outcome"],
                      reasons=d["reasons"],after=self.current)

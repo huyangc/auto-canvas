@@ -40,7 +40,12 @@ def predict(key,pair,configs):
 
 def forms(questions,seed):
     entries=[dict(id=k,images=v["images"])for k,v in questions.items()]
-    return {form:fresh.balanced(entries,form,seed) for form in "AB"}
+    keys={form:fresh.balanced(entries,form,seed) for form in "AB"}
+    # A one-pair deck can otherwise have the same key after another registration.
+    for index in keys.values():
+        for entry in index.values():
+            entry["round_seal"]=seed
+    return keys
 
 
 def prepare(db,state):

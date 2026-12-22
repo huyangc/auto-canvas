@@ -26,11 +26,7 @@ def studied(state,db,trial,configs):
     for r in previous:
         if r["id"]==trial["id"]:
             break
-        if "votes" not in r or r["reader_kind"]=="fixture":
-            continue
-        stats=r["votes"]
-        if any(t.startswith(("identity_control.","reversal_control.","reader_disagreement",
-                             "too_many_unresolved")) for t in stats["reasons"]):
+        if not gates.reliable(r.get("votes",{})):
             continue
         opinions=db.read(r["id"]+"/labels")
         data=db.read(r["id"]+"/panel")
