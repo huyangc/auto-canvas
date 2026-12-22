@@ -25,6 +25,7 @@ PHASES = {
     "pending": "等待当前电路结束",
 }
 NOTES = {
+    "browser_sample_failed": "原生成品无法通过网页抽检，检查电路导入、器件尺寸和回填记录",
     "development_gain_too_small": "历史图对的净正确数没有达到要求",
     "reduced_coverage": "明确偏好中的作答覆盖率下降",
     "more_forced_ties": "平局题出现更多强行选边",

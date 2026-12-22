@@ -218,7 +218,7 @@ def step(db, state, stop_at=None, max_cases=None, on_change=lambda: None):
                     on_change()
             if should_pause():
                 return
-            summary = evidence.summary(db, state, r)
+            summary = evidence.summary(db, state, r, execute=True)
         state.write(db, "screen", summary=summary, evidence=artifacts)
         on_change()
     if r["phase"] == "screened":
@@ -311,7 +311,7 @@ def verify_all(db, state, *, deep=False, only=None):
                     "retrospective records changed",
                 )
             else:
-                screen = evidence.summary(db, state, r)
+                screen = evidence.summary(db, state, r, deep=deep)
             check(packed(screen) == packed(r["screen"]), "screen changed: " + r["id"])
             replays += 1
         if "review" in r:

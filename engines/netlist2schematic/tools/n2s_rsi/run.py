@@ -64,6 +64,7 @@ def parser():
     s.add_parser("rollback", help="回退最近一次研究晋级，保留全部历史").add_argument(
         "--reason", required=True
     )
+    s.add_parser("check-web", help="抽检已保存的成品，不重跑布局").add_argument("--round")
     verify = s.add_parser("verify", help="检查固定依赖、记录和判定")
     verify.add_argument("--deep", action="store_true", help="额外复验每份算法成品的电气和几何")
     s.add_parser("backup", help="备份研究记录到新文件").add_argument("target", type=Path)
@@ -170,6 +171,10 @@ def execute(o):
             state.compatible()
         if cmd == "verify":
             return controller.verify_all(db, state, deep=o.deep)
+        if cmd == "check-web":
+            from n2s_rsi import web
+
+            return web.quick(db, state, o.round)
         if cmd == "compare":
             return dashboard.compare(db, state, o.round, o.cases)
         if cmd == "start":

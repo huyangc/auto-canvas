@@ -29,6 +29,8 @@ def can_expand(trial):
     if trial["axis"] == "judge":
         return not s["reasons"]
     votes = trial.get("votes", {})
+    if "browser_sample_failed" in s.get("reasons", []):
+        return False
     if not reliable(votes) or s["errors"] or s["stats"]["decision"]["counts"].get("A"):
         return False
     counts = votes["counts"]

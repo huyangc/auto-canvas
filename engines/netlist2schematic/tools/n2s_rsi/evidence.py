@@ -95,7 +95,7 @@ def balanced(items, n, salt):
     return [t[2] for t in sorted(stream)[:n]]
 
 
-def summary(db, state, trial):
+def summary(db, state, trial, *, execute=False, deep=False):
     items = cohorts(state.study)
     check(trial["done"] == trial["cases"], "partial round")
     if trial["scope"] == "full":
@@ -110,7 +110,42 @@ def summary(db, state, trial):
             tests.append(key)
     check(sorted(tests) == trial["meta"]["timing"], "timing set drift")
     groups = {k: items[k]["pool"] for k in trial["cases"]}
-    return gates.algorithm_screen(rows, timings, state.policy, groups)
+    from . import web
+
+    result = gates.algorithm_screen(rows, timings, state.policy, groups)
+    sample = web.selection(rows, state.policy["limits"])
+    report = web.check_batch(db, state, trial, sample) if execute else trial["screen"]["web"]
+    ok = web.validate(report, sample)
+    if deep:
+        replayed = web.check_batch(db, state, trial, sample)
+        check(
+            web.validate(replayed, sample) == ok
+            and [(r["id"], r["ok"], r.get("phase"), r.get("candidate")) for r in replayed["results"]]
+            == [(r["id"], r["ok"], r.get("phase"), r.get("candidate")) for r in report["results"]],
+            "native web verification changed",
+        )
+    if not ok:
+        result["reasons"].append("browser_sample_failed")
+    result["web"] = report
+    observed = [r["conventions"] for r in rows if r.get("conventions")]
+    result["conventions"] = {}
+    for side in "AB":
+        data = [o[side]["observations"] for o in observed if o[side]["observations"]]
+        rail = [d["supply"] for d in data if d["supply"]]
+        port = [
+            d["direction"]
+            for d in data
+            if d["direction"] and d["direction"]["kind"] in scoring.proposal()["conventions"]["support"]
+        ]
+        result["conventions"][side] = dict(
+            rails=len(rail),
+            outside=sum(t["extra"] > 0 for t in rail),
+            outside_length=sum(t["extra"] for t in rail),
+            raw_length=sum(t["raw"] for t in rail),
+            identified_io=len(port),
+            left_first=sum(t["dx_h"] > 0 for t in port),
+        )
+    return result
 
 
 def algo_questions(db, trial):
