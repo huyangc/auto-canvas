@@ -378,6 +378,7 @@
         <p id="guide"></p>
         <p id="keys" class="mono"></p>
         <div class="s mini" id="clock"></div>
+        <div class="mini summary" id="prompt"></div>
       </article>
       <article class="card pad">
         <div class="flex"><b>基线图中的改进空间</b><span class="s" id="n"></span></div>
@@ -479,6 +480,12 @@
     )
     txt('guide', n.guide || d.guide)
     txt(
+      'prompt',
+      active
+        ? '当前进度　' + n.done + ' / ' + n.size + '　' + n.action
+        : '在 Codex 中输入　$n2s-rsi 继续一轮',
+    )
+    txt(
       'keys',
       n.command ||
         (n.cases || n.missing || []).join('   ') ||
@@ -537,7 +544,7 @@
           el,
           'p',
           r.primary_families +
-            ' 个已见主集电路族，净正确数变化 ' +
+            ' 个历史电路族，净正确数变化 ' +
             signed(r.net_gain) +
             '。每组按判对数减判错数计算，平局和弃权不加分。',
           'summary',
@@ -576,7 +583,7 @@
         )
         table(
           el,
-          ['原生指标', '可计对数', r.from, r.name, '变化'],
+          ['原生指标', '可计对数', '基线 ' + r.from, (r.replay ? '复跑 ' : '提案 ') + r.name, '变化'],
           Object.entries(r.native).map(([k, v]) => [
             { wirelength: '信号线总长', crossings: '交叉总数', bends: '折角总数' }[k],
             v.n,

@@ -71,6 +71,9 @@ def reason(key):
     k, sep, where = key.partition(".")
     if k not in NOTES:
         return key
+    where = {"C": "跨版本成品", "field": "随机成品", "human": "工程师历史题", "T": "开发题", "sketch": "布局草图"}.get(
+        where, where
+    )
     return NOTES[k] + ("（" + where + "）" if sep else "")
 
 
@@ -94,6 +97,7 @@ def report(r):
     s = r.get("screen", {})
     if s and r["axis"] == "algorithm":
         entry.update(
+            replay=r["candidate"]["commit"] == r["before"]["algorithm"]["commit"],
             paired=s["paired"],
             changed=s["changed"],
             errors=len(s["errors"]),
@@ -105,6 +109,28 @@ def report(r):
     if "votes" in r:
         entry.update(visual=r["votes"]["counts"], source=r["reader_kind"])
     return entry
+
+
+def findings(entry):
+    if entry.get("state") == "stopped":
+        return entry["reasons"]
+    if entry.get("replay") and not entry.get("errors") and entry.get("changed") == 0:
+        return ["原版本复现一致。此轮检查执行历史和恢复能力，不计为算法收益"]
+    if entry.get("scope") == "pilot" and entry.get("axis") == "algorithm" and not entry.get("errors"):
+        return ["先导只做诊断，不进入研究基线"] + [
+            reason(t)
+            for t in entry["reasons"]
+            if t
+            not in (
+                "pilot_no_promotion",
+                "missing_paired_timing",
+                "weak_family_evidence",
+                "too_few_changed_families",
+                "small_blind_sample",
+                "no_visual_majority",
+            )
+        ]
+    return [reason(k) for k in entry["reasons"]]
 
 
 def profile(db, state):

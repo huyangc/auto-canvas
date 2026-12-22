@@ -78,8 +78,14 @@ def begin(
             )
         identity = model.fingerprint({k: v for k, v in rule.items() if k not in ("id", "version")})
         if pairs:
+            check(Path(pairs).stat().st_size <= 4 * 1024 * 1024, "oversized registration")
             blocked = evidence.blocked_families(state.study) | state.seen
-            inputs = dict(evidence.external(pairs, blocked))
+            # Audit every row, retain only the fixed-size independent sample.
+            inputs = reading.select(
+                evidence.external(pairs, blocked),
+                state.policy["sample_salt"],
+                state.policy["limits"]["review_size"],
+            )
             meta["external"] = model.fingerprint(inputs)
             blobs["external"] = inputs
     # A pilot may be repeated to inspect noise. Full trials cannot repeatedly sample

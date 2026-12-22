@@ -90,7 +90,7 @@ def export_memory(db, state, out):
     losses = ["# 需要避免的重复尝试", "", "下列方案没有晋级。保留具体原因和对应版本。", ""]
     for t in items:
         header = f'## {t["id"]} · {g.LANES[t["axis"]]} · {t["name"]} · {g.OUTCOMES[t["state"]]}'
-        reasons = "、".join(g.reason(e) for e in t["reasons"]) or "通过预先登记的研究条件"
+        reasons = "、".join(g.findings(t)) or "通过预先登记的研究条件"
         data = [header, "", t["goal"], "", reasons, ""]
         if t["axis"] == "judge" and "net_gain" in t:
             data.extend([f'已见主集共 {t["primary_families"]} 族，净正确数变化 {t["net_gain"]:+d}。', ""])
@@ -115,7 +115,7 @@ def description(state, r):
     doc = g.report(r)
     doc["date"] = r["started"][:10]
     doc["adopted"] = r["id"] in state.stack
-    doc["messages"] = [g.reason(k) for k in doc["reasons"]]
+    doc["messages"] = g.findings(doc) if r["phase"] == "closed" else []
     if r["phase"] != "closed":
         return doc
     if "screen" in r:
