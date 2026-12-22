@@ -1,4 +1,3 @@
-import { deriveElectricalTopologyProjection } from "@icm/derived";
 import type {
   CircuitProject,
   Instance,
@@ -12,12 +11,6 @@ import { devicePins } from "../placement-connectivity.js";
 import { channelPinsV2, polarityV2 } from "./energy-device-roles.js";
 import { deviceClassV2 } from "./energy-net-conventions.js";
 import { pinFlowRole } from "./energy-signal-flow.js";
-
-// The differential switch symbol gives both control pins passive roles.
-export const isSwitchControl = (
-  kind: ReturnType<typeof deviceClassV2>,
-  name: string,
-) => kind === "switch" && (name === "CP" || name === "CN");
 
 export type Contact = { name: string; net: string; point: Point };
 export type Element = {
@@ -38,10 +31,7 @@ export type Drive = {
   channels: Interface[];
   outputs: Interface[];
   inputs: Interface[];
-  sourceEnds: Interface[];
-  passGates: Interface[];
-  unknownDriver: boolean;
-  readonly ambiguous: boolean;
+  ambiguous: boolean;
 };
 export type Channel = {
   end: Contact;
@@ -102,25 +92,13 @@ function signalInterface(
     inputs: [],
     outputs: [],
     channels: [],
-    sourceEnds: [],
-    passGates: [],
-    unknownDriver: false,
-    // Stage alignment requires a drain or an active block output. A
-    // follower can drive a path without establishing stage orientation.
-    get ambiguous() {
-      return (
-        this.unknownDriver ||
-        this.sourceEnds.length > 0 ||
-        this.passGates.length > 0
-      );
-    },
+    ambiguous: false,
   };
   drives.set(tree, reading);
   // Do not infer an input-only tap on a driven node. Use the same
   // directional classification as the signal graph for channel ties.
-  const pass = passSwitches.has(device.id);
-  if (independent || (pass && name !== channel?.gate)) {
-    reading.unknownDriver = true;
+  if (independent || passSwitches.has(device.id)) {
+    reading.ambiguous = true;
     return reading;
   }
   const role = pinFlowRole(device, net, logical, resolver, new Map(), project);
@@ -137,14 +115,12 @@ function signalInterface(
     role.receive &&
     (channel ? name === channel.gate : pin.role.includes("input"))
   )
-    (pass ? reading.passGates : reading.inputs).push(end);
+    reading.inputs.push(end);
   else if (role.active && role.drive && !channel && pin.role.includes("output"))
     reading.outputs.push(end);
   else if (role.active && role.drive && channel && name === channel.drain)
     reading.channels.push(end);
-  else if (role.active && role.drive && channel && name === channel.source)
-    reading.sourceEnds.push(end);
-  else reading.unknownDriver = true;
+  else reading.ambiguous = true;
   return reading;
 }
 
@@ -194,13 +170,6 @@ export function groupContacts(model: ContactModel, treeAt: NetRoles["pinNet"]) {
     points.set(instanceId, list);
   }
   const drives = new Map<string, Drive>();
-  // Include differential switch controls in the path assessment without
-  // making them candidates for active stage alignment.
-  const switchInputs = new Map<
-    string,
-    Pick<Interface, "id" | "name" | "tree">[]
-  >();
-  const switched = new Set<string>();
   const driven = new Set<string>();
   const groups = new Map<string, Group>();
   for (const device of devices) {
@@ -236,16 +205,7 @@ export function groupContacts(model: ContactModel, treeAt: NetRoles["pinNet"]) {
         if (outer && outer.net !== p.net)
           group.passives.push({ id: device.id, kind, inner: p, outer });
       }
-      if (isSwitchControl(kind, p.name)) {
-        const list = switchInputs.get(tree) ?? [];
-        list.push({ id: device.id, name: p.name, tree });
-        switchInputs.set(tree, list);
-        continue;
-      }
       const pin = all.find((t) => t.name === p.name);
-      // The other side can introduce a second driver when the switch
-      // closes. This affects control-path certainty, not stage alignment.
-      if (kind === "switch" && pin?.role === "passive") switched.add(tree);
       if (
         pin &&
         (independent ||
@@ -272,49 +232,6 @@ export function groupContacts(model: ContactModel, treeAt: NetRoles["pinNet"]) {
       }
     }
   }
-  return {
-    drives,
-    groups,
-    treeAt,
-    rails,
-    driven,
-    switchInputs,
-    switched,
-  };
+  return { drives, groups, treeAt, rails, driven };
 }
 export type SignalGroups = ReturnType<typeof groupContacts>;
-
-// Determine whether a generic interface can supply this logical net.
-// Placements and route order govern path visibility, not driver identity.
-export function portInferenceExclusions(model: ContactModel) {
-  const { document, logical, resolver, project } = model;
-  const excluded = new Set<string>();
-  const aliases = deriveElectricalTopologyProjection(
-    document,
-    resolver,
-  ).logicalNetByBaseNet;
-  for (const terminal of document.netlist?.terminals ?? []) {
-    if (terminal.direction !== "passive")
-      excluded.add(aliases.get(terminal.netId) ?? terminal.netId);
-  }
-  for (const device of document.instances) {
-    const ch = channelPinsV2(device, resolver, project);
-    const kind = deviceClassV2(device, resolver, project);
-    for (const { name, role } of devicePins(device, resolver)) {
-      if (
-        name === ch?.source ||
-        name === ch?.drain ||
-        role.includes("output") ||
-        kind === "current-source" ||
-        kind === "voltage-source" ||
-        (kind === "switch" &&
-          role === "passive" &&
-          !isSwitchControl(kind, name))
-      ) {
-        const net = logical.pinNet(device.id, name);
-        if (net !== undefined) excluded.add(net);
-      }
-    }
-  }
-  return excluded;
-}
