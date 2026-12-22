@@ -73,16 +73,6 @@ def resource_root():
     return _resource_root
 
 
-def saved_resource_root():
-    """Use the reader's built-in bundle for portable, self-contained runs.
-
-    An explicit external resource tree retains its identity. A default
-    bundle inside a temporary engine checkout must not pin its directory.
-    """
-    root = resource_root()
-    return None if root == (ROOT / "analog-canvas-main").resolve() else str(root)
-
-
 def read_json(path):
     def invalid_constant(value):
         raise ValueError(f'Invalid JSON numeric constant: {value}')
