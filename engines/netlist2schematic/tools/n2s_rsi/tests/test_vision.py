@@ -137,6 +137,9 @@ class VisualContracts(unittest.TestCase):
             ],
         )
         self.assertEqual(vision.response(raw)[0]["vote"], "L")
+        self.assertRaisesRegex(
+            ValueError, "unexpected visual model", vision.response, dict(raw, model="unexpected")
+        )
         raw["output"][0]["content"][0]["text"] = '{"vote":"X","reason":"clear"}'
         self.assertRaises(ValueError, vision.response, raw)
         panel = reading.forms(

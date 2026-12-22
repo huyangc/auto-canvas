@@ -145,6 +145,11 @@ def probe(channel):
 
 def response(raw):
     check(raw.get("status") == "completed" and not raw.get("error"), "incomplete vision response")
+    actual = raw.get("model")
+    check(
+        isinstance(actual, str) and re.fullmatch(re.escape(MODEL) + r"(-\d{4}-\d{2}-\d{2})?", actual),
+        "unexpected visual model; do not pool votes",
+    )
     fields = [c for msg in raw["output"] if msg.get("type") == "message" for c in msg["content"]]
     check(len(fields) == 1 and fields[0]["type"] == "output_text", "missing blind vote")
     item = json.loads(fields[0]["text"])

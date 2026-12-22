@@ -136,7 +136,9 @@ class PageHandler(BaseHTTPRequestHandler):
             last = None
             while not srv.closing:
                 with srv.changed:
-                    srv.changed.wait_for(lambda: srv.latest != last or srv.closing, timeout=120)
+                    srv.changed.wait_for(
+                        lambda previous=last: srv.latest != previous or srv.closing, timeout=120
+                    )
                     tip = srv.latest
                 # Idle comment only discovers closed tabs. No requests for page content.
                 data = b"data: " + tip if tip and tip != last else b": connected"

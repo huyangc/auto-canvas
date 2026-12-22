@@ -120,7 +120,7 @@ def verify(db, trial, bundle):
         return
     check(set(trial["api"]) <= set(sequence(bundle)), "unexpected API question")
     calls = set()
-    for number, job in trial["api"].items():
+    for job in trial["api"].values():
         check(
             job["prompt"] == digest(vision.PROMPT.encode()) and job["model"] == vision.MODEL,
             "reader implementation changed",

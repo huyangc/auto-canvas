@@ -245,7 +245,7 @@ def verify(db, state):
 
 
 def prior_guards(db, state, trial, configs):
-    for after, r in state.human.items():
+    for after in state.human:
         if int(after[1:]) >= int(trial["id"][1:]):
             continue
         body = db.read("human/" + after)

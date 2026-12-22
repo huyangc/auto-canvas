@@ -154,7 +154,7 @@ def supply_overrun(v):
             # raw figure as well as the length beyond that necessary envelope.
             limit = max(wall, max(sign * p[1] for p in pins))
 
-            def cut(value):
+            def cut(value, sign=sign, spans=spans):
                 return fsum(
                     (hi - lo if sign * at > value + EPS else 0)
                     if horizontal
