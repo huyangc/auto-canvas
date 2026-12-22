@@ -143,3 +143,8 @@ Driver inference checks the complete logical signal for remote channel,
 block, switch and input sources. A remote receiver alone still permits
 an inferred drive, and the crossing must be on the local physical path.
 This change preserves all 269 fixed scores from the preceding round.
+
+The inference check uses logical pins even on unplaced devices and
+every explicit interface on the logical net. Reversing the declaration
+order or placing an existing source no longer changes the conclusion.
+The 269 fixed scores remain byte identical to the preceding round.

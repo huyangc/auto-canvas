@@ -7,6 +7,7 @@ import {
   electricalNamesV2,
   isSignalPortV2,
 } from "./energy-net-conventions.js";
+import { portInferenceExclusions } from "./energy-contact-groups.js";
 import type {
   ContactModel,
   Drive,
@@ -92,7 +93,7 @@ function driveNode(model: ContactModel) {
 // path. Inspect just the unique conductor run to each receiver.
 export function controlCrossings(
   model: ContactModel,
-  { drives, treeAt, switchInputs, switched, controlDrivers }: SignalGroups,
+  { drives, treeAt, switchInputs, switched }: SignalGroups,
   lines: readonly RouteGeometryPair[],
   hits: readonly SignalCrossingV2[],
 ) {
@@ -110,12 +111,7 @@ export function controlCrossings(
     ),
   );
 
-  const externallyDriven = new Set<string>();
-  for (const [id, direction] of terminals) {
-    if (direction !== "input" && direction !== "inout") continue;
-    const net = model.logical.pinNet(id, "P");
-    if (net) externallyDriven.add(net);
-  }
+  let excluded: Set<string> | undefined;
   for (const device of model.document.instances) {
     if (!device.placement || !isSignalPortV2(device)) continue;
     const tree = treeAt(device.id, "P");
@@ -129,11 +125,11 @@ export function controlCrossings(
       // A generic SPICE port may feed control pins with passive roles.
       // Infer an inlet only when the whole signal lacks a driver.
       // Receivers are checked on the physical tree below.
+      excluded ??= portInferenceExclusions(model);
       if (
         model.logical.byNet.get(net) === "output" ||
         names.netMatches(net, BIAS_CONTROL_PORT_NAME) ||
-        controlDrivers.has(net) ||
-        externallyDriven.has(net)
+        excluded.has(net)
       )
         continue;
     }
