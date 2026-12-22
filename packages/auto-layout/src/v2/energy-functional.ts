@@ -8,7 +8,6 @@ import {
   instanceUsesDrawnPhase,
   resolveDocumentImplicitNetlistSignatures,
 } from "./energy-phase.js";
-import { deviceClassV2 } from "./energy-net-conventions.js";
 import { channelPinsV2 } from "./energy-device-roles.js";
 import {
   buildMergedNetWires,
@@ -24,7 +23,7 @@ import {
   type SignalGroups,
   groupContacts,
 } from "./energy-contact-groups.js";
-import { isControlReceiver } from "./energy-control-roles.js";
+import { controlRole } from "./energy-control-roles.js";
 import type { SignalCrossingV2 } from "./energy-routing.js";
 import {
   controlCrossings,
@@ -488,11 +487,9 @@ function controlUses(model: ContactModel) {
   };
   let aliases: ReadonlyMap<string, string> | undefined;
   for (const device of document.instances) {
-    const channel = channelPinsV2(device, resolver, project);
-    const kind = deviceClassV2(device, resolver, project);
+    const roleOf = controlRole(model, device);
     for (const pin of devicePins(device, resolver)) {
-      if (isControlReceiver(kind, channel?.gate, pin))
-        add(logical.pinNet(device.id, pin.name));
+      if (roleOf(pin) === "input") add(logical.pinNet(device.id, pin.name));
     }
     const control = device.netlist?.control;
     if (control?.kind !== "voltage") continue;

@@ -1,5 +1,12 @@
 import { deriveElectricalTopologyProjection } from "@icm/derived";
-import { projectScalarCellInterface, scalarCellTerminals } from "@icm/model";
+import {
+  foldNetName,
+  projectCellInterface,
+  projectScalarCellInterface,
+  scalarCellTerminals,
+  type CircuitProject,
+  type Instance,
+} from "@icm/model";
 import { devicePins } from "../placement-connectivity.js";
 import type { ContactModel, SignalGroups } from "./energy-contact-groups.js";
 import { channelPinsV2 } from "./energy-device-roles.js";
@@ -14,7 +21,7 @@ import {
 type DeviceClass = ReturnType<typeof deviceClassV2>;
 type Pin = ReturnType<typeof devicePins>[number];
 
-export function isControlReceiver(
+function isControlReceiver(
   kind: DeviceClass,
   gate: string | undefined,
   { name, role }: Pin,
@@ -43,10 +50,49 @@ const sources = new Set<DeviceClass>([
   "cccs",
 ]);
 
+// Generated Cell symbols keep one generic pin role. Use the same
+// aggregate formal interface that supplies the symbol pin names.
+export function controlRole(model: ContactModel, device: Instance) {
+  const { resolver, project } = model;
+  const binding = device.netlist?.binding;
+  if (binding?.kind === "subcircuit") {
+    const context:
+      | Partial<Pick<CircuitProject, "documents" | "componentDefinitions">>
+      | undefined = project;
+    const child = (
+      context?.documents ?? resolver.projectContext?.documents
+    )?.find((d) => d.id === binding.childDocumentId);
+    const directions = new Map(
+      projectCellInterface(child?.netlist).ports.map((p) => [
+        p.key,
+        p.direction,
+      ]),
+    );
+    return ({ name }: Pin) => directions.get(foldNetName(name)) ?? "inout";
+  }
+  const channel = channelPinsV2(device, resolver, project);
+  const kind = deviceClassV2(device, resolver, project);
+  return (pin: Pin) => {
+    const { name, role } = pin;
+    if (isControlReceiver(kind, channel?.gate, pin)) return "input";
+    if (kind === "switch" || sources.has(kind)) return "inout";
+    if (
+      name === channel?.source ||
+      name === channel?.drain ||
+      role === "drain" ||
+      role === "source" ||
+      role === "collector" ||
+      role === "emitter"
+    )
+      return model.passSwitches.has(device.id) ? "inout" : "output";
+    return role.includes("output") ? "output" : "passive";
+  };
+}
+
 type End = { id: string; name: string };
 type Signal = {
   drivers: End[];
-  inputs: Map<string, End[]>;
+  inputs: Map<string, { glyphs: Set<string>; roots: End[] }>;
   receivers: End[];
   candidates: End[];
   declared: boolean;
@@ -54,7 +100,7 @@ type Signal = {
 };
 
 function controlSignals(model: ContactModel) {
-  const { document, resolver, logical, project, passSwitches } = model;
+  const { document, resolver, logical } = model;
   const signals = new Map<string, Signal>();
   function signal(net: string): Signal {
     const prior = signals.get(net);
@@ -82,46 +128,37 @@ function controlSignals(model: ContactModel) {
   }
   // Formal ports may be drawn more than once. The projection owns their
   // identity and treats conflicting direction hints as passive.
-  const declaredInputs = new Map<string, string>();
+  // A label-owned declaration competes with other drivers even though
+  // it cannot supply an endpoint for a physical path.
   for (const port of projectScalarCellInterface(document.netlist).ports) {
     if (port.direction !== "input") continue;
-    for (const id of port.interfaceInstanceIds)
-      declaredInputs.set(id, port.key);
+    for (const base of port.netIds)
+      signal(aliases.get(base) ?? base).inputs.set(port.key, {
+        glyphs: new Set(port.interfaceInstanceIds),
+        roots: [],
+      });
   }
   for (const device of document.instances) {
     const { id } = device;
-    const ch = channelPinsV2(device, resolver, project);
-    const kind = deviceClassV2(device, resolver, project);
+    const roleOf = controlRole(model, device);
     for (const pin of devicePins(device, resolver)) {
-      const { name, role } = pin;
+      const { name } = pin;
       const net = logical.pinNet(id, name);
       if (!net || model.rails.has(net)) continue;
       const state = signal(net);
       const end = { id, name };
       if (isSignalPortV2(device)) {
-        const key = declaredInputs.get(id);
-        if (key === undefined) state.candidates.push(end);
-        else {
-          const copies = state.inputs.get(key) ?? [];
-          copies.push(end);
-          state.inputs.set(key, copies);
-        }
-      } else if (isControlReceiver(kind, ch?.gate, pin)) {
-        state.receivers.push(end);
-      } else if (kind === "switch" || sources.has(kind)) {
-        // A closed switch can introduce another driver.
-        state.ambiguous = true;
-      } else if (
-        name === ch?.source ||
-        name === ch?.drain ||
-        role === "drain" ||
-        role === "source" ||
-        role === "collector" ||
-        role === "emitter"
-      ) {
-        if (passSwitches.has(id)) state.ambiguous = true;
-        else state.drivers.push(end);
-      } else if (role.includes("output")) state.drivers.push(end);
+        const input = [...state.inputs.values()].find((group) =>
+          group.glyphs.has(id),
+        );
+        if (input) input.roots.push(end);
+        else state.candidates.push(end);
+        continue;
+      }
+      const role = roleOf(pin);
+      if (role === "input") state.receivers.push(end);
+      else if (role === "inout") state.ambiguous = true;
+      else if (role === "output") state.drivers.push(end);
     }
   }
   return signals;
@@ -143,7 +180,7 @@ export function* controlPaths(
     if (state.ambiguous || !state.receivers.length) continue;
     if (state.drivers.length + state.inputs.size > 1) continue;
     const [copies] = state.inputs.values();
-    let drivers = copies ?? state.drivers;
+    let drivers = copies?.roots ?? state.drivers;
     if (
       !drivers.length &&
       state.candidates.length === 1 &&

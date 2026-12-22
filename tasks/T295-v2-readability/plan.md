@@ -161,3 +161,9 @@ interface projection. Each physical tree with a unique copy retains
 its own control path. A synthetic two-tree test covers reversed
 declaration order and a competing input. All fixed scores on the
 269 pairs remain identical to the previous round.
+
+Existing child Cell calls follow the directions of the projected formal
+interface, including for mirror bias consumers. A label-owned input
+participates in the driver's identity check without providing a
+drawable root. Four synthetic failures now pass. No device or symbol
+is created or replaced by this scoring pass.

@@ -7,7 +7,11 @@ import {
   type RouteEndpoint,
   type SchematicDocument,
 } from "@icm/model";
-import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
+import {
+  builtInSymbols,
+  createProjectSymbolResolver,
+  hierarchicalSymbolId,
+} from "@icm/symbols";
 import { expect, it } from "vitest";
 import { computeEnergyV2, compareEnergyV2 } from "../src/index.js";
 import { routingEnergyV2 } from "../src/v2/energy.js";
@@ -844,4 +848,98 @@ it("traces one repeated formal input separately on each physical island", () => 
     signalCrossings: 2,
     controlCrossings: 0,
   });
+});
+
+it("counts a competing formal input even when its owner is a label", () => {
+  const d = tappedDrive();
+  d.annotations.push({
+    id: "other-input",
+    kind: "net-label",
+    binding: { kind: "cell-terminal-name", terminalId: "additional" },
+    netId: "inlet",
+    anchor: { kind: "free", position: { x: 40, y: -20 } },
+    alignment: "middle",
+    rotation: 0,
+    locked: false,
+  });
+  d.netlist!.terminals.push({
+    id: "additional",
+    name: "In",
+    direction: "input",
+    netId: "inlet",
+    interfaceInstanceIds: [],
+    interfaceAnnotationId: "other-input",
+  });
+  expect(score(d).details.controlCrossings).toBe(1);
+  d.netlist!.terminals[1]!.name = "Another";
+  expect(score(d).details).toMatchObject({
+    signalCrossings: 1,
+    controlCrossings: 0,
+  });
+});
+
+function withChild(
+  d: SchematicDocument,
+  direction: "input" | "output" | "inout" | "passive",
+) {
+  const project = createEmptyProject("reading-child", "Reading child");
+  const child = circuit({ p: "port" }, { wire: ["p.P"] });
+  child.id = "child";
+  child.netlist = {
+    name: "child",
+    formalParameters: [],
+    terminals: [
+      {
+        id: "formal",
+        direction,
+        name: "Z",
+        netId: "wire",
+        interfaceInstanceIds: ["p"],
+      },
+    ],
+  };
+  d.instances.push({
+    id: "child-call",
+    symbolId: hierarchicalSymbolId("child"),
+    reference: "X1",
+    netlist: {
+      parameters: {},
+      binding: { kind: "subcircuit", childDocumentId: child.id },
+    },
+    placement: null,
+  });
+  place(d, "child-call", 400, 300);
+  d.nets[0]!.terminals.push({ instanceId: "child-call", pinName: "Z" });
+  project.documents = [d, child];
+  project.topDocumentId = d.id;
+  const local = createProjectSymbolResolver(project, builtInSymbols);
+  expect(
+    local.resolve(hierarchicalSymbolId("child"))!.definition.pins[0],
+  ).toMatchObject({ name: "Z", role: "hierarchical-port" });
+  return { project, local };
+}
+
+it.each([
+  ["input", 1],
+  ["output", 0],
+  ["inout", 0],
+  ["passive", 1],
+] as const)(
+  "uses the child Cell's %s direction on a tapped path",
+  (direction, expected) => {
+    const d = tappedDrive();
+    const { project, local } = withChild(d, direction);
+    for (const context of [project, undefined]) {
+      expect(computeEnergyV2(d, local, context).details).toMatchObject({
+        signalCrossings: 1,
+        controlCrossings: expected,
+      });
+    }
+  },
+);
+
+it("counts a child input as a consumer of the mirror bias", () => {
+  const d = mirror(160, "nmos");
+  const { project, local } = withChild(d, "input");
+  expect(computeEnergyV2(d, local, project).details.splitMirrorPairs).toBe(0);
 });
