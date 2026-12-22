@@ -92,6 +92,7 @@ def environment(study):
 
 
 def initialize(db,study,framework):
+    from .evidence import priorities
     check(not db.events,"lab exists")
     study=study.resolve(strict=True)
     env=environment(study)
@@ -99,8 +100,9 @@ def initialize(db,study,framework):
     check(checkup_result["verified"],"R3.1 study did not pass verification")
     initial=dict(algorithm=dict(commit=env["policy"]["baseline"],basis="study"),
                  judge=judge_ref("r31"))
+    notes=priorities(study,cohorts(study),rule("r31"))
     db.record("init",dict(study=str(study),env=env,initial=initial,framework=framework),
-              {"original-check":checkup_result})
+              {"original-check":checkup_result,"diagnosis":notes})
 
 
 class State:
@@ -138,6 +140,8 @@ class State:
             self.current=self.runs[self.stack.pop()]["before"]
             return
         if op=="start":
+            check(d["seal"]==fingerprint({k:v for k,v in d.items() if k!="seal"})
+                  and d["contract"]==fingerprint(self.env),"invalid registration")
             check(not self.active and d["before"]==self.current and d["id"] not in self.runs,
                   "overlapping experiments")
             check(d["axis"] in ("algorithm","judge"),"unknown lane")
@@ -146,6 +150,7 @@ class State:
             return
         r=self.active
         check(r and d["round"]==r["id"],"event attached to the wrong round")
+        check(not self.paused or op in ("resume","close"),"resume the round before continuing")
         if op=="pause":
             check(not self.paused,"already paused")
             self.paused=True
@@ -160,9 +165,12 @@ class State:
             r["done"].append(d["key"])
         elif op=="screen":
             check(r["phase"]=="work","duplicate screening")
+            check(r["done"]==r["cases"],"screen before all cases have receipts")
             r.update(phase="screened",screen=d["summary"])
         elif op=="review":
             check(r["phase"]=="screened","unregistered ballot")
+            check(r["axis"]!="judge" or (r["scope"]=="full" and not r["screen"]["reasons"]),
+                  "do not spend confirmation evidence on an ineligible judge")
             r.update(phase="reading",review=d["receipt"])
             if r["axis"]=="judge":
                 check(not self.spent.intersection(d["families"]),"reused confirmation family")
@@ -170,6 +178,8 @@ class State:
             self.seen.update(d["families"])
         elif op=="reader":
             check(r["phase"]=="reading" and d["form"] not in r["raters"],"invalid ballot")
+            check(d["form"] in ("A","B") and d["kind"] in ("AI","human","fixture")
+                  and d["kind"]==r.get("reader_kind",d["kind"]),"inconsistent reader provenance")
             r["raters"].append(d["form"])
             r["reader_kind"]=d["kind"]
         elif op=="votes":
@@ -178,6 +188,10 @@ class State:
         elif op=="close":
             check(d["outcome"] in {"promoted","rejected","inconclusive","pilot","stopped"},
                   "invalid result")
+            if d["outcome"]!="stopped":
+                from .gates import final_decision
+                check(not self.paused and r["phase"] in {"screened","decision"}
+                      and (d["outcome"],d["reasons"])==final_decision(r),"incorrect research decision")
             if d["outcome"]=="promoted":
                 check(r["phase"]=="decision" and r["scope"]=="full" and
                       r["reader_kind"]!="fixture" and not d["reasons"],"inadmissible promotion")
@@ -200,7 +214,7 @@ class State:
         p=self.policy["judge"]
         return self.rounds_since>=p["due_after_rounds"] or self.errors_since>=p["due_after_errors"]
 
-    def start(self,db,axis,scope,goal,candidate,cases,meta=None):
+    def start(self,db,axis,scope,goal,candidate,cases,meta=None,*,evidence=None):
         check(not self.active,"finish or explicitly stop the active round")
         check(axis in {"algorithm","judge"} and scope in {"pilot","full"},"invalid trial")
         check(candidate!=self.current[axis],"unchanged version")
@@ -209,7 +223,7 @@ class State:
         spec=dict(id=rid,axis=axis,scope=scope,goal=explain(goal),candidate=candidate,
                   before=self.current,cases=cases,meta=meta or {},contract=fingerprint(self.env))
         spec["seal"]=fingerprint(spec)
-        db.record("start",spec)
+        db.record("start",spec,{rid+"/"+k:v for k,v in (evidence or {}).items()})
         self.apply(db.events[-1])
         return rid
 
