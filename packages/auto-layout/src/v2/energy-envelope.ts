@@ -159,15 +159,17 @@ export function signalPortExteriorsV2(
     if (!pin?.outward) return [];
     const exterior = portExteriorV2(pin.contactPoint, pin.outward, logicalNet);
     let depth = 1;
+    let obstructed = false;
     for (const route of routePairs) {
-      if (route.logicalNet === logicalNet) continue;
-      for (const segment of route.segments)
-        depth = Math.max(
-          depth,
-          portExteriorDepthV2(exterior, segment, halfWidth),
-        );
+      for (const segment of route.segments) {
+        const reach = portExteriorDepthV2(exterior, segment, halfWidth);
+        // Only foreign signals enclose the pin, but any visible wire
+        // behind it interferes with an otherwise open approach.
+        if (reach > 1) obstructed = true;
+        if (route.logicalNet !== logicalNet) depth = Math.max(depth, reach);
+      }
     }
-    return [{ id, base, ...exterior, depth, enclosed: depth > 1 }];
+    return [{ id, base, ...exterior, depth, enclosed: depth > 1, obstructed }];
   });
 }
 

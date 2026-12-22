@@ -523,3 +523,43 @@ it("follows the connected port lead through route splits, ignoring unrelated ali
   d.routes.push(line("last", "inlet", gate, b));
   expect(score(d).details.openInteriorPorts).toBe(1);
 });
+
+it.each([
+  ["CLK", "input", 1],
+  ["In", "output", 0],
+  ["In", "inout", 0],
+  ["In", "passive", 1],
+  ["CLK", "passive", 0],
+] as const)(
+  "respects the declared %s %s direction before inferring a port driver",
+  (name, direction, count) => {
+    const d = tappedDrive();
+    const t = d.netlist!.terminals[0]!;
+    t.name = name;
+    t.direction = direction;
+    expect(score(d).details).toMatchObject({
+      signalCrossings: 1,
+      controlCrossings: count,
+    });
+  },
+);
+
+it("retains the interior cost for a rear obstruction on a different branch of the same net", () => {
+  const d = localPort();
+  d.instances.push({ id: "far", symbolId: "resistor", placement: null });
+  place(d, "far", -80, -100);
+  d.nets[0]!.terminals.push(
+    { instanceId: "other", pinName: "1" },
+    { instanceId: "far", pinName: "2" },
+  );
+  d.routes.push(
+    line("behind", "inlet", terminal("other", "1"), terminal("far", "2")),
+  );
+  expect(score(d).details).toMatchObject({
+    interiorSignalPorts: 1,
+    enclosedSignalPorts: 0,
+    openInteriorPorts: 0,
+  });
+  place(d, "far", -80, 260);
+  expect(score(d).details.openInteriorPorts).toBe(1);
+});
