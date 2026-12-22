@@ -3130,7 +3130,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
     a driver identity. Trace the local copy on each physical tree and
     skip trees with multiple roots. Count a label-owned input when
     checking for competing drivers. For an existing child Cell use its
-    formal directions at the call site. A passive or undeclared port can drive a
+    formal directions on generic hierarchical pins. Primitive symbols
+    imported through a wrapper retain their own pin roles.
+    A passive or undeclared port can drive a
     receiver tree only when its entire logical signal is undriven.
     Exclude outputs and named clock or bias controls from this inference.
     Ignore ambiguous drivers,

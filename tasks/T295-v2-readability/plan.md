@@ -167,3 +167,7 @@ interface, including for mirror bias consumers. A label-owned input
 participates in the driver's identity check without providing a
 drawable root. Four synthetic failures now pass. No device or symbol
 is created or replaced by this scoring pass.
+
+For a SPICE import with an existing primitive symbol on a subcircuit
+call, the primitive pin roles remain authoritative. A wrapper regression
+uses an actual SPICE import for both the drive and the mirror test.
