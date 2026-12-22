@@ -253,6 +253,9 @@ class Search:
                                 seed=seed, steps=steps, layout_budget=layout_budget,
                                 preflight=preflight, wide=True)
                 spent += steps
+        from .contact_columns import propose
+
+        propose(frontier, self.normal_end)
         frontier.prioritize_blocks(self.normal_end)
         frontier.stats["ranked"] = [
             dict(geometry=item.pose.family, metrics=item.metrics, cost=item.score,
