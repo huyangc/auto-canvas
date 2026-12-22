@@ -94,22 +94,30 @@ def assessment(circuit, pose, paths, metrics, deadline):
     return Sketch(pose, paths, metrics, round(score, 3), detail)
 
 
-def sketch(circuit, pose, deadline, counts, *, reopen=False):
+def sketch(circuit, pose, deadline, counts, *, reopen=False, retained=None, interior_hint=None,
+           formal_exits=()):
     """Try a sparse terminal board. Its paths require independent verification."""
     scene = pose.scene
     opts = scene.options
     if opts.grid_step != 2 or opts.center_spacing < 6 or not scene.pins:
         return None
-    seeds = {}
+    seeds = retained or {}
     if getattr(pose.placement, "passive_module_guides", None):
         from netlist2schematic.plugins.passive_skeleton.module_connections import complete_routes
 
         seeds = complete_routes(circuit.par, pose.placement, circuit.nets, circuit.index,
                                 scene, deadline=deadline)
-    board = Tracks(scene)
+    board = Tracks(scene, interior=interior_hint) if interior_hint else Tracks(scene)
     if board.n > opts.max_nodes:
         counts["oversized_boards"] += 1
         return None
+
+    # Reserve only the seats of known singleton ports, on a temporary
+    # search board. Do not alter the fixed stubs or the scene's geometry.
+    if formal_exits:
+        from .entry_tracks import single_landings
+        for _, _, _, seat in single_landings(scene, formal_exits, opts.halo):
+            board.paint(board.bodies, seat, 0, closed=True)
 
     def try_tracks(grid, trials, *, long_first=False):
         order = track_order(scene, long_first, seeds)
