@@ -1,18 +1,52 @@
 {
+  "after": {
+    "algorithm": "8372666ce62ae3bad37e2ca9eee38253ca8c8afe",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "8372666ce62ae3bad37e2ca9eee38253ca8c8afe",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
+  "finished": "2026-12-22T14:46:26+00:00",
   "from_pilot": null,
   "hypothesis": "按真实导通接点恢复主列，并优先给整列同侧外接控制端保留引线位置，限制交叉和折角不增加",
   "id": "R0003",
+  "metrics": {
+    "changed": 5,
+    "completed_cases": 12,
+    "errors": 0,
+    "gains": {
+      "B": 1,
+      "review": 4,
+      "tie": 7
+    },
+    "kind": "AI",
+    "paired": 12,
+    "timing_ratio": null,
+    "visual": {
+      "B": 3,
+      "T": 2
+    },
+    "web_passed": null
+  },
+  "outcome": "pilot",
   "proposed": {
     "algorithm": "b920a6f43aea0f9b57d7caccb36e58e1e06db56d",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
+  "reasons": [
+    "too_few_changed_families",
+    "low_decision_coverage",
+    "weak_family_evidence",
+    "missing_paired_timing",
+    "browser_sample_failed",
+    "small_blind_sample",
+    "no_visual_majority"
+  ],
   "registration": "a4e4e8e56b44ab5fa66765aec788033d4812ca97beeb83474109d812dc62bbdd",
   "scope": "pilot",
   "started": "2026-12-22T14:36:20+00:00",
