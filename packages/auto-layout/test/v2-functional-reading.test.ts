@@ -1,3 +1,4 @@
+import { importSpiceSources } from "@icm/spice";
 import { deviceRegistry } from "@icm/devices";
 import {
   CircuitProjectSchema,
@@ -942,4 +943,47 @@ it("counts a child input as a consumer of the mirror bias", () => {
   const d = mirror(160, "nmos");
   const { project, local } = withChild(d, "input");
   expect(computeEnergyV2(d, local, project).details.splitMirrorPairs).toBe(0);
+});
+
+it("keeps a primitive gate behind a passive SPICE wrapper on a drive and a bias tap", async () => {
+  const path = "wrapper.spi";
+  const bytes = new TextEncoder().encode(
+    [
+      "* control path",
+      ".subckt wrap D G S B params: W=20u L=1u",
+      "Xinner D G S B sky130_fd_pr__nfet_g5v0d10v5 W={W} L={L}",
+      ".ends",
+      ".subckt top drain input source well",
+      "Xcall drain input source well wrap W=12u L=2u",
+      ".ends",
+      ".end",
+      "",
+    ].join("\n"),
+  );
+  const { project, diagnostics } = await importSpiceSources(
+    [{ path, bytes }],
+    path,
+  );
+  if (!project) throw Error(JSON.stringify(diagnostics));
+  const device = project.documents
+    .find((d) => d.name === "top")!
+    .instances.find((i) => i.reference === "Xcall")!;
+  expect(device).toMatchObject({
+    symbolId: "nmos",
+    netlist: { binding: { kind: "subcircuit" } },
+  });
+  const local = createProjectSymbolResolver(project, builtInSymbols);
+  const active = tappedDrive();
+  const gate = active.instances.find((i) => i.id === "m")!;
+  Object.assign(gate, device, { id: gate.id, placement: gate.placement });
+  expect(computeEnergyV2(active, local, project).details.controlCrossings).toBe(
+    1,
+  );
+  const bias = mirror(160, "nmos");
+  bias.instances.push({ ...device, id: "consumer" });
+  place(bias, "consumer", 320, 180);
+  bias.nets[0]!.terminals.push({ instanceId: "consumer", pinName: "G" });
+  expect(computeEnergyV2(bias, local, project).details.splitMirrorPairs).toBe(
+    0,
+  );
 });

@@ -55,7 +55,12 @@ const sources = new Set<DeviceClass>([
 export function controlRole(model: ContactModel, device: Instance) {
   const { resolver, project } = model;
   const binding = device.netlist?.binding;
-  if (binding?.kind === "subcircuit") {
+  // SPICE can retain a subcircuit binding on a recognized primitive.
+  // The wrapper's passive formal pins do not replace its physical roles.
+  if (
+    binding?.kind === "subcircuit" &&
+    devicePins(device, resolver).every((p) => p.role === "hierarchical-port")
+  ) {
     const context:
       | Partial<Pick<CircuitProject, "documents" | "componentDefinitions">>
       | undefined = project;
