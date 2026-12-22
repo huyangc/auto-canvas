@@ -1,4 +1,5 @@
 """Small mechanical tests. No solver or private corpus is needed."""
+
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest

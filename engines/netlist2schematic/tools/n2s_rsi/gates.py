@@ -1,4 +1,5 @@
 """Precommitted research decisions. Only an audited primary trial can advance a pointer."""
+
 from __future__ import annotations
 
 from collections import Counter, defaultdict
@@ -211,7 +212,7 @@ def review_stats(rows, receipt, kind, axis, policy):
     """All sampled directions, including abstentions, enter the risk analysis."""
     check(axis in {"algorithm", "judge"} and kind in {"AI", "human", "fixture"}, "invalid review")
     check(len(rows) > 0 and len(rows) == len({r["family"] for r in rows}), "non-independent sampling")
-    check(set(receipt["agreement"]) == {"AB","AC","BC"}, "three counterbalanced readers required")
+    check(set(receipt["agreement"]) == {"AB", "AC", "BC"}, "three counterbalanced readers required")
     limits = policy["visual"]
     notes = []
     if kind == "fixture":
@@ -222,7 +223,9 @@ def review_stats(rows, receipt, kind, axis, policy):
             notes.append("identity_control." + form)
         if not s["repeats"] or s["stable"] < limits["min_repeat_rate"] * s["repeats"]:
             notes.append("reversal_control." + form)
-    if any(x["same"] < len(rows) * limits["min_reader_agreement"] for x in receipt["agreement"].values()):
+    if any(
+        x["same"] < len(rows) * limits["min_reader_agreement"] for x in receipt["agreement"].values()
+    ):
         notes.append("reader_disagreement")
     checks = bias.paired_audits(rows)
     counts = Counter(v["target"] for v in rows)
@@ -247,7 +250,11 @@ def review_stats(rows, receipt, kind, axis, policy):
         # Include the abstention group. A favourable easy subset is not enough.
         if current["judge_on_all"]["net_B"] <= 0 or any(
             x in current["flags"]
-            for x in ("call_sign_reversed", "full_sign_reversed", "answered_subset_not_representative")
+            for x in (
+                "call_sign_reversed",
+                "full_sign_reversed",
+                "answered_subset_not_representative",
+            )
         ):
             notes.append("visual_algorithm_conflict")
     else:
@@ -267,7 +274,11 @@ def review_stats(rows, receipt, kind, axis, policy):
             notes.append("more_mistakes")
         if any(
             x in checks["challenger"]["flags"]
-            for x in ("call_sign_reversed", "full_sign_reversed", "answered_subset_not_representative")
+            for x in (
+                "call_sign_reversed",
+                "full_sign_reversed",
+                "answered_subset_not_representative",
+            )
         ):
             notes.append("direction_bias")
     return dict(

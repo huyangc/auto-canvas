@@ -1,4 +1,5 @@
 """Cross-loop scheduling, hard-stop behavior and version pinning with temporary state."""
+
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -18,7 +19,12 @@ class Coordination(unittest.TestCase):
         current = dict(algorithm=dict(basis="study", commit="aaa"), judge=model.judge_ref("r31"))
         self.db.record(
             "init",
-            dict(study=tmp.name, initial=current, framework="hash", env=dict(policy=read(model.CONFIG))),
+            dict(
+                study=tmp.name,
+                initial=current,
+                framework="hash",
+                env=dict(policy=read(model.CONFIG)),
+            ),
         )
         self.state = model.State(self.db)
 

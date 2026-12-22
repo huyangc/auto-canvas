@@ -1,4 +1,5 @@
 """One checkpointable experiment at a time. No git branch or deployment is modified."""
+
 from __future__ import annotations
 
 from contextlib import ExitStack
@@ -18,7 +19,8 @@ def preflight():
     head = solver.checkout_id()
     dirty = solver.git("status", "--porcelain", "--untracked-files=normal", "--", model.ENGINE_PATH)
     check(
-        not dirty, "run from the clean framework worktree; use a separate branch/worktree for prototypes"
+        not dirty,
+        "run from the clean framework worktree; use a separate branch/worktree for prototypes",
     )
     check(
         solver.engine_id(head) == solver.engine_id(policy["baseline"]),
@@ -41,7 +43,7 @@ def begin(
     parent=None,
 ):
     check(not state.active, "resume or close the current round")
-    rid = f"R{len(state.runs)+1:04}"
+    rid = f"R{len(state.runs) + 1:04}"
     meta = {"framework": solver.checkout_id()}
     if parent:
         meta["from_pilot"] = parent
@@ -59,7 +61,7 @@ def begin(
         check(axis == "judge" and proposal and not (revision or cases), "judge requires --proposal")
         check(not pairs or scope == "full", "external confirmation pairs require a full trial")
         ids = []
-        if type(proposal) is not dict and proposal not in ("r30", "r31", "r32"):
+        if type(proposal) is not dict and proposal not in ("r30", "r31", "r32", "r33"):
             p = Path(proposal)
             check(p.is_file() and p.stat().st_size <= 32768, "pass a small JSON proposal")
             proposal = read(p)
@@ -177,7 +179,9 @@ def step(db, state, stop_at=None, max_cases=None, on_change=lambda: None):
             elif stop_at is not None and monotonic() >= stop_at:
                 msg = "time_slice"
             elif (
-                max_cases and len(r["done"]) - starting >= max_cases and len(r["done"]) < len(r["cases"])
+                max_cases
+                and len(r["done"]) - starting >= max_cases
+                and len(r["done"]) < len(r["cases"])
             ):
                 msg = "case_slice"
         if msg:
@@ -279,7 +283,8 @@ def verify_all(db, state, *, deep=False, only=None):
     verified = 0
     replays = 0
     check(
-        state.init["framework"] == solver.revision(state.init["framework"]), "missing framework revision"
+        state.init["framework"] == solver.revision(state.init["framework"]),
+        "missing framework revision",
     )
     for r in state.runs.values():
         if only and only != r["id"]:
@@ -311,8 +316,9 @@ def verify_all(db, state, *, deep=False, only=None):
             replays += 1
         if "review" in r:
             from . import readers
+
             deck = reading.panel_for(db, r)
-            readers.verify(db,r,deck)
+            readers.verify(db, r, deck)
             for k, q in deck["questions"].items():
                 if r["axis"] == "algorithm":
                     item = solver.case_evidence(db.read(r["id"] + "/cases/" + k))
@@ -322,7 +328,8 @@ def verify_all(db, state, *, deep=False, only=None):
                     "ballot prediction changed",
                 )
                 check(
-                    [digest(solver.decoded(t)) for t in q["pictures"]] == q["images"], "changed picture"
+                    [digest(solver.decoded(t)) for t in q["pictures"]] == q["images"],
+                    "changed picture",
                 )
         if "votes" in r:
             verdict, labels = reading.resolve(db, r, state.policy)

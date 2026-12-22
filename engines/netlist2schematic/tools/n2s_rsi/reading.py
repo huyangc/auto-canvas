@@ -1,4 +1,5 @@
 """Seal predictions before a reader sees anything. Reports open only after three submissions."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -7,10 +8,10 @@ from collections import Counter
 from .vision import READERS
 from tempfile import TemporaryDirectory
 
-from n2s_judge import ballot, delivery, fresh, replay
+from n2s_judge import ballot, delivery, fresh
 from n2s_judge.evidence import check, digest, packed
 
-from . import evidence, gates, solver
+from . import evidence, gates, solver, scoring
 from .model import fingerprint
 from .storage import atomic
 
@@ -42,7 +43,7 @@ def select(pairs, salt, limit):
 
 
 def predict(key, pair, configs):
-    return replay.coded("new", dict(id=key, target=""), pair["inputs"], configs)
+    return scoring.coded("new", dict(id=key, target=""), pair["inputs"], configs)
 
 
 def forms(questions, seed):
@@ -50,10 +51,10 @@ def forms(questions, seed):
     keys = {form: fresh.balanced(entries, form, seed) for form in "AB"}
     # Third permutation uses a separate shuffle, but the same hidden experiment IDs.
     # Keep the canonical ordinal so the replay can verify all three image orders.
-    ordinals={v["id"]:v["ordinal"] for v in keys["A"].values()}
-    keys["C"]=fresh.balanced(entries,"C","reader-c-"+seed)
+    ordinals = {v["id"]: v["ordinal"] for v in keys["A"].values()}
+    keys["C"] = fresh.balanced(entries, "C", "reader-c-" + seed)
     for entry in keys["C"].values():
-        entry["ordinal"]=ordinals[entry["id"]]
+        entry["ordinal"] = ordinals[entry["id"]]
     # A one-pair deck can otherwise have the same key after another registration.
     for index in keys.values():
         for entry in index.values():
@@ -120,7 +121,10 @@ def expose(db, trial):
 
 
 def checked_answer(bundle, data):
-    check(type(data) is dict and set(data) == {"reader", "formHash", "answers"}, "expected form export")
+    check(
+        type(data) is dict and set(data) == {"reader", "formHash", "answers"},
+        "expected form export",
+    )
     who = data["reader"]
     check(who in READERS and len(who) == 1 and who in bundle["keys"], "unknown form")
     key = bundle["keys"][who]
@@ -179,12 +183,12 @@ def resolve(db, trial, policy):
         check(len(ids) == 3, "duplicate reader")
         votes, receipt = ballot.panel(root, "pair", READERS)
     for v in votes:
-        counts=Counter(s["vote"] for s in v["readers"].values())
-        v["unanimous"]=len(counts)==1
-        v["target"]=next((k for k,n in counts.items() if n>=2),"split")
-    receipt["opinions"]=dict(Counter(v["target"] for v in votes))
-    receipt["unanimous"]=sum(v["unanimous"] for v in votes)
-    receipt["pair_hash"]=fingerprint(votes)
+        counts = Counter(s["vote"] for s in v["readers"].values())
+        v["unanimous"] = len(counts) == 1
+        v["target"] = next((k for k, n in counts.items() if n >= 2), "split")
+    receipt["opinions"] = dict(Counter(v["target"] for v in votes))
+    receipt["unanimous"] = sum(v["unanimous"] for v in votes)
+    receipt["pair_hash"] = fingerprint(votes)
     rows = []
     for v in votes:
         v["human"] = kind == "human"
@@ -195,6 +199,10 @@ def resolve(db, trial, policy):
             "prediction changed since exposure",
         )
         rows.append(
-            {**pair["prediction"], **v, **{"reader_" + t: r["vote"] for t, r in v["readers"].items()}}
+            {
+                **pair["prediction"],
+                **v,
+                **{"reader_" + t: r["vote"] for t, r in v["readers"].items()},
+            }
         )
     return gates.review_stats(rows, receipt, kind, trial["axis"], policy), votes

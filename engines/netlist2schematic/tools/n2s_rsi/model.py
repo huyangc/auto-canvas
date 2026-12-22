@@ -1,4 +1,5 @@
 """The only writable pointers are in the lab. Every round freezes both of them."""
+
 from __future__ import annotations
 
 from collections import Counter
@@ -47,6 +48,10 @@ def source_id():
 
 
 def rule(spec):
+    if spec == "r33":
+        from .scoring import proposal
+
+        return proposal()
     if spec == "r31":
         return champion()
     if isinstance(spec, str):
@@ -66,7 +71,9 @@ def judge_ref(spec):
 
 def same_policy(a, b):
     skip = {"version", "id"}
-    return {k: v for k, v in a.items() if k not in skip} == {k: v for k, v in b.items() if k not in skip}
+    return {k: v for k, v in a.items() if k not in skip} == {
+        k: v for k, v in b.items() if k not in skip
+    }
 
 
 def explain(text):
@@ -186,7 +193,8 @@ class State:
             self.paused = False
         elif op == "case":
             check(
-                not self.paused and r["phase"] == "work" and r["axis"] == "algorithm", "unexpected case"
+                not self.paused and r["phase"] == "work" and r["axis"] == "algorithm",
+                "unexpected case",
             )
             check(d["key"] == r["cases"][len(r["done"])], "case order drift")
             r["done"].append(d["key"])
@@ -207,17 +215,24 @@ class State:
             self.seen.update(d["families"])
         elif op in ("api_start", "api_received"):
             check(r["phase"] == "reading" and (r.get("api") or not r["raters"]), "invalid read stage")
-            key=d["number"]
+            key = d["number"]
             check(key[0] in READERS and key[1:].isdigit(), "bad form number")
-            jobs=r.setdefault("api",{})
-            if op=="api_start":
-                check(key not in jobs or (jobs[key]["state"]=="pending" and d.get("retry")),
-                      "check unconfirmed requests before retry")
-                jobs[key]=dict(state="pending", attempt=jobs.get(key,{}).get("attempt",0)+1,
-                               pixels=d["pixels"], model=d["model"], prompt=d["prompt"])
+            jobs = r.setdefault("api", {})
+            if op == "api_start":
+                check(
+                    key not in jobs or (jobs[key]["state"] == "pending" and d.get("retry")),
+                    "check unconfirmed requests before retry",
+                )
+                jobs[key] = dict(
+                    state="pending",
+                    attempt=jobs.get(key, {}).get("attempt", 0) + 1,
+                    pixels=d["pixels"],
+                    model=d["model"],
+                    prompt=d["prompt"],
+                )
             else:
-                check(key in jobs and jobs[key]["state"]=="pending","no pending request")
-                jobs[key].update(state="received",meta=d["meta"])
+                check(key in jobs and jobs[key]["state"] == "pending", "no pending request")
+                jobs[key].update(state="received", meta=d["meta"])
         elif op == "reader":
             check(r["phase"] == "reading" and d["form"] not in r["raters"], "invalid ballot")
             check(
@@ -229,7 +244,10 @@ class State:
             r["raters"].append(d["form"])
             r["reader_kind"] = d["kind"]
         elif op == "votes":
-            check(r["phase"] == "reading" and set(r["raters"]) == set(READERS), "missing independent reading")
+            check(
+                r["phase"] == "reading" and set(r["raters"]) == set(READERS),
+                "missing independent reading",
+            )
             r.update(phase="decision", votes=d["summary"])
         elif op == "close":
             check(
@@ -285,7 +303,7 @@ class State:
         check(axis in {"algorithm", "judge"} and scope in {"pilot", "full"}, "invalid trial")
         check(candidate != self.current[axis], "unchanged version")
         check(len(cases) == len(set(cases)), "duplicate cases")
-        rid = f"R{len(self.runs)+1:04}"
+        rid = f"R{len(self.runs) + 1:04}"
         spec = dict(
             id=rid,
             axis=axis,

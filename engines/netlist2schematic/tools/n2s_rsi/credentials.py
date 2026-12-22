@@ -1,4 +1,5 @@
 """Private, per-user credential store. Keys never go through argv or repo files."""
+
 from __future__ import annotations
 
 import ctypes as ct
@@ -14,11 +15,18 @@ GENERIC = 1
 
 class _Credential(ct.Structure):
     _fields_ = [
-        ("Flags", wt.DWORD), ("Type", wt.DWORD), ("TargetName", wt.LPWSTR),
-        ("Comment", wt.LPWSTR), ("LastWritten", wt.FILETIME),
-        ("CredentialBlobSize", wt.DWORD), ("CredentialBlob", ct.c_void_p),
-        ("Persist", wt.DWORD), ("AttributeCount", wt.DWORD), ("Attributes", ct.c_void_p),
-        ("TargetAlias", wt.LPWSTR), ("UserName", wt.LPWSTR),
+        ("Flags", wt.DWORD),
+        ("Type", wt.DWORD),
+        ("TargetName", wt.LPWSTR),
+        ("Comment", wt.LPWSTR),
+        ("LastWritten", wt.FILETIME),
+        ("CredentialBlobSize", wt.DWORD),
+        ("CredentialBlob", ct.c_void_p),
+        ("Persist", wt.DWORD),
+        ("AttributeCount", wt.DWORD),
+        ("Attributes", ct.c_void_p),
+        ("TargetAlias", wt.LPWSTR),
+        ("UserName", wt.LPWSTR),
     ]
 
 
@@ -69,8 +77,12 @@ def configure():
     blob = ct.create_unicode_buffer(value)
     try:
         record = _Credential(
-            Type=GENERIC, TargetName=TARGET, CredentialBlobSize=len(value)*2,
-            CredentialBlob=ct.addressof(blob), Persist=2, UserName="rsi-readers",
+            Type=GENERIC,
+            TargetName=TARGET,
+            CredentialBlobSize=len(value) * 2,
+            CredentialBlob=ct.addressof(blob),
+            Persist=2,
+            UserName="rsi-readers",
         )
         if not lib.CredWriteW(ct.byref(record), 0):
             raise ValueError("Could not write to Windows Credential Manager")

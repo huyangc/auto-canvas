@@ -1,4 +1,5 @@
 """Counter-examples for self-confirmation, abstention bias, population and budget drift."""
+
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -23,7 +24,7 @@ def judged(k, target, a, b):
 
 def review(n):
     return {
-        "agreement": {k: {"same": n} for k in ("AB","AC","BC")},
+        "agreement": {k: {"same": n} for k in ("AB", "AC", "BC")},
         **{who: dict(identical=1, identical_tie=1, repeats=2, stable=2) for who in "ABC"},
     }
 
@@ -95,7 +96,9 @@ class Gates(unittest.TestCase):
 
     def test_unreliable_reader_or_fixture(self):
         rows = [judged(i, "B", "B", "B") for i in range(30)]
-        self.assertFalse(gates.review_stats(rows, review(30), "AI", "algorithm", self.policy)["reasons"])
+        self.assertFalse(
+            gates.review_stats(rows, review(30), "AI", "algorithm", self.policy)["reasons"]
+        )
         check = review(30)
         check["A"]["identical_tie"] = 0
         check["B"]["stable"] = 1
@@ -140,7 +143,7 @@ class Gates(unittest.TestCase):
             self.assertRaises(ValueError, state.write, db, "reader", form="A", kind="AI")
             self.assertRaises(ValueError, state.write, db, "reader", form="B", kind="human")
             state.write(db, "reader", form="B", kind="AI")
-            self.assertRaises(ValueError,state.write,db,"votes",summary={})
+            self.assertRaises(ValueError, state.write, db, "votes", summary={})
             state.write(db, "reader", form="C", kind="AI")
             state.write(db, "votes", summary={"reasons": [], "kind": "AI", "miss": 2})
             state.write(db, "close", outcome="promoted", reasons=[])

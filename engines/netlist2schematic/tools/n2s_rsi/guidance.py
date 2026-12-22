@@ -1,4 +1,5 @@
 """Deterministic next action and concise cross-session memory. No model calls."""
+
 from __future__ import annotations
 
 from collections import Counter
@@ -71,9 +72,13 @@ def reason(key):
     k, sep, where = key.partition(".")
     if k not in NOTES:
         return key
-    where = {"C": "跨版本成品", "field": "随机成品", "human": "工程师历史题", "T": "开发题", "sketch": "布局草图"}.get(
-        where, where
-    )
+    where = {
+        "C": "跨版本成品",
+        "field": "随机成品",
+        "human": "工程师历史题",
+        "T": "开发题",
+        "sketch": "布局草图",
+    }.get(where, where)
     return NOTES[k] + ("（" + where + "）" if sep else "")
 
 
@@ -159,7 +164,8 @@ def advice(db, state):
             act.update(action="wait-for-checkpoint")
         elif phase == "reading" and len(active["raters"]) < 3:
             from .readers import plan
-            act["api"]=plan(active)
+
+            act["api"] = plan(active)
             missing = [k for k in "ABC" if k not in active["raters"]]
             folder = db.home / "rounds" / active["id"] / "blind"
             act.update(
@@ -214,7 +220,12 @@ def advice(db, state):
         )
     ranked = profile(db, state)["ranked"]
     if not ranked:
-        return dict(phase="idle", lane="judge", action="inspect-coverage", guide="没有足够的可比测量，先检查覆盖范围。")
+        return dict(
+            phase="idle",
+            lane="judge",
+            action="inspect-coverage",
+            guide="没有足够的可比测量，先检查覆盖范围。",
+        )
     # Repeated failed attempts on a topic prompt a different line of inquiry.
     losing = [
         t for t in algo if t["scope"] == "full" and t.get("outcome") in ("rejected", "inconclusive")

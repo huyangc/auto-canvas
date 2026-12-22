@@ -1,4 +1,5 @@
 """Append-only evidence and event receipts. Human-readable reports are projections."""
+
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -127,7 +128,8 @@ class Ledger:
         sha = _check_event(n, self.tip, event)
         with self.db:
             self.db.executemany(
-                "INSERT INTO objects VALUES (?,?)", [(k, zlib.compress(b, 4)) for k, b in raw.items()]
+                "INSERT INTO objects VALUES (?,?)",
+                [(k, zlib.compress(b, 4)) for k, b in raw.items()],
             )
             self.db.execute("INSERT INTO events VALUES (?,?,?)", (n, packed(event), sha))
         self._accept(parse(packed(event)), sha)
@@ -142,7 +144,7 @@ class Ledger:
     def audit(self):
         check(self.db.execute("PRAGMA integrity_check").fetchall() == [("ok",)], "database errors")
         check(
-            set(self.objects) == {k for k, in self.db.execute("SELECT k FROM objects")},
+            set(self.objects) == {k for (k,) in self.db.execute("SELECT k FROM objects")},
             "unexpected or missing evidence",
         )
         for key in self.objects:
@@ -180,7 +182,7 @@ def free_memory():
         rec = Memory()
         rec.length = ctypes.sizeof(rec)
         check(ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(rec)), "memory unavailable")
-        return rec.free // (1024 ** 2)
+        return rec.free // (1024**2)
     if Path("/proc/meminfo").exists():
         for line in Path("/proc/meminfo").read_text().splitlines():
             if line.startswith("MemAvailable:"):
@@ -190,8 +192,8 @@ def free_memory():
 
 def resources(home, limits):
     mem = free_memory()
-    disk = shutil.disk_usage(home).free // (1024 ** 2)
-    used = sum(x.stat().st_size for x in home.rglob("*") if x.is_file()) / (1024 ** 2)
+    disk = shutil.disk_usage(home).free // (1024**2)
+    used = sum(x.stat().st_size for x in home.rglob("*") if x.is_file()) / (1024**2)
     risks = []
     if mem is not None and mem < limits["free_ram_mib"]:
         risks.append("free_ram")

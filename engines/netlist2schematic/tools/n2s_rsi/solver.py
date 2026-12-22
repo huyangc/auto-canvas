@@ -1,4 +1,5 @@
 """Run trusted local commits without changing a checkout or invoking a network client."""
+
 from __future__ import annotations
 
 import base64
@@ -15,7 +16,9 @@ from zipfile import ZipFile
 
 from n2s_judge import aggregate, delivery, rounds
 from n2s_judge.evidence import check, digest
-from n2s_judge.experiments import card, paired
+from dataclasses import replace
+from . import conventions, scoring
+from .scoring import card, paired
 
 from .model import ENGINE_PATH, ROOT, fingerprint, rule
 
@@ -195,7 +198,10 @@ def actual(home, path, runner, settings, grace):
                 stdin=subprocess.DEVNULL,
             )
             elapsed = monotonic() - start
-        check(not folder.is_symlink() and folder.resolve().is_relative_to(root), "external result path")
+        check(
+            not folder.is_symlink() and folder.resolve().is_relative_to(root),
+            "external result path",
+        )
         if status:
             with (root / "log").open("rb") as stream:
                 stream.seek(max(0, stream.seek(0, 2) - 400))
@@ -232,12 +238,33 @@ def actual(home, path, runner, settings, grace):
             )
 
 
+def extend(artifact, source, files):
+    from n2s_judge.evidence import from_bytes
+
+    v = from_bytes(source, files)
+    check(
+        v.proof["svg"] == artifact.proof["svg"] and v.proof["topology"] == artifact.proof["topology"],
+        "different convention image",
+    )
+    return replace(artifact, observation={**artifact.observation, "conventions": conventions.facts(v)})
+
+
+def from_pool(base, k, tag):
+    rec = delivery.load_pool_image(base, k, tag, scene=True)
+    source, *files = delivery.read_zip(base, k, tag)
+    return extend(rec, source, files)
+
+
 def recheck(path, files):
     check(len(files) == len(delivery.FILES), "incomplete receipt")
     with TemporaryDirectory(prefix="n2s-frozen-", dir=path.parent) as tmp:
         for key, data in zip(delivery.FILES, files, strict=True):
             (Path(tmp) / key).write_bytes(decoded(data))
-        return delivery.audit(path, Path(tmp), scene=True)
+        return extend(
+            delivery.audit(path, Path(tmp), scene=True),
+            path.read_bytes(),
+            [decoded(x) for x in files],
+        )
 
 
 def baseline(db, study, ref, item, path):
@@ -247,8 +274,9 @@ def baseline(db, study, ref, item, path):
         snap = rounds.snapshot(a)
         snap["measures"] = fingerprint({k: x for k, x in a.observation.items() if k != "page"})
         check(snap == item["bound"], "source or frozen evidence drift for " + key)
-        return a
-    saved = db.read(f'{ref["basis"]}/cases/{key}')
+        src, *data = delivery.read_zip(rounds.base_of(study, item), key, "incumbent")
+        return extend(a, src, data)
+    saved = db.read(f"{ref['basis']}/cases/{key}")
     a = recheck(path, saved["native"])
     check(
         a.proof["netlist"] == item["netlist"] and a.proof["svg"] == saved["row"]["B"]["svg"],
@@ -276,6 +304,7 @@ def pair(key, a, b, cfg):
         same=same,
         metadata_only=same and not exact,
         comparison=d,
+        conventions=scoring.report(a.observation, b.observation),
     )
     for side, score, artifact in (("A", before, a), ("B", after, b)):
         row[side] = aggregate.reduced(
@@ -315,6 +344,7 @@ def generate(db, state, item, runner, old_runner=None):
         if other is None:
             return dict(row={**failure, "issue": result["issue"]}, duration=timings)
         try:
+            other = extend(other, path.read_bytes(), [decoded(x) for x in files])
             row = pair(key, base, other, cfg)
         except (ValueError, KeyError, TypeError) as exc:
             return dict(

@@ -1,4 +1,5 @@
 """Portable reports, observation cards and brief. These are never inputs to decisions."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -89,13 +90,20 @@ def export_memory(db, state, out):
     history = ["# RSI 实验记录", "", f"共 {len(items)} 轮已归档。试跑不能替换研究版本。", ""]
     losses = ["# 需要避免的重复尝试", "", "下列方案没有晋级。保留具体原因和对应版本。", ""]
     for t in items:
-        header = f'## {t["id"]} · {g.LANES[t["axis"]]} · {t["name"]} · {g.OUTCOMES[t["state"]]}'
+        header = f"## {t['id']} · {g.LANES[t['axis']]} · {t['name']} · {g.OUTCOMES[t['state']]}"
         reasons = "、".join(g.findings(t)) or "通过预先登记的研究条件"
         data = [header, "", t["goal"], "", reasons, ""]
         if t["axis"] == "judge" and "net_gain" in t:
-            data.extend([f'已见主集共 {t["primary_families"]} 族，净正确数变化 {t["net_gain"]:+d}。', ""])
+            data.extend(
+                [f"已见主集共 {t['primary_families']} 族，净正确数变化 {t['net_gain']:+d}。", ""]
+            )
         if t["axis"] == "algorithm" and "paired" in t:
-            data.extend([f'可比 {t["paired"]}/{t["total"]}，画面变化 {t["changed"]}，失败 {t["errors"]}。', ""])
+            data.extend(
+                [
+                    f"可比 {t['paired']}/{t['total']}，画面变化 {t['changed']}，失败 {t['errors']}。",
+                    "",
+                ]
+            )
         history += data
         if t["state"] in ("rejected", "inconclusive", "stopped") or t.get("net_gain", 1) < 0:
             losses += data
@@ -105,8 +113,8 @@ def export_memory(db, state, out):
     storage.atomic(db.home / "next.json", packed(out))
     storage.atomic(
         folder / "NEXT.md",
-        f'# {out["next"]["action"]}\n\n{guide_text(out)}\n\n'
-        f'算法 `{state.current["algorithm"]["commit"]}`，裁判 `{state.current["judge"]["version"]}`。\n\n'
+        f"# {out['next']['action']}\n\n{guide_text(out)}\n\n"
+        f"算法 `{state.current['algorithm']['commit']}`，裁判 `{state.current['judge']['version']}`。\n\n"
         f"用于研究。只读投影，继续前先运行 brief。当前凭据 `{db.tip}`。\n",
     )
 
@@ -183,7 +191,8 @@ def snapshot(db, state, *, pictures=None):
         if pictures is None:
             pictures = sample(db, state)
             storage.atomic(
-                path, packed(dict(algorithm=key, digest=model.fingerprint(pictures), images=pictures))
+                path,
+                packed(dict(algorithm=key, digest=model.fingerprint(pictures), images=pictures)),
             )
     render(db, state, pictures)
 

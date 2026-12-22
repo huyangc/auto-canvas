@@ -1,0 +1,131 @@
+{
+  "fit": {
+    "by_kind": {
+      "amplifier": {
+        "aligned": 52,
+        "families": 398,
+        "left_first": 338,
+        "lower95": 0.810764,
+        "n": 457,
+        "positive": 392,
+        "use": true
+      },
+      "input_chain": {
+        "aligned": 0,
+        "families": 73,
+        "left_first": 63,
+        "lower95": 0.765874,
+        "n": 85,
+        "positive": 72,
+        "use": true
+      },
+      "pair_one": {
+        "aligned": 0,
+        "families": 234,
+        "left_first": 218,
+        "lower95": 0.891827,
+        "n": 291,
+        "positive": 275,
+        "use": true
+      },
+      "pair_two": {
+        "aligned": 110,
+        "families": 65,
+        "left_first": 1,
+        "lower95": 0.002721,
+        "n": 112,
+        "positive": 2,
+        "use": false
+      },
+      "single": {
+        "aligned": 0,
+        "families": 310,
+        "left_first": 269,
+        "lower95": 0.825491,
+        "n": 399,
+        "positive": 340,
+        "use": true
+      }
+    },
+    "measured_io": 1344,
+    "median_nonzero_ratio": 0.156915,
+    "n": 5587,
+    "supply": {
+      "any_beyond": 1076,
+      "both": 2303,
+      "excess": 289,
+      "measured": 4878
+    }
+  },
+  "holdout": {
+    "by_kind": {
+      "amplifier": {
+        "aligned": 7,
+        "families": 97,
+        "left_first": 87,
+        "lower95": 0.820541,
+        "n": 106,
+        "names_checked": 50,
+        "names_match": 3,
+        "positive": 95
+      },
+      "input_chain": {
+        "aligned": 0,
+        "families": 18,
+        "left_first": 17,
+        "lower95": 0.742422,
+        "n": 19,
+        "names_checked": 6,
+        "names_match": 2,
+        "positive": 18
+      },
+      "pair_one": {
+        "aligned": 0,
+        "families": 46,
+        "left_first": 43,
+        "lower95": 0.82497,
+        "n": 49,
+        "names_checked": 38,
+        "names_match": 36,
+        "positive": 46
+      },
+      "pair_two": {
+        "aligned": 25,
+        "families": 22,
+        "left_first": 1,
+        "lower95": 0.008069,
+        "n": 26,
+        "names_checked": 16,
+        "names_match": 14,
+        "positive": 1
+      },
+      "single": {
+        "aligned": 0,
+        "families": 72,
+        "left_first": 63,
+        "lower95": 0.779187,
+        "n": 79,
+        "names_checked": 43,
+        "names_match": 27,
+        "positive": 69
+      }
+    },
+    "measured_io": 279,
+    "median_nonzero_ratio": 0.144222,
+    "n": 1405,
+    "supply": {
+      "any_beyond": 274,
+      "both": 582,
+      "excess": 65,
+      "measured": 1217
+    }
+  },
+  "policy": {
+    "organization_max": 18,
+    "trace_max": 16
+  },
+  "raw": 9376,
+  "schema": "power-ports-1",
+  "source": "3dcc1586631b77521440484f718296105e77a5a56a40cc6f534cc44b3d83243f",
+  "split": "47852bb9c2b30f3f924da81c57c39f7898cde133c5908390884f408e6c8e99ae"
+}

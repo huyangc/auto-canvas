@@ -1,4 +1,5 @@
 """Local locked-data integration. Explicit opt-in, no downloads and no reserve ballots."""
+
 import json
 import os
 from pathlib import Path
@@ -16,8 +17,8 @@ from n2s_rsi import controller, dashboard, evidence, guidance, model, reading, s
 def archived_case(study, item):
     pool = rounds.base_of(study, item)
     k = item["id"]
-    a = delivery.load_pool_image(pool, k, "incumbent", scene=True)
-    b = delivery.load_pool_image(pool, k, "alt-1", scene=True)
+    a = solver.from_pool(pool, k, "incumbent")
+    b = solver.from_pool(pool, k, "alt-1")
     row = solver.pair(k, a, b, model.rule("r31"))
     native = [solver.encoded(x) for x in delivery.read_zip(pool, k, "alt-1")[1:]]
     return dict(
@@ -38,6 +39,17 @@ class Offline(unittest.TestCase):
         self.study = Path(os.environ["JUDGE_DIR"]).resolve(strict=True)
         activate(self.study)
         self.solver = read(model.CONFIG)["baseline"]
+
+    def test_power_ports_replay(self):
+        with storage.Ledger(self.root, new=True) as db:
+            model.initialize(db, self.study, solver.checkout_id())
+            state = model.State(db)
+            controller.begin(db, state, "judge", "pilot", "GT port conventions", proposal="r33")
+            controller.step(db, state)
+            self.assertEqual(state.runs["R0001"]["screen"]["primary_families"], 178)
+            self.assertEqual(state.runs["R0001"]["screen"]["net_gain"], -1)
+            self.assertEqual(state.current["judge"]["spec"], "r31")
+            controller.verify_all(db, state, deep=True)
 
     def test_real_ballot_roundtrip(self):
         with storage.Ledger(self.root, new=True) as db:
@@ -91,7 +103,9 @@ class Offline(unittest.TestCase):
                 }
             reading.submit(db, state, answers["A"], "fixture", "reader-1")
             self.assertRaises(ValueError, reading.submit, db, state, answers["B"], "AI", "reader-2")
-            self.assertRaises(ValueError, reading.submit, db, state, answers["B"], "fixture", "reader-1")
+            self.assertRaises(
+                ValueError, reading.submit, db, state, answers["B"], "fixture", "reader-1"
+            )
         with storage.Ledger(self.root) as db:
             state = model.State(db)
             self.assertEqual(guidance.advice(db, state)["missing"], ["B", "C"])

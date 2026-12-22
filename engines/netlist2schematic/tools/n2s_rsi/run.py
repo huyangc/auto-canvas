@@ -1,4 +1,5 @@
 """Local entry point, runnable from any working directory."""
+
 from __future__ import annotations
 
 import argparse
@@ -22,7 +23,9 @@ from n2s_rsi import controller, dashboard, guidance, model, reading, storage
 
 
 def parser():
-    cli = argparse.ArgumentParser(description="Netlist2Schematic 双循环实验。默认离线，只有显式授权的 readers 请求发送盲评像素。")
+    cli = argparse.ArgumentParser(
+        description="Netlist2Schematic 双循环实验。默认离线，只有显式授权的 readers 请求发送盲评像素。"
+    )
     cli.add_argument("--home", default=os.getenv("N2S_RSI_HOME"), type=Path, help="独立实验目录")
     s = cli.add_subparsers(dest="command", required=True)
     s.add_parser("init", help="登记原始研究和版本").add_argument("--study", type=Path, required=True)
@@ -36,17 +39,17 @@ def parser():
     cred = s.add_parser("credential", help="本机凭据状态，--set 通过安全终端设置")
     cred.add_argument("--set", action="store_true")
     remote = s.add_parser("readers", help="三份盲评。默认仅估算请求量，付费需明确指定上限")
-    remote.add_argument("--round",required=True)
-    remote.add_argument("--allow-requests",type=int,default=0)
-    remote.add_argument("--retry",nargs="*",default=[])
-    remote.add_argument("--minutes",type=float)
+    remote.add_argument("--round", required=True)
+    remote.add_argument("--allow-requests", type=int, default=0)
+    remote.add_argument("--retry", nargs="*", default=[])
+    remote.add_argument("--minutes", type=float)
     start = s.add_parser("start", help="登记一种改动，不在登记时运行")
     start.add_argument("axis", choices=("algorithm", "judge"))
     start.add_argument("--scope", choices=("pilot", "full"), default="pilot")
     start.add_argument("--hypothesis", required=True, help="一项可检验的假设")
     start.add_argument("--revision", help="本地生成算法的 Git SHA")
     start.add_argument("--cases", nargs="+", help="算法试跑的样本，默认分层选择")
-    start.add_argument("--proposal", help="独立裁判规则 JSON 或 r30、r31、r32")
+    start.add_argument("--proposal", help="独立裁判规则 JSON 或 r30、r31、r32、r33")
     start.add_argument("--pairs", type=Path, help="裁判完整验证的未读图对清单")
     follow = s.add_parser("expand", help="复用已登记的先导提案，转入正式实验")
     follow.add_argument("round", help="例如 R0003")
@@ -58,7 +61,9 @@ def parser():
     pause = s.add_parser("pause", help="请求在当前电路完成后暂停")
     pause.add_argument("--reason", default="operator requested pause")
     s.add_parser("stop", help="中止当前轮并保留记录").add_argument("--reason", required=True)
-    s.add_parser("rollback", help="回退最近一次研究晋级，保留全部历史").add_argument("--reason", required=True)
+    s.add_parser("rollback", help="回退最近一次研究晋级，保留全部历史").add_argument(
+        "--reason", required=True
+    )
     verify = s.add_parser("verify", help="检查固定依赖、记录和判定")
     verify.add_argument("--deep", action="store_true", help="额外复验每份算法成品的电气和几何")
     s.add_parser("backup", help="备份研究记录到新文件").add_argument("target", type=Path)
@@ -122,6 +127,7 @@ def execute(o):
     cmd = o.command
     if cmd == "credential":
         from n2s_rsi import credentials
+
         return credentials.configure() if o.set else credentials.status()
     if cmd == "sheet":
         from n2s_rsi.readers import sheet
@@ -167,7 +173,10 @@ def execute(o):
         if cmd == "compare":
             return dashboard.compare(db, state, o.round, o.cases)
         if cmd == "start":
-            check(not storage.resources(home, state.policy["limits"])["risks"], "insufficient resources")
+            check(
+                not storage.resources(home, state.policy["limits"])["risks"],
+                "insufficient resources",
+            )
             controller.begin(
                 db,
                 state,
@@ -180,17 +189,23 @@ def execute(o):
                 pairs=o.pairs,
             )
         elif cmd == "expand":
-            check(not storage.resources(home, state.policy["limits"])["risks"], "insufficient resources")
+            check(
+                not storage.resources(home, state.policy["limits"])["risks"],
+                "insufficient resources",
+            )
             controller.expand(db, state, o.round, pairs=o.pairs)
         elif cmd == "readers":
             from n2s_rsi import readers
+
             try:
-                result=readers.run(db,state,o.round,o.allow_requests,retry=o.retry,minutes=o.minutes)
+                result = readers.run(
+                    db, state, o.round, o.allow_requests, retry=o.retry, minutes=o.minutes
+                )
             finally:
                 if o.allow_requests:
-                    project(db,state)
-                    dashboard.snapshot(db,state)
-            return dict(**result,next=guidance.advice(db,state))
+                    project(db, state)
+                    dashboard.snapshot(db, state)
+            return dict(**result, next=guidance.advice(db, state))
         elif cmd == "submit":
             check(o.file.stat().st_size <= 1024 * 1024, "oversized ballot")
             reading.submit(db, state, read(o.file), o.kind, o.reader)
@@ -216,7 +231,10 @@ def main(args=None):
     try:
         result = execute(o)
     except KeyboardInterrupt:
-        print("Interrupted. Use status then run to resume the last durable checkpoint.", file=sys.stderr)
+        print(
+            "Interrupted. Use status then run to resume the last durable checkpoint.",
+            file=sys.stderr,
+        )
         return 130
     except (
         OSError,

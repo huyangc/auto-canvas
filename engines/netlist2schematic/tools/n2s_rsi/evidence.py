@@ -1,12 +1,14 @@
 """Register families, screen previous pairs, and produce a short research brief."""
+
 from __future__ import annotations
 
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from n2s_judge import delivery, lab_book, observed, replay, rounds
+from n2s_judge import delivery, lab_book, observed, rounds
 from n2s_judge.evidence import check, digest
-from n2s_judge.experiments import card
+from . import archive, scoring
+from .scoring import card
 from n2s_judge.material import compressed
 from n2s_judge.norms import band
 from n2s_judge.release import read
@@ -32,7 +34,7 @@ def studied(state, db, trial, configs):
         data = db.read(r["id"] + "/panel")
         for t in opinions:
             entry = data["questions"][t["id"]]
-            yield "seen-" + r["id"], replay.coded("seen", t, entry["inputs"], configs)
+            yield "seen-" + r["id"], scoring.coded("seen", t, entry["inputs"], configs)
 
 
 def retrospective(state, db, trial):
@@ -50,7 +52,9 @@ def retrospective(state, db, trial):
             continue
         if name.startswith("field/") and "random" not in trial_question["groups"]:
             continue
-        decision = replay.coded(name, trial_question, obs, configs)
+        if any("conventions" in cfg for cfg in configs.values()):
+            obs = archive.pair(state.study, db.home, name, trial_question, obs)
+        decision = scoring.coded(name, trial_question, obs, configs)
         panels[code].append(decision)
     for name, t in studied(state, db, trial, configs):
         panels[name].append(t)
@@ -142,7 +146,10 @@ def pick_unseen(state, blocked):
         if "failure" in item:
             continue
         solver.source(state.study, item)
-        check(digest((base / "pools" / (k + ".zip")).read_bytes()) == item["zip_hash"], "unsealed case")
+        check(
+            digest((base / "pools" / (k + ".zip")).read_bytes()) == item["zip_hash"],
+            "unsealed case",
+        )
         record = observed.enhanced(base, k)
         choices = {}
         for c in record["candidates"]:
@@ -151,11 +158,11 @@ def pick_unseen(state, blocked):
         if len(choices) < 2:
             continue
         order = sorted(choices, key=lambda img: fingerprint([cfg, k, img]))
-        a = delivery.load_pool_image(base, k, choices[order[0]], scene=True)
+        a = solver.from_pool(base, k, choices[order[0]])
         if a.observation["family"] in blocked:
             continue
         for img in order[1:]:
-            b = delivery.load_pool_image(base, k, choices[img], scene=True)
+            b = solver.from_pool(base, k, choices[img])
             if delivery.displayed(a.image) != delivery.displayed(b.image):
                 delivery.check_run(a, b, experiment=True)
                 yield k, solver.proof_pair(a, b)
@@ -179,7 +186,12 @@ def external(path, blocked):
         check(k.casefold() not in ids, "duplicate confirmation ID")
         ids.add(k.casefold())
         a, b = (
-            delivery.audit(path.parent / row["source"], path.parent / row[c], scene=True) for c in "AB"
+            solver.extend(
+                delivery.audit(path.parent / row["source"], path.parent / row[c], scene=True),
+                (path.parent / row["source"]).read_bytes(),
+                [f.read_bytes() for f in delivery.locate(path.parent / row[c])],
+            )
+            for c in "AB"
         )
         delivery.check_run(a, b, experiment=True)
         check(a.observation["family"] not in blocked, "previously exposed confirmation family")
