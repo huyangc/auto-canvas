@@ -10,7 +10,7 @@ function samePointExact(a: Point, b: Point): boolean {
   return Math.hypot(a.x - b.x, a.y - b.y) <= 1e-9;
 }
 
-function pointOnSegment(pt: Point, a: Point, b: Point): boolean {
+export function pointOnSegment(pt: Point, a: Point, b: Point): boolean {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const len = Math.hypot(dx, dy);

@@ -48,6 +48,14 @@ of the source-degenerated differential branches, the 120-device stage chain
 and the 85-device layered chain run only in the slow suite; the default suite
 keeps quick-planning or smaller-input checks of the same invariants.
 
+### V2 reference drawings
+
+For V2 placement, routing and scoring changes, use the fixed
+[Gallery v1 panels](readability.md#v2-gallery-v1). Run the 256 ordinary
+circuits and the 13 complex circuits separately. The source files stay
+in the local cases library. CI tests the panel lock and the evaluation
+path with a synthetic circuit.
+
 ### Daily V2 layout checks
 
 [Daily V2 layout](../../.github/workflows/auto-layout-daily.yml) runs the

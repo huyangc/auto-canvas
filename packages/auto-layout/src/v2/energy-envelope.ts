@@ -117,7 +117,7 @@ export function portExteriorDepthV2(
   return start + (end - start) * (end > start ? hi : lo);
 }
 
-export function enclosedSignalPortsV2(
+export function signalPortExteriorsV2(
   document: SchematicDocument,
   resolver: SymbolResolver,
   effectiveRails: ReadonlyMap<string, RailRole>,
@@ -167,14 +167,14 @@ export function enclosedSignalPortsV2(
           portExteriorDepthV2(exterior, segment, halfWidth),
         );
     }
-    return depth > 1 ? [{ id, ...exterior, depth }] : [];
+    return [{ id, base, ...exterior, depth }];
   });
 }
 
-export function countEnclosedSignalPortsV2(
-  ...args: Parameters<typeof enclosedSignalPortsV2>
-): number {
-  return enclosedSignalPortsV2(...args).length;
+export function enclosedSignalPortsV2(
+  ...args: Parameters<typeof signalPortExteriorsV2>
+) {
+  return signalPortExteriorsV2(...args).filter((port) => port.depth > 1);
 }
 
 export function routingPortExteriorsV2(
@@ -675,7 +675,7 @@ export function countInteriorMarkersV2(
     ({ id, symbolId }) => symbolId === "vdd-port" && mirror.lowerIds.has(id),
   );
   let buriedSupplyMarkers = 0;
-  let interiorSignalPorts = 0;
+  const interiorPortIds = new Set<string>();
   for (const instance of document.instances) {
     if (!instance.placement) continue;
     const { x, y } = instance.placement.position;
@@ -701,7 +701,7 @@ export function countInteriorMarkersV2(
       continue;
     const net = roles.pinNet(instance.id, "P");
     const role = net && roles.byNet.get(net);
-    if (role === "input" || role === "output") interiorSignalPorts++;
+    if (role === "input" || role === "output") interiorPortIds.add(instance.id);
   }
-  return { buriedSupplyMarkers, interiorSignalPorts };
+  return { buriedSupplyMarkers, interiorPortIds };
 }

@@ -1,0 +1,369 @@
+import {
+  createEmptyProject,
+  createRoutePath,
+  type Instance,
+  type RouteEndpoint,
+  type SchematicDocument,
+} from "@icm/model";
+import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
+import { expect, it } from "vitest";
+import { computeEnergyV2, compareEnergyV2 } from "../src/index.js";
+import { routingEnergyV2 } from "../src/v2/energy.js";
+import { circuit } from "./document-fixture.js";
+
+const resolver = createProjectSymbolResolver(
+  createEmptyProject("functional", "Functional"),
+  builtInSymbols,
+);
+const score = (doc: SchematicDocument) => computeEnergyV2(doc, resolver);
+type Pose = NonNullable<Instance["placement"]>;
+function place(
+  doc: SchematicDocument,
+  id: string,
+  x: number,
+  y: number,
+  rotation: Pose["rotation"] = 0,
+  mirror: Pose["mirror"] = "none",
+) {
+  doc.instances.find((i) => i.id === id)!.placement = {
+    position: { x, y },
+    rotation,
+    mirror,
+  };
+}
+const terminal = (instanceId: string, pinName: string): RouteEndpoint => ({
+  kind: "terminal",
+  instanceId,
+  pinName,
+});
+
+const line = (
+  id: string,
+  netId: string,
+  start: RouteEndpoint,
+  end: RouteEndpoint,
+) => createRoutePath({ id, netId, start, end, bends: [], modes: ["manual"] });
+
+function mirror(y: number, kind: "npn" | "nmos") {
+  const [control, source, drain] =
+    kind === "npn" ? ["B", "E", "C"] : ["G", "S", "D"];
+  const d = circuit(
+    { a: kind, b: kind, low: "ground" },
+    {
+      drive: ["a." + control, "a." + drain, "b." + control],
+      low: ["a." + source, "b." + source, "low.0"],
+      output: ["b." + drain],
+    },
+  );
+  place(d, "a", 0, 0, 0, "horizontal");
+  place(d, "b", 150, y);
+  place(d, "low", 0, 300);
+  return d;
+}
+
+it.each(["nmos", "npn"] as const)(
+  "keeps a two-leg %s mirror readable when a copy drifts beyond the original gate row",
+  (kind) => {
+    const aligned = score(mirror(0, kind));
+    const displaced = mirror(160, kind);
+    const split = score(displaced);
+    expect(aligned.details.splitMirrorPairs).toBe(0);
+    expect(split.details.unalignedMirrorGates).toBe(0);
+    expect(split.details.splitMirrorPairs).toBe(1);
+    expect(compareEnergyV2(aligned, split)).toBe(-1);
+    const proposal = routingEnergyV2(displaced, resolver);
+    expect(split.route - proposal.route).toBeCloseTo(720 / 2);
+    expect(proposal.details).not.toHaveProperty("splitMirrorPairs");
+    const offset = score(mirror(2 * displaced.presentation.grid, kind));
+    expect(offset.details.unalignedMirrorGates).toBe(1);
+    expect(offset.details.splitMirrorPairs).toBe(0);
+  },
+);
+
+it("does not treat a mirrored current bank or a shared bias input as a two-device mirror", () => {
+  const bank = mirror(160, "nmos");
+  bank.instances.push({ id: "c", symbolId: "nmos", placement: null });
+  place(bank, "c", 300, 0);
+  bank.nets[0]!.terminals.push({ instanceId: "c", pinName: "G" });
+  bank.nets[1]!.terminals.push({ instanceId: "c", pinName: "S" });
+  bank.nets.push({
+    id: "other",
+    terminals: [{ instanceId: "c", pinName: "D" }],
+  });
+  expect(score(bank).details.splitMirrorPairs).toBe(0);
+  const bias = mirror(160, "npn");
+  bias.nets[0]!.terminals = bias.nets[0]!.terminals.filter(
+    (t) => t.pinName !== "C",
+  );
+  bias.nets.push({
+    id: "other",
+    terminals: [{ instanceId: "a", pinName: "C" }],
+  });
+  expect(score(bias).details.splitMirrorPairs).toBe(0);
+});
+
+it("compares gate tracks in device coordinates and only on a shared control tree", () => {
+  const d = mirror(160, "nmos");
+  place(d, "a", 0, 0, 180);
+  place(d, "b", 150, 160, 180, "horizontal");
+  expect(score(d).details.splitMirrorPairs).toBe(1);
+  place(d, "a", 0, 0, 90);
+  place(d, "b", 0, 160, 90, "horizontal");
+  expect(score(d).details.splitMirrorPairs).toBe(0);
+  place(d, "b", 150, 160, 90, "horizontal");
+  expect(score(d).details.splitMirrorPairs).toBe(1);
+  const separate = mirror(160, "nmos");
+  separate.routes.push(
+    line("tie", "drive", terminal("a", "D"), terminal("a", "G")),
+  );
+  expect(score(separate).details.splitMirrorPairs).toBe(0);
+});
+
+it("requires the mirror control wire once an otherwise routed diagram is available", () => {
+  const d = mirror(160, "nmos");
+  d.routes.push(
+    createRoutePath({
+      id: "power",
+      netId: "low",
+      start: terminal("a", "S"),
+      end: terminal("b", "S"),
+      bends: [{ x: -10, y: 180 }],
+      modes: ["manual", "manual"],
+    }),
+  );
+  expect(score(d).details.splitMirrorPairs).toBe(0);
+  d.routes.push(
+    createRoutePath({
+      id: "diode",
+      netId: "drive",
+      start: terminal("a", "D"),
+      end: terminal("a", "G"),
+      bends: [{ x: 20, y: -20 }],
+      modes: ["manual", "manual"],
+    }),
+    createRoutePath({
+      id: "copy",
+      netId: "drive",
+      start: terminal("a", "G"),
+      end: terminal("b", "G"),
+      bends: [
+        { x: 60, y: 0 },
+        { x: 60, y: 160 },
+      ],
+      modes: ["manual", "manual", "manual"],
+    }),
+  );
+  expect(score(d).details.splitMirrorPairs).toBe(1);
+});
+
+function localPort() {
+  const d = circuit(
+    { p: "port", m: "nmos", other: "resistor" },
+    { inlet: ["p.P", "m.G"] },
+  );
+  d.netlist = {
+    name: "Stage",
+    formalParameters: [],
+    terminals: [
+      {
+        id: "input",
+        name: "In",
+        direction: "input",
+        netId: "inlet",
+        interfaceInstanceIds: ["p"],
+      },
+    ],
+  };
+  place(d, "p", 0, 0);
+  place(d, "m", 100, 0);
+  place(d, "other", -80, 120);
+  d.routes.push(line("lead", "inlet", terminal("p", "P"), terminal("m", "G")));
+  return d;
+}
+
+it("recognizes a straight entrance to a local stage inside the bounds of a different row", () => {
+  const d = localPort();
+  expect(score(d).details).toMatchObject({
+    interiorSignalPorts: 1,
+    openInteriorPorts: 1,
+  });
+  place(d, "other", -80, 0);
+  expect(score(d).details).toMatchObject({
+    interiorSignalPorts: 1,
+    openInteriorPorts: 0,
+  });
+  place(d, "other", -80, 120);
+  place(d, "p", 0, 0, 180);
+  expect(score(d).details.openInteriorPorts).toBe(0);
+  d.routes = [];
+  expect(score(d).details.openInteriorPorts).toBe(0);
+});
+
+it("retains the interior cost when unrelated wires cross behind an otherwise open port", () => {
+  const d = localPort();
+  d.instances.push({ id: "far", symbolId: "resistor", placement: null });
+  place(d, "far", -80, -100);
+  d.nets.push({
+    id: "foreign",
+    terminals: [
+      { instanceId: "other", pinName: "1" },
+      { instanceId: "far", pinName: "2" },
+    ],
+  });
+  d.routes.push(
+    line("wire", "foreign", terminal("other", "1"), terminal("far", "2")),
+  );
+  expect(score(d).details).toMatchObject({
+    interiorSignalPorts: 1,
+    enclosedSignalPorts: 1,
+    openInteriorPorts: 0,
+  });
+});
+
+function tappedDrive() {
+  const d = localPort();
+  d.instances.push(
+    { id: "top", symbolId: "port", placement: null },
+    { id: "bottom", symbolId: "port", placement: null },
+  );
+  place(d, "top", 60, -60, 90);
+  place(d, "bottom", 60, 60, 270);
+  place(d, "other", 30, 120);
+  d.nets[0]!.terminals.push({ instanceId: "other", pinName: "1" });
+  d.nets.push({
+    id: "sense",
+    terminals: [
+      { instanceId: "top", pinName: "P" },
+      { instanceId: "bottom", pinName: "P" },
+    ],
+  });
+  const tap = { kind: "junction", junctionId: "split" } as const;
+  d.junctions.push({
+    id: tap.junctionId,
+    netId: "inlet",
+    role: "branch",
+    position: { x: 30, y: 0 },
+  });
+  d.routes = [
+    line("left", "inlet", terminal("p", "P"), tap),
+    line("right", "inlet", terminal("m", "G"), tap),
+    line("tap", "inlet", terminal("other", "1"), tap),
+    line("cross", "sense", terminal("top", "P"), terminal("bottom", "P")),
+  ];
+  return d;
+}
+
+it("follows the actual control path past a passive tap", () => {
+  const d = tappedDrive();
+  expect(score(d).details).toMatchObject({
+    signalCrossings: 1,
+    controlCrossings: 1,
+  });
+  d.routes.reverse();
+  expect(score(d).details.controlCrossings).toBe(1);
+  place(d, "top", -50, 60);
+  place(d, "bottom", 110, 60, 180);
+  expect(score(d).details).toMatchObject({
+    signalCrossings: 1,
+    controlCrossings: 0,
+  });
+});
+
+it("recognizes crossings on a stage drive without an external input and counts a shared crossing once", () => {
+  const d = tappedDrive();
+  d.instances.find((i) => i.id === "p")!.symbolId = "nmos";
+  place(d, "p", -10, 20);
+  delete d.netlist;
+  d.nets[0]!.terminals[0]!.pinName = "D";
+  d.routes[0]!.start = terminal("p", "D");
+  expect(score(d).details).toMatchObject({
+    signalCrossings: 1,
+    controlCrossings: 1,
+  });
+  d.instances.find((i) => i.id === "bottom")!.symbolId = "npn";
+  place(d, "bottom", 60, 90, 90);
+  d.instances.find((i) => i.id === "top")!.symbolId = "npn";
+  d.nets[1]!.terminals[0]!.pinName = "C";
+  place(d, "top", 60, -80, 180);
+  d.nets[1]!.terminals[1]!.pinName = "B";
+  d.routes[3] = line(
+    "opposite",
+    "sense",
+    terminal("top", "C"),
+    terminal("bottom", "B"),
+  );
+  expect(score(d).details).toMatchObject({
+    signalCrossings: 1,
+    controlCrossings: 1,
+  });
+  // Removing the first receiver leaves the other control trace.
+  d.instances.find((i) => i.id === "m")!.symbolId = "resistor";
+  d.nets[0]!.terminals[1]!.pinName = "1";
+  place(d, "m", 100, 0, 270);
+  d.routes[1]!.start = terminal("m", "1");
+  expect(score(d).details).toMatchObject({
+    signalCrossings: 1,
+    controlCrossings: 1,
+  });
+});
+
+it("skips a control with an ambiguous source", () => {
+  const d = tappedDrive();
+  d.instances.find((i) => i.id === "other")!.symbolId = "nmos";
+  d.nets[0]!.terminals[2]!.pinName = "S";
+  d.routes[2]!.start = terminal("other", "S");
+  place(d, "other", 20, 80);
+  expect(score(d).details).toMatchObject({
+    signalCrossings: 1,
+    controlCrossings: 0,
+  });
+});
+
+function contactPort() {
+  const d = localPort();
+  place(d, "p", 80, 0);
+  d.instances.push({ id: "last", symbolId: "resistor", placement: null });
+  place(d, "last", -80, 220);
+  d.nets.push({
+    id: "branch",
+    terminals: [
+      { instanceId: "other", pinName: "2" },
+      { instanceId: "last", pinName: "1" },
+    ],
+  });
+  d.routes = [
+    line("wire", "branch", terminal("other", "2"), terminal("last", "1")),
+  ];
+  return d;
+}
+it("recognizes an exposed input in direct physical contact with its gate", () => {
+  const d = contactPort();
+  expect(score(d).details).toMatchObject({
+    interiorSignalPorts: 1,
+    openInteriorPorts: 1,
+  });
+  place(d, "other", -80, 0);
+  expect(score(d).details.openInteriorPorts).toBe(0);
+  place(d, "other", -80, 120);
+  place(d, "p", 70, 0);
+  expect(score(d).details.openInteriorPorts).toBe(0);
+  place(d, "p", 80, 0, 180);
+  expect(score(d).details.openInteriorPorts).toBe(0);
+});
+
+it("recognizes a port with a straight approach to a visible T even when neither load is on the approach", () => {
+  const d = tappedDrive();
+  d.routes.pop();
+  place(d, "m", 30, -100, 270);
+  d.instances.find((i) => i.id === "top")!.symbolId = "resistor";
+  d.nets[1]!.terminals[0]!.pinName = "2";
+  place(d, "top", -100, -160);
+  place(d, "bottom", -100, -60, 270);
+  d.routes.push(
+    line("leftSide", "sense", terminal("top", "2"), terminal("bottom", "P")),
+  );
+  expect(score(d).details).toMatchObject({
+    interiorSignalPorts: 1,
+    openInteriorPorts: 1,
+  });
+});

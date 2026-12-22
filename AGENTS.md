@@ -36,6 +36,7 @@ auto-canvas 是一个支持模拟电路自动布局布线和人工微调的 Web 
 ## 修改与验证
 
 - 改代码前查阅[代码规范](CODING_STANDARDS.md)；改测试时查阅[测试指南](docs/testing/README.md)。涉及包归属、跨包接口或产品行为时，核对[产品规划](docs/overall-product-plan.md)和[规格索引](docs/specs/README.md)。
+- V2 布局、布线和评分的本地对照固定使用 [Gallery v1](docs/testing/readability.md#v2-gallery-v1)。常规运行 `pnpm auto-layout:gallery` 的 256 例，另用 `pnpm auto-layout:gallery --panel complex` 跑 13 例。两组分别报告，沿用锁定的原图和网表，不再使用旧的混合 256 例。
 - 通过所属生成器更新 `*.generated.ts` 和生成文档。受派实现轮次仅在计划明确要求时安装、升级或移除依赖，或修改 `pnpm-lock.yaml`。
 - **API Key 额度。** 在已授权的任务范围内，只有会消耗 API Key 额度的操作需要事先询问。说明用途、预计调用次数和额度或费用，取得覆盖本次调用的确认后执行；委派时传递该授权。使用订阅账号的评审、本地测试和只读缓存等不消耗 API Key 额度的操作直接执行。判断依据是实际计费方式。
 - Node 和 pnpm 版本、可用脚本见 [package.json](package.json)。核对 CI 实际执行的检查时，以 [CI 工作流](.github/workflows/ci.yml) 为准。

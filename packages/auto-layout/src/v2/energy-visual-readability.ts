@@ -22,7 +22,7 @@ import {
   isMarkerV2,
   toRecognizerProxyDoc,
 } from "./energy-device-roles.js";
-import { enclosedSignalPortsV2 } from "./energy-envelope.js";
+import type { signalPortExteriorsV2 } from "./energy-envelope.js";
 import { deviceClassV2, isSignalPortV2 } from "./energy-net-conventions.js";
 import { pinFlowRole } from "./energy-signal-flow.js";
 import type { detectHorizontalMirrorSymmetryV2 } from "./energy-symmetry.js";
@@ -37,6 +37,7 @@ export interface VisualReadabilityDefectsV2 {
   wireSeparatedLabels: number;
   elevatedGroundMarkers: number;
   buriedRailSources: number;
+  openInteriorPorts: number;
   tightGrazedPorts: number;
   fourWayJunctions: number;
   crowdedJunctions: number;
@@ -48,6 +49,89 @@ export interface VisualReadabilityDefectsV2 {
 export interface VisualReadabilityAssessmentV2 {
   defects: VisualReadabilityDefectsV2;
   extraCost: number;
+}
+
+type Port = ReturnType<typeof signalPortExteriorsV2>[number];
+
+// Look outwards from the port, in the same strip used for enclosing
+// wires. A symbol on a different row need not impede reading the pin.
+function clearExterior(
+  { id, contact, axis, direction }: Port,
+  boxes: ReturnType<typeof visibleInstanceBounds>,
+  halfWidth: number,
+  attached?: string,
+) {
+  const across = axis === "x" ? "y" : "x";
+  return !boxes.some(({ id: other, bounds }) => {
+    if (other === id || other === attached) return false;
+    const alongSize = axis === "x" ? bounds.width : bounds.height;
+    const crossSize = axis === "x" ? bounds.height : bounds.width;
+    return (
+      bounds[across] <= contact[across] + halfWidth &&
+      bounds[across] + crossSize >= contact[across] - halfWidth &&
+      (direction < 0
+        ? bounds[axis] < contact[axis]
+        : bounds[axis] + alongSize > contact[axis])
+    );
+  });
+}
+
+interface PortAccess {
+  core: ReadonlySet<string>;
+  evidence: ReturnType<typeof plannedContacts>;
+  projection: ReturnType<typeof deriveElectricalTopologyProjection>;
+  merged: ReturnType<typeof buildMergedNetWires>;
+  boxes: ReturnType<typeof visibleInstanceBounds>;
+  halfWidth: number;
+}
+
+function accessiblePort(port: Port, access: PortAccess) {
+  const { core, evidence, projection, merged, boxes, halfWidth } = access;
+  const { id, axis, direction, contact, base } = port;
+  const key = endpointKey({ kind: "terminal", instanceId: id, pinName: "P" });
+  const endpoint = evidence.byEndpointKey.get(key);
+  if (!endpoint || endpoint.incidents.length !== 2) return false;
+  const lead = endpoint.incidents.find(
+    (i) => i.kind !== "terminal" || i.objectId !== id,
+  );
+  if (!lead || lead.direction[axis] !== -direction) return false;
+  // With opposing stems at one confirmed contact, only the host's own
+  // outline can legitimately overlap the entrance.
+  if (lead.kind === "terminal")
+    return (
+      core.has(lead.objectId) &&
+      clearExterior(port, boxes, halfWidth, lead.objectId)
+    );
+  const tree = projection.endpointToPhysicalComponent.get(key);
+  const wires = merged.get(base);
+  if (!tree || !wires || !clearExterior(port, boxes, halfWidth)) return false;
+  const across = axis === "x" ? "y" : "x";
+  const run = (axis === "x" ? wires.horiz : wires.vert).find(
+    (s) =>
+      s.line === contact[across] &&
+      (direction < 0 ? s.lo : s.hi) === contact[axis],
+  );
+  // Follow collinear pieces as one lead. Its first landmark may be a
+  // terminal or a visible branching dot, but must be on this island.
+  return (
+    !!run &&
+    evidence.contacts.some(
+      (c) =>
+        c.netId === base &&
+        c.point[across] === run.line &&
+        c.point[axis] >= run.lo &&
+        c.point[axis] <= run.hi &&
+        c.point[axis] !== contact[axis] &&
+        (contactRequiresJunctionDot(c) ||
+          c.endpoints.some(
+            (e) => e.kind === "terminal" && core.has(e.instanceId),
+          )) &&
+        c.endpoints.some(
+          (e) =>
+            projection.endpointToPhysicalComponent.get(endpointKey(e)) === tree,
+        ),
+    )
+  );
 }
 
 const rectCentre = (r: Rect): Point => ({
@@ -138,7 +222,8 @@ export function assessVisualReadabilityV2(params: {
   horizontalMirror: ReturnType<typeof detectHorizontalMirrorSymmetryV2>;
   symCompOf?: ReadonlyMap<string, number> | undefined;
   routePairs: readonly RouteGeometryPair[];
-  interiorSignalPorts: number;
+  interiorPortIds: ReadonlySet<string>;
+  portExteriors: ReturnType<typeof signalPortExteriorsV2>;
   aspectRatio: number;
   scale: number;
   project?: Pick<CircuitProject, "componentDefinitions"> | undefined;
@@ -154,7 +239,8 @@ export function assessVisualReadabilityV2(params: {
     horizontalMirror,
     symCompOf,
     routePairs,
-    interiorSignalPorts,
+    interiorPortIds,
+    portExteriors,
     aspectRatio,
     scale,
     project,
@@ -167,6 +253,7 @@ export function assessVisualReadabilityV2(params: {
   let wireSeparatedLabels = 0;
   let elevatedGroundMarkers = 0;
   let buriedRailSources = 0;
+  let openInteriorPorts = 0;
   let tightGrazedPorts = 0;
   let fourWayJunctions = 0;
   let crowdedJunctions = 0;
@@ -350,14 +437,8 @@ export function assessVisualReadabilityV2(params: {
     }
 
     // 2. Tight port-grazing wires
-    const enclosed = enclosedSignalPortsV2(
-      document,
-      resolver,
-      effectiveRails,
-      routePairs,
-      project,
-    );
-    for (const port of enclosed) {
+    for (const port of portExteriors) {
+      if (port.depth <= 1) continue;
       let minDist = Infinity;
       for (const rp of routePairs) {
         if (rp.logicalNet === port.logicalNet) continue;
@@ -375,13 +456,28 @@ export function assessVisualReadabilityV2(params: {
 
     // 3. Physical Base-Net 4-way '+' cross-junctions & <= 1.5*grid clumped double solder dots
     const renderedPinDotsByBase = new Map<string, Point[]>();
-    for (const contact of plannedContacts(document, resolver).contacts) {
+    const evidence = plannedContacts(document, resolver);
+    for (const contact of evidence.contacts) {
       if (!contactRequiresJunctionDot(contact)) continue;
       const list = renderedPinDotsByBase.get(contact.netId);
       if (list) list.push(contact.point);
       else renderedPinDotsByBase.set(contact.netId, [contact.point]);
     }
     const mergedByBase = buildMergedNetWires(routePairs, "base");
+    if (interiorPortIds.size) {
+      const access = {
+        core: new Set(devices.map((d) => d.id)),
+        evidence,
+        projection: proj,
+        merged: mergedByBase,
+        boxes,
+        halfWidth: 1.5 * grid,
+      };
+      for (const port of portExteriors) {
+        if (!interiorPortIds.has(port.id) || port.depth > 1) continue;
+        if (accessiblePort(port, access)) openInteriorPorts++;
+      }
+    }
     for (const [baseNet, wires] of mergedByBase) {
       const solderDots: Point[] = [];
       const addDot = (pt: Point) => {
@@ -725,7 +821,9 @@ export function assessVisualReadabilityV2(params: {
     }
   }
 
-  const routedInteriorPorts = hasRoutes ? interiorSignalPorts : 0;
+  const routedInteriorPorts = hasRoutes
+    ? interiorPortIds.size - openInteriorPorts
+    : 0;
   let ribbonCost = 0;
   if (devices.length >= 6) {
     if (aspectRatio > 3.0) {
@@ -758,6 +856,7 @@ export function assessVisualReadabilityV2(params: {
       wireSeparatedLabels,
       elevatedGroundMarkers,
       buriedRailSources,
+      openInteriorPorts,
       tightGrazedPorts,
       fourWayJunctions,
       crowdedJunctions,

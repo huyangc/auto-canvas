@@ -81,6 +81,7 @@
     "symbols:razavi-battery": "node scripts/generate-razavi-battery-asset.mjs",
     "symbols:razavi-battery:check": "node scripts/generate-razavi-battery-asset.mjs --check",
     "auto-layout:recognition": "node scripts/auto-layout-recognition.mjs",
+    "auto-layout:gallery": "node scripts/auto-layout-gallery.mjs",
     "auto-layout:eval": "node scripts/auto-layout-eval.mjs",
     "auto-layout:review": "pnpm build && node scripts/auto-layout-review.mjs",
     "visual:golden": "pnpm build && node scripts/visual-golden.mjs",

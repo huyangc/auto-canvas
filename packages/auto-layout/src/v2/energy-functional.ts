@@ -1,7 +1,9 @@
 import { deriveElectricalTopologyProjection, endpointKey } from "@icm/derived";
 import type { Point } from "@icm/model";
+import type { Structure } from "../types.js";
 import type { Stack } from "../stack-snap.js";
 import type { NetRoles } from "../net-roles.js";
+import { channelPinsV2 } from "./energy-device-roles.js";
 import {
   buildMergedNetWires,
   type RouteGeometryPair,
@@ -16,7 +18,12 @@ import {
   type SignalGroups,
   groupContacts,
 } from "./energy-contact-groups.js";
-import { reflectedDrivePaths, type DriveLink } from "./energy-drive-path.js";
+import type { SignalCrossingV2 } from "./energy-routing.js";
+import {
+  controlCrossings,
+  reflectedDrivePaths,
+  type DriveLink,
+} from "./energy-drive-path.js";
 
 type Wire = (tree: string, a: Point, b: Point) => boolean;
 function reverseControl({ inputs, outputs, channels, ambiguous }: Drive) {
@@ -464,12 +471,77 @@ function localTrees(model: ContactModel, routes: readonly RouteGeometryPair[]) {
   return { treeAt, lines };
 }
 
+// Logical recognition permits separate named islands. Only a local pair
+// sharing one visible control tree should read as a single mirror row.
+function splitMirrorPairs(
+  model: ContactModel,
+  { treeAt, lines }: ReturnType<typeof localTrees>,
+  mirrors: readonly Structure[],
+) {
+  if (!mirrors.length) return 0;
+  const uses = new Map<string, number>();
+  const channels = new Map<
+    string,
+    { gate: string; drain: string; axis: "x" | "y" }
+  >();
+  for (const device of model.devices) {
+    const pins = channelPinsV2(device, model.resolver, model.project);
+    if (!pins) continue;
+    const drive = model.logical.pinNet(device.id, pins.gate);
+    if (drive) uses.set(drive, (uses.get(drive) ?? 0) + 1);
+    if (device.placement && !model.passSwitches.has(device.id))
+      channels.set(device.id, {
+        ...pins,
+        axis: device.placement.rotation % 180 === 0 ? "y" : "x",
+      });
+  }
+  let count = 0;
+  for (const pair of mirrors) {
+    const id = pair.members.find((m) => m.role === "reference")?.instanceIds[0];
+    const copy = pair.members.find((m) => m.role === "output")?.instanceIds[0];
+    if (!id || !copy) continue;
+    const a = channels.get(id),
+      b = channels.get(copy);
+    if (!a || !b || a.axis !== b.axis) continue;
+    const control = model.logical.pinNet(id, a.gate);
+    if (!control || model.rails.has(control) || uses.get(control) !== 2)
+      continue;
+    const tree = treeAt(id, a.gate);
+    if (
+      tree === undefined ||
+      treeAt(id, a.drain) !== tree ||
+      treeAt(copy, b.gate) !== tree
+    )
+      continue;
+    // Placement-only sketches have no routing evidence. Once routes
+    // exist, require the actual control branch on this island.
+    if (lines.length && !lines.some((line) => line.netId === tree)) continue;
+    const refPin = model.pins.find(
+      (p) => p.instanceId === id && p.pinName === a.gate,
+    );
+    const outPin = model.pins.find(
+      (p) => p.instanceId === copy && p.pinName === b.gate,
+    );
+    if (
+      refPin &&
+      outPin &&
+      Math.abs(refPin.point[a.axis] - outPin.point[a.axis]) >
+        model.document.presentation.grid
+    )
+      count++;
+  }
+  return count;
+}
+
 export function functionalDefects(
   model: ContactModel,
   stacks: readonly Stack[],
   routes: readonly RouteGeometryPair[],
+  mirrors: readonly Structure[],
+  crossings: readonly SignalCrossingV2[],
 ) {
-  const { treeAt, lines } = localTrees(model, routes);
+  const trees = localTrees(model, routes);
+  const { treeAt, lines } = trees;
   const signals = groupContacts(model, treeAt);
   const { groups, drives, rails } = signals;
   const straight = directRun(lines);
@@ -542,6 +614,8 @@ export function functionalDefects(
     parallelSeparation,
     splitDividers,
     splitOutputColumns,
+    splitMirrorPairs: splitMirrorPairs(model, trees, mirrors),
+    controlCrossings: controlCrossings(model, signals, lines, crossings),
     seriesSeparation,
     alreadyStacked,
   };
