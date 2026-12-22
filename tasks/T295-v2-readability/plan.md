@@ -125,3 +125,9 @@ interface, and a unique source end can drive a path without contributing
 to stage alignment. These control fixes change the crossing diagnostic
 on nine fixed V2 drawings. All 269 original pair preferences remain
 unchanged. The initial vote and score lock is retained.
+
+Pass switch gate leads also participate in control-path tracing, while
+their conducting pins stay ambiguous. The focused test covers both a
+separate gate lead and a tie to the conducting path. This adds crossings
+on four V2 drawings and one reference compared with the previous round.
+All fixed preferences are unchanged.

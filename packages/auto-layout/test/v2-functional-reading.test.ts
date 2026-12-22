@@ -624,3 +624,33 @@ it("follows an unambiguous source end to a gate without treating a shared source
     controlCrossings: 0,
   });
 });
+
+it("counts the gate lead of a pass switch while keeping the conducting path ambiguous", () => {
+  const d = tappedDrive();
+  d.junctions = [];
+  d.nets[0]!.terminals.pop();
+  d.nets.push(
+    { id: "left", terminals: [{ instanceId: "m", pinName: "D" }] },
+    { id: "right", terminals: [{ instanceId: "m", pinName: "S" }] },
+  );
+  place(d, "p", 0, 0, 90);
+  place(d, "m", 0, 120, 90);
+  place(d, "top", -60, 50);
+  place(d, "bottom", 60, 50, 180);
+  d.routes = [
+    line("drive", "inlet", terminal("p", "P"), terminal("m", "G")),
+    d.routes[3]!,
+  ];
+  expect(score(d).details).toMatchObject({
+    signalCrossings: 1,
+    controlCrossings: 1,
+    transistorOrientationViolations: 0,
+    misalignedDrives: 0,
+  });
+  d.nets[0]!.terminals.push({ instanceId: "m", pinName: "D" });
+  d.nets = d.nets.filter((n) => n.id !== "left");
+  expect(score(d).details).toMatchObject({
+    signalCrossings: 1,
+    controlCrossings: 0,
+  });
+});
