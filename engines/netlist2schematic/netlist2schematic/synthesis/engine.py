@@ -97,7 +97,13 @@ class Search:
         share = min(.88, max(0., 1.3 - spent))
         if share < .04:
             return draft
-        return allocate(self.c, draft, min(deadline, perf_counter() + share), log)
+        from .trunks import refine
+
+        # Keep the original channel search and its independent fallback.
+        # Try different terminal orders only inside the existing time box.
+        end = min(deadline, perf_counter() + share)
+        routed = allocate(self.c, draft, end, log)
+        return refine(self.c, routed, end, log)
 
     def confirm(self):
         drafts = self.frontier.shortlist
@@ -253,6 +259,9 @@ class Search:
                                 seed=seed, steps=steps, layout_budget=layout_budget,
                                 preflight=preflight, wide=True)
                 spent += steps
+        from .contact_columns import propose
+
+        propose(frontier, self.normal_end)
         frontier.prioritize_blocks(self.normal_end)
         frontier.stats["ranked"] = [
             dict(geometry=item.pose.family, metrics=item.metrics, cost=item.score,
