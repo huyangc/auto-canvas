@@ -1,0 +1,20 @@
+{
+  "axis": "algorithm",
+  "before": {
+    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "from_pilot": null,
+  "hypothesis": "以真实导通端为轴重选控制口的接入方向。成对控制口按角色试镜像，多端控制线从栅极或基极试接。冻结无关连线，检验能否避免反向绕行而保留主干与分叉。 先导的八组变化均获读图支持，但只有两组有规则方向，旧图也复现电感端子错位。正式阶段沿用同一提交和全部检查。",
+  "id": "R0005",
+  "proposed": {
+    "algorithm": "e50668fc12eddbe66a1e4f9a959881ddf41e69cc",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "registration": "51b36e02dde1d89ac4c8e630864a8e02df8d2ffd280a67222d564263efb3429b",
+  "scope": "full",
+  "started": "2026-12-23T12:02:54+00:00",
+  "total_cases": 602
+}
