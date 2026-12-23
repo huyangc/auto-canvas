@@ -1,0 +1,11 @@
+{
+  "version":"R3.1",
+  "weights":{"block":16,"axis":22,"order":9,"access":6,"trace":35,"label":6,"organization":6},
+  "scene":{"tail":0.13,"core":0.095,"peer":0.08,"bank":0.12,"columns":0.09,"taps":0.08,"row":0.0,"name_rows":0.10},
+  "ltr":1.50,
+  "protect":0.45,
+  "deadband":1.45,
+  "agreement":0.40,
+  "strong":{"margin":2.50,"agreement":0.60},
+  "caution":{"span":0.10,"opposed":4.0,"pressure":0.10,"sole":0.05}
+}

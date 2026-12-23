@@ -1,0 +1,184 @@
+{
+  "fit": {
+    "by_kind": {
+      "amplifier": {
+        "aligned": 0,
+        "families": 53,
+        "left_first": 53,
+        "lower95": 0.932416,
+        "n": 77,
+        "positive": 77,
+        "use": true
+      },
+      "input_chain": {
+        "aligned": 0,
+        "families": 53,
+        "left_first": 47,
+        "lower95": 0.774232,
+        "n": 62,
+        "positive": 54,
+        "use": true
+      },
+      "pair_one": {
+        "aligned": 0,
+        "families": 234,
+        "left_first": 218,
+        "lower95": 0.891827,
+        "n": 291,
+        "positive": 275,
+        "use": true
+      },
+      "pair_two": {
+        "aligned": 110,
+        "families": 65,
+        "left_first": 1,
+        "lower95": 0.002721,
+        "n": 112,
+        "positive": 2,
+        "use": false
+      },
+      "single": {
+        "aligned": 0,
+        "families": 177,
+        "left_first": 161,
+        "lower95": 0.858214,
+        "n": 228,
+        "positive": 210,
+        "use": true
+      }
+    },
+    "measured_io": 770,
+    "median_nonzero_ratio": 0.156915,
+    "n": 5587,
+    "supply": {
+      "any_beyond": 1076,
+      "both": 2303,
+      "excess": 289,
+      "measured": 4878
+    }
+  },
+  "holdout": {
+    "by_kind": {
+      "amplifier": {
+        "aligned": 0,
+        "families": 16,
+        "left_first": 16,
+        "lower95": 0.806387,
+        "n": 19,
+        "names_checked": 14,
+        "names_match": 14,
+        "positive": 19
+      },
+      "input_chain": {
+        "aligned": 0,
+        "families": 13,
+        "left_first": 12,
+        "lower95": 0.666855,
+        "n": 14,
+        "names_checked": 2,
+        "names_match": 2,
+        "positive": 13
+      },
+      "pair_one": {
+        "aligned": 0,
+        "families": 46,
+        "left_first": 43,
+        "lower95": 0.82497,
+        "n": 49,
+        "names_checked": 38,
+        "names_match": 36,
+        "positive": 46
+      },
+      "pair_two": {
+        "aligned": 25,
+        "families": 22,
+        "left_first": 1,
+        "lower95": 0.008069,
+        "n": 26,
+        "names_checked": 16,
+        "names_match": 14,
+        "positive": 1
+      },
+      "single": {
+        "aligned": 0,
+        "families": 35,
+        "left_first": 33,
+        "lower95": 0.813926,
+        "n": 38,
+        "names_checked": 19,
+        "names_match": 18,
+        "positive": 35
+      }
+    },
+    "measured_io": 146,
+    "median_nonzero_ratio": 0.144222,
+    "n": 1405,
+    "supply": {
+      "any_beyond": 274,
+      "both": 582,
+      "excess": 65,
+      "measured": 1217
+    }
+  },
+  "policy": {
+    "organization_max": 18,
+    "trace_max": 16
+  },
+  "project": {
+    "by_kind": {
+      "input_chain": {
+        "aligned": 0,
+        "families": 6,
+        "left_first": 5,
+        "lower95": 0.436491,
+        "n": 8,
+        "names_checked": 2,
+        "names_match": 2,
+        "positive": 6
+      },
+      "pair_one": {
+        "aligned": 3,
+        "families": 120,
+        "left_first": 101,
+        "lower95": 0.765905,
+        "n": 143,
+        "names_checked": 114,
+        "names_match": 114,
+        "positive": 124
+      },
+      "pair_two": {
+        "aligned": 28,
+        "families": 12,
+        "left_first": 0,
+        "lower95": 0.0,
+        "n": 29,
+        "names_checked": 20,
+        "names_match": 20,
+        "positive": 0
+      },
+      "single": {
+        "aligned": 0,
+        "families": 26,
+        "left_first": 25,
+        "lower95": 0.811068,
+        "n": 84,
+        "names_checked": 67,
+        "names_match": 67,
+        "positive": 82
+      }
+    },
+    "measured_io": 264,
+    "median_nonzero_ratio": 0.130494,
+    "n": 1243,
+    "supply": {
+      "any_beyond": 224,
+      "both": 577,
+      "excess": 86,
+      "measured": 1082
+    }
+  },
+  "raw": 9376,
+  "schema": "power-ports-2",
+  "source": "3dcc1586631b77521440484f718296105e77a5a56a40cc6f534cc44b3d83243f",
+  "split": "47852bb9c2b30f3f924da81c57c39f7898cde133c5908390884f408e6c8e99ae"
+}

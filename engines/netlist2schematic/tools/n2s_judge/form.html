@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; img-src data: blob:; style-src 'unsafe-inline'">
+<title>原理图可读性 · 独立复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#182c40;font:16px/1.6 'Segoe UI','Microsoft YaHei',sans-serif}
+main{max-width:1660px;padding:24px 3.2%;margin:auto}header,footer,.pair,.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:23px;margin:0 auto 0 0;letter-spacing:.04em}p,.note{color:#50657a;margin:10px 0}
+figure{margin:0;position:relative;flex:1;min-width:0;display:grid;place-items:center;border-radius:14px;background:white;border:1px solid #d3dce5;overflow:hidden}
+figcaption{position:absolute;left:12px;top:8px;background:#f1f4f8;border-radius:7px;padding:3px 15px}img{cursor:zoom-in;max-width:100%}
+button,input{font:inherit;color:inherit;border-radius:9px;background:white;border:1px solid #c4d1dd;padding:7px 14px}
+button{cursor:pointer}button:disabled{opacity:.5;cursor:auto}button:enabled:hover{border-color:#006253}
+#buttons{display:flex;gap:10px;flex-wrap:wrap;margin:15px 0}#buttons button{flex:1}
+button[aria-pressed=true],#download{background:#006356;color:white;border-color:#006356}
+input{width:100%}footer{margin:15px 0}#count{font-weight:bold;font-variant-numeric:tabular-nums}#state{margin-right:auto;font-size:14px}
+dialog{border:none;max-width:99vw;max-height:99vh;overflow:auto}dialog::backdrop{background:#081423aa}dialog img{max-width:none;cursor:zoom-out}
+#err{color:#922d42}.pair{flex-wrap:nowrap}
+@media(max-width:650px){.pair{display:grid;grid-template-columns:1fr}#buttons button{flex-basis:45%}main{padding:12px}}
+</style>
+<main>
+<header><h1>哪一张更容易读懂？</h1><span id="count"></span><button id="download" disabled>下载本份答案</button></header>
+<p>请先辨认主支路和对应关系，再跟踪信号、检查附件与标注。权衡整张图，细微差异可以选相当。点击图片放大。</p>
+<div class="pair">
+<figure><figcaption>左</figcaption><img id="a" alt="左图"></figure>
+<figure><figcaption>右</figcaption><img id="b" alt="右图"></figure>
+</div>
+<div id="err" role="alert"></div>
+<div id="buttons"><button data-v="L">左图更好</button><button data-v="R">右图更好</button><button data-v="T">两图相当</button><button data-v="U">无法判断</button></div>
+<input id="reason" placeholder="理由（选填）" maxlength="600" aria-label="理由">
+<footer><span id="state"></span><button id="prev">上一题</button><button id="next">下一题</button><button id="skip">找未答题</button></footer>
+<div class="note">答案只保留在此页面内，关闭前请下载。全程离线。可以用 1–4 选择，方向键翻页。</div>
+<dialog id="zoom"><img alt="放大图"></dialog>
+</main>
+<script>
+"use strict"
+const {assets,form,formHash,reader}=__BLOB__
+const $=id=>document.getElementById(id), bs=[...document.querySelectorAll('[data-v]')]
+let n=0, epoch=0, ready=false, answers={}, exported=false
+function message(){
+ const id=form[n][0], row=answers[id]||{}
+ $('count').textContent=id+'   /   '+form.length
+ const left=form.length-Object.values(answers).filter(r=>r.vote).length
+ $('state').textContent=left?'还剩 '+left+' 题':'已答完，请下载答案'
+ $('prev').disabled=n===0;$('next').disabled=n===form.length-1;$('skip').disabled=!left
+ $('download').disabled=left!==0
+ bs.forEach(b=>{b.disabled=!ready;b.setAttribute("aria-pressed",String(b.dataset.v===row.vote))})
+}
+async function paint(){
+ let turn=++epoch
+ ready=false;message()
+ const [id,...ids]=form[n]
+ $('reason').value=(answers[id]||{}).reason||''
+ const rows=ids.map(i=>assets[i])
+ const height=Math.min(730,Math.max(246,innerWidth<=650?innerHeight*.31:innerHeight*.56))
+ const w=document.querySelector("figure").clientWidth
+ const scale=Math.min((w-20)/Math.max(...rows.map(x=>x[0])),(height-48)/Math.max(...rows.map(x=>x[1])),3)
+ try{
+ await Promise.all(rows.map(async ([x,y,g],i)=>{
+   const p=$(i?'b':'a')
+   p.parentElement.style.height=height+'px';p.style.visibility='hidden'
+   const blob=new Blob([Uint8Array.from(atob(g),c=>c.charCodeAt(0))])
+   const str=await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+   if(turn!==epoch)return
+   const uri=URL.createObjectURL(new Blob([str],{type:"image/svg+xml"}))
+   if(p.src.startsWith('blob:'))URL.revokeObjectURL(p.src)
+   p.src=uri;p.width=Math.round(scale*x);p.height=Math.round(scale*y);await p.decode()
+   if(turn!==epoch)return
+   p.style.visibility='';p.onclick=()=>{
+     const big=$('zoom').querySelector('img')
+     big.width=Math.ceil(Math.max(w*1.7,x*1.4));big.src=p.src;$('zoom').showModal()
+   }
+ }))
+ if(turn===epoch){ready=true;$('err').textContent='';message()}
+ }catch(e){if(turn===epoch)$('err').textContent='图片无法解码，请用近期版本的 Edge 或 Chrome 打开'}
+}
+function write(k,v){const id=form[n][0];answers[id]={...answers[id],[k]:v};exported=false;message()}
+bs.forEach(b=>b.onclick=()=>write('vote',b.dataset.v))
+$('reason').oninput=e=>write('reason',e.target.value)
+$('prev').onclick=()=>{if(n){n--;paint()}}
+$('next').onclick=()=>{if(n+1<form.length){n++;paint()}}
+$('skip').onclick=()=>{let m=form.findIndex(([k])=>!answers[k]?.vote);if(m>=0){n=m;paint()}}
+$('zoom').onclick=()=>$('zoom').close()
+$('download').onclick=()=>{
+ const url=URL.createObjectURL(new Blob([JSON.stringify({reader,formHash,answers})],{type:'application/json'}))
+ const a=document.createElement("a");a.href=url;a.download="read-"+formHash.slice(0,8)+".json"
+ a.click();exported=true;setTimeout(()=>URL.revokeObjectURL(url),5000)
+}
+addEventListener('keydown',e=>{
+ if(e.target.tagName==='INPUT'||$('zoom').open)return
+ if(e.key==='ArrowLeft')$('prev').click()
+ if(e.key==='ArrowRight')$('next').click()
+ if(/^[1-4]$/.test(e.key))bs[Number(e.key)-1].click()
+})
+addEventListener('beforeunload',e=>{if(!exported&&Object.keys(answers).length){e.preventDefault();e.returnValue=true}})
+addEventListener('resize',paint);paint()
+</script>
+</html>

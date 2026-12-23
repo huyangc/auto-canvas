@@ -1,0 +1,4 @@
+interface:
+  display_name: "原理图 RSI 双循环"
+  short_description: "运行六轮原理图研究周期，自动进行 API 盲评、独立复查和版本记录"
+  default_prompt: "使用 $n2s-rsi 继续原理图双循环研究，先检查进度，再从上次停下的地方继续。"

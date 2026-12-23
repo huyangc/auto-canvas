@@ -1,0 +1,7 @@
+{
+  "version":"P4",
+  "weights":{"block":15,"axis":23,"order":8,"access":6,"trace":34,"label":6,"organization":8},
+  "scene":{"tail":0.22,"core":0.19,"peer":0.13,"bank":0.14,"columns":0.12,"taps":0.12,"row":0.0,"name_rows":0.16},
+  "ltr":1.50,
+  "protect":0.45
+}

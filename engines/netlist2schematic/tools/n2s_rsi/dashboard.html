@@ -1,0 +1,926 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline';style-src 'unsafe-inline';img-src data:;connect-src 'self'"
+  />
+  <title>原理图研究记录 · Netlist2Schematic</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #162a38;
+      --soft: #4f6570;
+      --rule: #d9dfdf;
+      --mint: #d9eee7;
+      --accent: #05604f;
+      --purple: #544892;
+      --paper: #f7f8f6;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font:
+        15px/1.65 'Segoe UI',
+        'Microsoft YaHei',
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    main,
+    header > div {
+      margin: auto;
+      max-width: 1250px;
+      padding: 0 4vw;
+    }
+    header {
+      background: #112936;
+      color: white;
+    }
+    header > div,
+    .flex {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 15px;
+      flex-wrap: wrap;
+    }
+    header > div {
+      padding-top: 15px;
+      padding-bottom: 15px;
+    }
+    nav {
+      display: flex;
+      gap: 25px;
+    }
+    nav a {
+      font-size: 14px;
+      color: #d7ede8;
+      text-decoration: none;
+    }
+    a {
+      color: var(--accent);
+      text-underline-offset: 4px;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: clamp(25px, 3vw, 36px);
+      letter-spacing: -1px;
+      line-height: 1.32;
+    }
+    h2 {
+      font-size: 21px;
+    }
+    h3 {
+      font-size: 16px;
+    }
+    .intro {
+      margin: 34px 0 21px;
+    }
+    .intro p {
+      color: var(--soft);
+      margin-top: 8px;
+    }
+    .chip,
+    .pill {
+      background: var(--mint);
+      font-size: 13px;
+      color: var(--accent);
+      border-radius: 5px;
+      padding: 4px 9px;
+    }
+    .chip {
+      font-weight: 600;
+    }
+    .pill {
+      background: #ebe9fa;
+      color: #50478b;
+    }
+    .card {
+      background: #fff;
+      border-radius: 9px;
+      border: 1px solid var(--rule);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 22px;
+    }
+    .pad {
+      padding: 20px 22px;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border-bottom: 1px solid var(--rule);
+      margin: 16px 0 28px;
+      padding: 8px 0 24px;
+      gap: 15px;
+    }
+    .s {
+      font-size: 13px;
+      color: var(--soft);
+    }
+    .metrics strong {
+      display: block;
+      font-size: 24px;
+      line-height: 1.3;
+      margin: 4px 0;
+    }
+    .metrics strong.mono {
+      font-size: 22px;
+    }
+    .mono,
+    code {
+      font-family: Consolas, monospace;
+      overflow-wrap: anywhere;
+    }
+    .next {
+      border-left: 4px solid #198472;
+    }
+    .next h2 {
+      margin: 12px 0 8px;
+    }
+    .next p {
+      line-height: 1.9;
+    }
+    #keys {
+      margin-top: 10px;
+      color: #374f5b;
+    }
+    button {
+      font: inherit;
+      cursor: pointer;
+      color: inherit;
+      border-radius: 7px;
+      background: #fff;
+      border: 1px solid var(--rule);
+    }
+    :focus-visible {
+      outline: 3px solid #2c74c7;
+      outline-offset: 4px;
+    }
+    section {
+      margin-top: 32px;
+      scroll-margin: 14px;
+    }
+    .group {
+      margin-top: 13px;
+    }
+    .mini {
+      margin: 14px 0 3px;
+    }
+    #map {
+      display: grid;
+      gap: 7px;
+    }
+    .rank {
+      display: grid;
+      align-items: center;
+      grid-template-columns: 96px auto 45px 52px;
+      gap: 10px;
+      font-size: 13px;
+    }
+    .track {
+      height: 8px;
+      background: #edf0ef;
+      border-radius: 2px;
+    }
+    .bar {
+      background: #248570;
+      height: 100%;
+      border-radius: 2px;
+    }
+    .row {
+      margin-top: 12px;
+    }
+    .row > summary {
+      padding: 15px 20px;
+      cursor: pointer;
+      font-size: 15px;
+    }
+    .row > summary .s {
+      float: right;
+    }
+    .row summary strong {
+      margin: 0 12px;
+    }
+    .row > div {
+      padding: 0 20px 18px;
+    }
+    .row .what {
+      padding-bottom: 8px;
+    }
+    .conclusion {
+      margin-top: 10px;
+      font-size: 14px;
+    }
+    .summary {
+      font-size: 14px;
+      font-weight: 600;
+      background: #eff5f3;
+      padding: 9px 12px;
+      border-radius: 5px;
+    }
+    .scroll {
+      overflow: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      text-align: right;
+      white-space: nowrap;
+      margin-top: 12px;
+    }
+    td,
+    th {
+      border-bottom: 1px solid #e9edeb;
+      padding: 7px 10px;
+    }
+    th {
+      color: var(--soft);
+      font-weight: 500;
+      background: var(--paper);
+    }
+    th:first-child,
+    td:first-child {
+      text-align: left;
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 15px;
+    }
+    .twins {
+      grid-template-columns: repeat(2, 1fr);
+    }
+    .picture {
+      padding: 0;
+      text-align: left;
+      overflow: hidden;
+    }
+    .picture .frame {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 242px;
+      padding: 13px 16px;
+      background: white;
+    }
+    .twins .frame {
+      height: 355px;
+    }
+    .picture img {
+      object-fit: contain;
+      max-width: 100%;
+      max-height: 100%;
+      display: block;
+    }
+    .picture:hover {
+      border-color: var(--accent);
+    }
+    .picture .caption {
+      display: block;
+      border-top: 1px solid var(--rule);
+      padding: 11px 15px;
+      font-size: 14px;
+    }
+    .caption b {
+      margin-right: 12px;
+    }
+    #limits p {
+      margin-top: 8px;
+      font-size: 14px;
+    }
+    footer {
+      margin: 30px 0;
+      padding: 17px 0;
+      border-top: 1px solid var(--rule);
+    }
+    dialog {
+      width: min(96vw, 1510px);
+      max-height: 97vh;
+      border: 0;
+      border-radius: 8px;
+      padding: 17px 20px;
+    }
+    dialog::backdrop {
+      background: #102530a8;
+    }
+    dialog img {
+      display: block;
+      margin: 8px auto 0;
+      width: 100%;
+      height: 78vh;
+      object-fit: contain;
+    }
+    #close {
+      padding: 4px 12px;
+    }
+    #examples:has(+ section) {
+      margin-bottom: 21px;
+    }
+    @media (max-width: 850px) {
+      .grid,
+      .cards {
+        grid-template-columns: 1fr;
+      }
+      .metrics {
+        grid-template-columns: 1fr 1fr;
+      }
+      nav {
+        gap: 15px;
+      }
+      .row > summary .s {
+        float: none;
+        display: block;
+      }
+      .rank {
+        grid-template-columns: 95px auto 40px 45px;
+      }
+      .pad {
+        padding: 14px;
+      }
+    }
+    .barline {
+      display: flex;
+      gap: 10px 22px;
+      flex-wrap: wrap;
+      padding: 10px 0;
+      align-items: center;
+    }
+    .cards.triplet {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .roundbar {
+      display: flex;
+      overflow: hidden;
+      height: 12px;
+      background: #d8e1e6;
+      border-radius: 4px;
+      margin: 6px 0;
+    }
+    .roundbar span:first-child {
+      background: #0b8169;
+    }
+    .roundbar span:last-child {
+      background: #c96046;
+    }
+    #operations {
+      margin: 16px 0;
+    }
+    #live {
+      font-size: 13px;
+      color: #c7e6e2;
+    }
+    @media (max-width: 820px) {
+      .cards.triplet {
+        grid-template-columns: 1fr;
+      }
+      .barline {
+        gap: 6px;
+      }
+    }
+  </style>
+  <header>
+    <div>
+      <b>Netlist2Schematic　/　RSI</b><span id="live">离线快照</span>
+      <nav>
+        <a href="#rounds">实验记录</a><a href="#examples">看原理图</a><a href="#limits">晋级条件</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <div class="flex intro">
+      <div>
+        <h1>原理图生成与裁判校准</h1>
+        <p>每轮只改变一项。试跑用于诊断，正式实验通过独立复核后才能更新研究基线。</p>
+      </div>
+      <span id="state" class="chip"></span>
+    </div>
+    <div class="metrics" id="metrics"></div>
+    <div class="grid">
+      <article class="card pad next">
+        <div class="flex"><b>下一步</b><span class="chip" id="lane"></span></div>
+        <h2 id="focus"></h2>
+        <p id="guide"></p>
+        <p id="keys" class="mono"></p>
+        <div class="s mini" id="clock"></div>
+        <div class="mini summary" id="prompt"></div>
+      </article>
+      <article class="card pad">
+        <div class="flex"><b>基线图中的改进空间</b><span class="s" id="n"></span></div>
+        <div class="rank s mini">
+          <span>维度</span><span>加权缺口</span><span>值</span><span>可计数</span>
+        </div>
+        <div id="map"></div>
+        <div class="s mini">
+          只用于选题。对低于 80 分的部分计算加权缺口，缺少证据的项目单列，不用于证明改善。
+        </div>
+      </article>
+    </div>
+    <section class="card pad" id="operations">
+      <div class="flex">
+        <h2>复核与资源</h2>
+        <span class="s" id="snapshotTime"></span>
+      </div>
+      <div id="system" class="barline"></div>
+      <div id="observe" class="s"></div>
+      <div id="trend"></div>
+    </section>
+    <section id="rounds">
+      <div class="flex">
+        <h2>实验记录</h2>
+        <span class="s">按时间倒序 · 可展开明细</span>
+      </div>
+      <div id="history" class="group"></div>
+    </section>
+    <section id="examples">
+      <div class="flex">
+        <h2 id="galleryTitle">基线诊断样例</h2>
+        <span class="s">点击放大 · Esc 关闭</span>
+      </div>
+      <div class="group cards" id="gallery"></div>
+      <p class="s mini" id="note"></p>
+    </section>
+    <section id="limits" class="card pad">
+      <div class="flex">
+        <h2>研究版本的晋级条件</h2>
+        <a id="former">查看原始裁判研究 ↗</a>
+      </div>
+      <div id="conditions"></div>
+    </section>
+    <footer class="s">
+      <p id="receipt" class="mono"></p>
+      <p>页面仅在本机打开。切换研究版本不会改变网页、生产算法或 Git 分支。</p>
+    </footer>
+  </main>
+  <dialog id="zoomer">
+    <div class="flex"><b id="legend"></b><button id="close">关闭</button></div>
+    <img id="zoomview" alt="原理图放大查看" />
+  </dialog>
+  <script id="snapshot" type="application/json">
+    __REPORT__
+  </script>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      d = JSON.parse($('snapshot').textContent),
+      n = d.next,
+      p = d.policy_details
+    const txt = (id, s) => ($(id).textContent = s),
+      add = (to, tag, s, cl = '') => {
+        const e = document.createElement(tag)
+        if (cl) e.className = cl
+        if (s !== undefined) e.textContent = s
+        to.append(e)
+        return e
+      }
+    const pct = (v) => (v == null ? '—' : (v * 100).toFixed(1) + '%'),
+      signed = (v) => (v > 0 ? '+' + v : String(v))
+    const line = (to, s) => add(to, 'p', s),
+      format = (v) => (v == null ? '—' : Number(v.toFixed(2)))
+    const current = d.current,
+      alg = current.algorithm.commit.slice(0, 10)
+    txt('state', d.phase)
+    txt('lane', d.lane + '循环')
+    for (const [k, v, h] of [
+      ['研究算法', alg, current.algorithm.basis === 'seed' ? '承接上期 ' + d.predecessor.round :
+        current.algorithm.basis === 'study' ? '初始参考版本' : current.algorithm.basis],
+      ['量化裁判', current.judge.version, '规则 ' + current.judge.id.slice(0, 10)],
+      [
+        '已归档',
+        d.progress.filter(
+          (t) =>
+            d.names[t.state] &&
+            ['pilot', 'promoted', 'inconclusive', 'rejected', 'stopped'].includes(t.state),
+        ).length + ' 轮',
+        '含试跑与中止记录',
+      ],
+      ['已用确认集', d.confirmation_families + ' 族', '仅统计裁判独立确认'],
+    ]) {
+      const el = add($('metrics'), 'div')
+      add(el, 'span', k, 's')
+      add(el, 'strong', v, k === '研究算法' ? 'mono' : '')
+      add(el, 'div', h, 's')
+    }
+    const active = Boolean(n.round),
+      human = n.action === 'human-calibration'
+    const cal = d.calibration,
+      stats = d.resources
+    if (d.visual_readers.automatic) {
+      const u = d.visual_readers.usage
+      add($('system'), 'span', '双环 API · 已收 ' + u.received + ' 份回执 · 已确认使用 ' +
+        (u.input_tokens + u.output_tokens).toLocaleString('zh-CN') + ' tokens', 'pill')
+    }
+    if (d.reserve) {
+      add($('system'), 'span', '独立确认可用 ' + d.reserve.available + ' 族' +
+        (d.reserve.available < d.reserve.minimum ? ' · 需补充新图对' : ''), 'pill')
+    }
+    txt('snapshotTime', '最近记录　' + new Date(d.snapshot_at).toLocaleString('zh-CN', { hour12: false }))
+    for (const value of [
+      '正式算法 ' + cal.algorithm_rounds + ' 轮',
+      d.judge_due ? '到期 · 先完成裁判复查' : '第 ' + d.review_clock.next_round + ' 轮复查裁判',
+      '累计可靠误判 ' + d.since_judge.mistakes + ' / ' + p.judge.due_after_errors,
+      '第 ' + cal.next_round + ' 轮复查后人工校准',
+      d.visual_readers.readers.length +
+        ' 位视觉裁判 · ' +
+        d.visual_readers.model +
+        ' · ' +
+        d.visual_readers.reasoning_effort,
+      '已校准 ' + cal.completed + ' 次',
+      '实验目录 ' + stats.lab_mib + ' / ' + p.limits.workspace_mib + ' MiB',
+      '可用内存 ' + (stats.free_ram_mib ?? '未知') + ' MiB',
+      '磁盘剩余 ' + format(stats.free_disk_mib / 1024) + ' GiB',
+    ])
+      add($('system'), 'span', value, 'pill')
+    if (d.remote.enabled) {
+      const r = d.remote
+      const note = r.error
+        ? 'Git 同步待核对 · ' + r.error
+        : r.pending
+          ? 'Git 待同步 ' + r.pending + ' 条'
+          : 'Git 已核验 · ' + r.head.slice(0, 8) + ' · 标签 ' + r.tags
+      const badge = add($('system'), r.head ? 'a' : 'span', note, 'pill')
+      if (r.head) {
+        badge.href = 'https://github.com/huyangc/auto-canvas/tree/' + r.branch + '/engines/netlist2schematic/docs/rsi-history'
+        badge.target = '_blank'
+        badge.rel = 'noopener noreferrer'
+      }
+      badge.title = r.branch + (r.verified_at ? ' · ' + new Date(r.verified_at).toLocaleString('zh-CN') : '')
+      if (r.error || r.pending) line($('system'), '本地记录已保存。待同步 ' + r.pending + ' 条，可用 rsi.cmd sync 补推。')
+    }
+    if (stats.risks.length) line($('system'), '资源预警　' + stats.risks.join(' / '))
+    if (human) {
+      const link = add($('system'), 'a', '打开人工校准卷')
+      link.href = 'calibration.html'
+      txt('lane', '人工复核')
+    }
+    if (d.observations) {
+      const o = d.observations
+      txt(
+        'observe',
+        '初始 ' +
+          o.total +
+          ' 张图 · 供电边界可评 ' +
+          o.rails +
+          ' 张，其中 ' +
+          o.outside +
+          ' 张存在额外越界线段。输入输出方向可评 ' +
+          o.identified_io +
+          ' 张，其中 ' +
+          o.left_first +
+          ' 张输入在输出左侧。未判定的图不计分。',
+      )
+    }
+    const rounds = d.progress
+      .filter((r) => r.gains && r.paired)
+      .slice(0, 10)
+      .reverse()
+    if (rounds.length) {
+      add($('trend'), 'h3', '最近算法轮次 · 每轮与各自基线比较')
+      for (const r of rounds) {
+        const win = r.gains.B || 0,
+          lose = r.gains.A || 0
+        add(
+          $('trend'),
+          'div',
+          r.id +
+            '　' +
+            (r.scope === 'pilot' ? '试跑' : '正式') +
+            '　优于基线 ' +
+            win +
+            '　持平或未定 ' +
+            (r.paired - win - lose) +
+            '　退步 ' +
+            lose +
+            '　不可比 ' +
+            r.errors,
+          's',
+        )
+        const bar = add($('trend'), 'div', undefined, 'roundbar')
+        add(bar, 'span').style.width = pct(win / r.paired)
+        const last = add(bar, 'span')
+        last.style.marginLeft = 'auto'
+        last.style.width = pct(lose / r.paired)
+      }
+    }
+    if (location.hostname === '127.0.0.1' && ['/', '/index.html'].includes(location.pathname)) {
+      const feed = new EventSource('/events')
+      feed.onopen = () => txt('live', '已连接 · 每轮更新')
+      feed.onmessage = (e) => {
+        if (e.data !== d.snapshot_id) location.reload()
+      }
+      feed.onerror = () => txt('live', '连接中断 · 等待本机服务')
+    }
+    txt(
+      'focus',
+      human
+        ? '需要人工校准'
+        : active
+          ? n.round + ' · ' + d.phase
+          : n.metric ||
+            {
+              'full-trial': '完整同参回归',
+              'design-judge': '复查误判与弃权',
+              'diagnose-failures': '定位失败原因',
+            }[n.action] ||
+            '核对参考证据',
+    )
+    txt('guide', n.guide || d.guide)
+    txt(
+      'prompt',
+      human
+        ? '导入答卷后可继续下一轮'
+        : active
+          ? '当前进度　' + n.done + ' / ' + n.size + '　' + n.action
+          : '在 Codex 中输入　$n2s-rsi 继续一轮',
+    )
+    txt(
+      'keys',
+      n.command ||
+        (n.cases || n.missing || []).join('   ') ||
+        [n.next_case, n.reason].filter(Boolean).join(' '),
+    )
+    if (n.api) {
+      const m = n.api
+      txt(
+        'prompt',
+        n.pairs +
+          ' 对图 · 缺少 ' +
+          n.missing.join('、') +
+          ' 的答卷。' +
+          (m.completed || m.unknown.length
+            ? 'API 已收到 ' + m.completed + ' / ' + m.calls + '，待核对 ' + m.unknown.length + ' 次。'
+            : (d.visual_readers.automatic ? '自动 API，' : '手动模式，') +
+              '三份含控制题共 ' + m.calls + ' 次。') +
+          (n.api_error || '') + (n.guide || ''),
+      )
+    }
+    const c = d.since_judge
+    txt(
+      'clock',
+      '每 ' + p.judge.due_after_rounds + ' 轮固定复查。自上次复查记录 ' +
+        c.mistakes +
+        ' 次可靠误判，满 ' +
+        p.judge.due_after_errors +
+        ' 次提前复查，固定轮次不顺延。',
+    )
+    txt('n', d.profile.size + ' 张 · ' + d.origin.gt + ' 份 GT 参考')
+    const max = Math.max(0.01, ...d.profile.ranked.map((t) => t.priority))
+    for (const a of d.profile.ranked) {
+      const row = add($('map'), 'div', undefined, 'rank')
+      add(row, 'span', a.metric)
+      const b = add(add(row, 'div', undefined, 'track'), 'div', undefined, 'bar')
+      b.style.width = (100 * a.priority) / max + '%'
+      add(row, 'span', a.priority.toFixed(2))
+      add(row, 'span', a.count)
+    }
+    const e2 = {
+      field: '随机成品',
+      C: '跨版本成品',
+      human: '工程师历史题',
+      T: '开发题',
+      sketch: '布局草图',
+    }
+    function table(el, headers, rows) {
+      const t = add(add(el, 'div', undefined, 'scroll'), 'table'),
+        tr = add(t, 'tr')
+      for (const h of headers) add(tr, 'th', h)
+      for (const row of rows) {
+        const tr = add(t, 'tr')
+        for (const val of row) add(tr, 'td', val)
+      }
+    }
+    d.progress.forEach((r, i) => {
+      const card = add($('history'), 'details', undefined, 'card row')
+      card.open = i < 2
+      const head = add(card, 'summary')
+      add(head, 'span', r.id, 'mono')
+      add(head, 'strong', (r.axis === 'judge' ? '裁判' : '算法') + '  ' + r.name)
+      add(head, 'span', r.scope === 'pilot' ? '试跑' : '正式', 'pill')
+      add(
+        head,
+        'span',
+        r.date + '  /  ' + (r.state === 'promoted' && !r.adopted ? '已回退' : d.names[r.state]),
+        's',
+      )
+      const el = add(card, 'div')
+      add(el, 'p', r.goal, 'what')
+      if (r.groups) {
+        add(
+          el,
+          'p',
+          r.primary_families +
+            ' 个历史电路族，净正确数变化 ' +
+            signed(r.net_gain) +
+            '。每组按判对数减判错数计算，平局和弃权不加分。',
+          'summary',
+        )
+        const data = Object.entries(r.groups).map(([key, v]) => [
+          e2[key] || key,
+          v.current.total,
+          v.current.clear,
+          ...[v.current, v.proposed].flatMap((t) => [t.hit + ' / ' + t.miss, pct(t.coverage)]),
+        ])
+        table(
+          el,
+          [
+            '历史样本',
+            '图对',
+            '偏好明确',
+            r.from + ' 对 / 错',
+            '作答覆盖',
+            r.name + ' 对 / 错',
+            '作答覆盖',
+          ],
+          data,
+        )
+        add(
+          el,
+          'p',
+          '随机成品与跨版本成品计入主集，其他分组用于检查退步。覆盖率以偏好明确的图对为分母。',
+          's mini',
+        )
+      } else if (r.native) {
+        add(
+          el,
+          'p',
+          '可比 ' +
+            r.paired +
+            ' / ' +
+            r.total +
+            '，成品画面变化 ' +
+            r.changed +
+            '，错误或不可比 ' +
+            r.errors +
+            '。',
+          'summary',
+        )
+        table(
+          el,
+          ['原生指标', '可计对数', '基线 ' + r.from, (r.replay ? '复跑 ' : '提案 ') + r.name, '变化'],
+          Object.entries(r.native).map(([k, v]) => [
+            { wirelength: '信号线总长', crossings: '交叉总数', bends: '折角总数' }[k],
+            v.n,
+            format(v.a),
+            format(v.b),
+            pct(v.change),
+          ]),
+        )
+      } else add(el, 'p', '已完成 ' + r.done + ' / ' + r.total + ' 个登记任务。', 's')
+      if (r.web?.results) {
+        const results = r.web.results
+        line(
+          el,
+          '网页抽检　' +
+            results.filter((x) => x.ok).length +
+            ' / ' +
+            results.length +
+            ' 通过　' +
+            results.map((x) => x.id + (x.ok ? ' ✓' : ' × ' + x.phase)).join('　'),
+        )
+      }
+      if (r.timing_ratio != null) line(el, '同机配对耗时为基线的 ' + pct(r.timing_ratio) + '。')
+      if (r.conventions?.A) {
+        table(
+          el,
+          ['观测项', '额外越界 / 可测', '额外越界线长', '左入右出 / 可判方向'],
+          ['A', 'B'].map((side) => {
+            const x = r.conventions[side]
+            return [
+              side === 'A' ? '基线' : '提案',
+              x.outside + ' / ' + x.rails,
+              format(x.outside_length),
+              x.left_first + ' / ' + x.identified_io,
+            ]
+          }),
+        )
+      }
+      if (r.visual)
+        line(
+          el,
+          '三份读图 · ' +
+            r.source +
+            '　偏向基线 ' +
+            (r.visual.A || 0) +
+            '　偏向提案 ' +
+            (r.visual.B || 0) +
+            '　相当 ' +
+            (r.visual.T || 0) +
+            '　分歧或未决 ' +
+            ((r.visual.split || 0) + (r.visual.U || 0)),
+        )
+      if (r.messages.length) add(el, 'p', r.messages.join('，') + '。', 'conclusion')
+    })
+    if (!d.progress.length) txt('history', '尚未开始实验。')
+    if (d.caption) {
+      txt('galleryTitle', d.caption)
+      $('rounds').before($('examples'))
+    }
+    const twins = d.examples.some((v) => v.b)
+    const withGT = d.examples.some((v) => v.gt)
+    if (twins || withGT) $('gallery').classList.add(twins && withGT ? 'triplet' : 'twins')
+    const dlg = $('zoomer')
+    for (const c of d.examples) {
+      const pair = [c.a, c.b].filter(Boolean),
+        mw = Math.max(...pair.map((i) => i.w)),
+        mh = Math.max(...pair.map((i) => i.h))
+      const panes = [
+        ...(withGT ? [['人工 GT', c.gt]] : []),
+        ['基线', c.a],
+        ...(twins ? [['提案', c.b]] : []),
+      ]
+      for (const [label, x] of panes) {
+        if (!x) {
+          add(
+            $('gallery'),
+            'div',
+            c.key + ' · ' + label + '　' + (label === '提案' ? c.status : c.gt_issue || '暂无参考图'),
+            'card pad',
+          )
+          continue
+        }
+        const btn = add($('gallery'), 'button', undefined, 'picture'),
+          frame = add(btn, 'span', undefined, 'frame'),
+          img = add(frame, 'img')
+        const name =
+          c.key +
+          ' · ' +
+          label +
+          (x === c.b
+            ? '　' + (c.same ? '相同' : { A: '偏向基线', B: '偏向提案' }[c.decision] || '持平或未定')
+            : '')
+        img.src = x.src
+        img.alt = name
+        img.style.width = (100 * x.w) / (x === c.gt ? x.w : mw) + '%'
+        img.style.height = (100 * x.h) / (x === c.gt ? x.h : mh) + '%'
+        const t = add(btn, 'span', undefined, 'caption')
+        add(t, 'b', name)
+        add(
+          t,
+          'span',
+          x === c.gt ? x.name : '线长 ' + format(x.length) + '　交叉 ' + x.crossings + '　折角 ' + x.bends,
+          's',
+        )
+        btn.onclick = () => {
+          txt('legend', name)
+          $('zoomview').src = x.src
+          dlg.showModal()
+        }
+      }
+      if (!twins && !c.b && c.status) add($('gallery'), 'p', c.key + ' · 无有效成品　' + c.status, 'pad')
+    }
+    $('close').onclick = () => dlg.close()
+    txt(
+      'note',
+      d.caption
+        ? '只显示已保存并重新验收的成品。'
+        : '分别取优先研究维度中的一张图，展示原始成品。这里没有把诊断样例算作改进。',
+    )
+    if (location.protocol === 'file:') $('former').href = d.study
+    else $('former').hidden = true
+    const con = $('conditions'),
+      a = p.algorithm,
+      j = p.judge
+    line(
+      con,
+      '算法循环固定裁判。完整回归要求全部成品可比，图族收益区间下限大于零，退步族不超过 ' +
+        pct(a.max_adverse_family_fraction) +
+        '，分组没有净退步，同机耗时比不超过 ' +
+        a.max_duration_ratio +
+        '。独立读图至少有 ' +
+        a.min_decided_visual +
+        ' 个明确结论。',
+    )
+    line(
+      con,
+      '裁判循环固定图对。历史主集净正确数至少增加 ' +
+        j.min_historical_net_gain +
+        '，再用未参与修改的电路族确认。确认集至少 ' +
+        j.min_visual +
+        ' 题意见明确，已作答题的一致率至少 ' +
+        pct(j.min_decision_agreement) +
+        '，作答覆盖至少 ' +
+        pct(j.min_decision_coverage) +
+        '。',
+    )
+    line(
+      con,
+      '两条循环都需要三份独立读图意见，检查同图、左右交换和弃权偏差。AI 读图属于代理证据，不能当作工程师实测。完整条件以冻结的 policy.json 为准。',
+    )
+    txt('receipt', d.policy + '　·　框架 ' + d.study_id + '　·　记录 ' + d.tip.slice(0, 16))
+  </script>
+</html>

@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
+<title>原理图可读性研究 · R3.1 双循环工作台</title>
+<style>
+:root{--ink:#142941;--fg:#324961;--mute:#586c7c;--outline:#d7e1e6;--blue:#1c5089;--teal:#006f69;--ice:#e4f4ef;--paper:#f5f8f9;--warn:#974a17;--caramel:#fff1df;--bad:#a8383c;--red:#fbeded;--round:14px;--mono:Consolas,"SFMono-Regular","Liberation Mono",monospace}
+*{box-sizing:border-box}html{scrollbar-gutter:stable}body{margin:0;background:var(--paper);color:var(--fg);line-height:1.7;font-family:"Segoe UI","Microsoft YaHei UI","Noto Sans CJK SC",Arial,sans-serif;font-size:15px;font-variant-numeric:tabular-nums}button,input,select{font:inherit;color:inherit}button,select{cursor:pointer}button:disabled{cursor:default;opacity:.45}button{border:0;background:transparent;color:var(--ink);padding:0}button,a,select{touch-action:manipulation}a{color:var(--teal);text-decoration-thickness:1px;text-underline-offset:3px}
+button:focus-visible,select:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #c58c36;outline-offset:3px}
+h1,h2,h3,h4,p{margin:0}h1,h2,h3,h4,b,strong{color:var(--ink)}h1{font-size:clamp(27px,2.08vw,38px);letter-spacing:-1px;line-height:1.32}h2{font-size:23px;letter-spacing:-.55px;line-height:1.44;margin-bottom:9px}h3{font-size:17px;line-height:1.5;margin-bottom:8px}p+p{margin-top:8px}small,.small{font-size:13px;color:var(--mute)}.sep{margin:0 .45em;color:#9aa8b2}.mute{color:var(--mute)}.mini{font:13px var(--mono);letter-spacing:.1px}.eyebrow{display:block;color:var(--teal);font:700 12px/1.4 var(--mono);letter-spacing:1.7px;margin-bottom:13px}.ok{color:var(--teal)}.neg{color:var(--bad)}.warning{color:var(--warn)}
+.wrap{width:min(1352px,94%);margin:auto}.flex{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.space{justify-content:space-between}.two,.three,.four{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.three{grid-template-columns:repeat(3,minmax(0,1fr))}.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+header{background:#fff;border-bottom:1px solid var(--outline)}.bar{min-height:70px;display:flex;align-items:center;gap:32px}.brand{display:flex;align-items:center;gap:13px;font-weight:650;color:var(--ink);font-size:17px;letter-spacing:-.1px}.brand svg{color:var(--teal)}.brand span{color:var(--mute);font:13px var(--mono)}nav{display:flex;align-self:stretch;gap:28px;margin:auto}nav button{font-weight:500;font-size:15px;border-bottom:3px solid transparent;padding:4px 2px 0}nav button.active,nav button:hover{color:var(--teal);border-color:var(--teal);font-weight:650}.mode{font-size:12px;padding:5px 12px;background:var(--ice);border-radius:32px;white-space:nowrap;color:#176257}.mode:before{display:inline-block;width:7px;height:7px;background:var(--teal);border-radius:10px;content:'';margin:0 8px 1px 0}
+main{padding:24px 0 30px}footer{border-top:1px solid var(--outline);padding:20px 0 34px;word-break:break-word}.card{background:white;border:1px solid var(--outline);border-radius:var(--round);padding:clamp(16px,1.6vw,26px);min-width:0}.surface{background:#fff;border:1px solid var(--outline);box-shadow:0 3px 9px #0d2e4910;border-radius:var(--round);overflow:hidden}.mb{margin-bottom:18px}.mt{margin-top:18px}.topline{margin:4px 0 20px}.topline p{color:var(--mute);margin-top:7px}
+.btn{display:inline-flex;align-items:center;justify-content:center;background:#fff;border:1px solid #c3d2d9;border-radius:8px;padding:8px 15px;font-size:14px;font-weight:550;color:var(--fg);gap:8px}.btn:hover,.tag:hover{background:#f1f6f8;border-color:#92adb6}.btn.action{background:var(--teal);border-color:var(--teal);color:#fff}.btn.action:hover{background:#055954}.btn.s{font-size:13px;padding:5px 10px}.tap{color:var(--teal);font-weight:bold;font-size:14px}
+.hero{display:grid;grid-template-columns:40fr 60fr;align-items:stretch;overflow:hidden}.pitch{padding:clamp(23px,2.15vw,36px);display:flex;flex-direction:column;justify-content:center}.pitch p{max-width:33em;margin:15px 0 0;font-size:15px;line-height:1.85}.heroArt{padding:18px 22px;background:linear-gradient(130deg,#edf3f6,#f4f8f8);border-left:1px solid var(--outline)}.legend{font-size:13px;display:flex;gap:10px;align-items:center;color:var(--mute);margin-top:12px}.legend b{color:var(--teal)}.bigfigure{margin-top:20px;line-height:1.2;padding-top:16px;border-top:1px solid var(--outline);display:flex;align-items:center;gap:24px}.bigfigure b{font-size:30px;letter-spacing:-1px;display:block}.bigfigure small{display:block;margin-bottom:6px}.teal{color:var(--teal)!important}
+.tile{border:1px solid var(--outline);background:white;border-radius:11px;overflow:hidden;margin:0;min-width:0}.tile.focus{border:1.5px solid #399788}.artcap{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;padding:9px 13px;background:#f7f9fb;border-bottom:1px solid #e6edf1}.artcap b{font-weight:650}.focus .artcap{background:#eaf6f2;border-color:#d0ebe2}.art{display:flex;width:100%;align-items:center;justify-content:center;height:clamp(310px,38vh,445px);position:relative;background:#fff;cursor:zoom-in}.heroArt .art{height:clamp(295px,36vh,421px)}.art:hover .zo{opacity:1}.zo{color:#516479;background:#fff;border:1px solid var(--outline);border-radius:6px;position:absolute;top:8px;right:10px;font-size:13px;opacity:.6;line-height:1;padding:6px}.print{display:flex;position:relative}.print>img{display:block;width:100%;height:100%;object-fit:contain}.guides{position:absolute;width:100%;height:100%;left:0;top:0;pointer-events:none}.noguides .guides{display:none}.tilefoot{padding:9px 12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;border-top:1px solid #edf1f3;font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}.stat{padding:17px 24px}.stat+.stat{border-left:1px solid var(--outline)}.stat strong{font-size:28px;line-height:1.3;display:block;letter-spacing:-.8px;margin:5px 0}.stat p{font-size:14px}.stat strong span{font:14px var(--mono);color:var(--mute);letter-spacing:0}.pill{font-size:12px;letter-spacing:.2px;padding:3px 8px;background:#edf2f6;color:#496277;border-radius:5px;display:inline-block}.pill.good{color:var(--teal);background:var(--ice)}.pill.red{color:var(--bad);background:var(--red)}.pill.w{color:var(--warn);background:var(--caramel)}
+.note{padding:13px 16px;background:#eaf3f8;border-left:3px solid #5283a1;font-size:14px;line-height:1.8}.note.caution{background:#fff6e9;border-color:#ce914a;color:#724213}.note.caution b{color:#5d3910}
+.tag{display:flex;flex-direction:column;gap:9px;align-items:flex-start;text-align:left;border:1px solid var(--outline);border-radius:12px;background:#fff;padding:16px 19px}.tag span{font-size:13px;color:var(--mute)}.sub{margin:26px 0 13px;font-size:18px}.sub strong{font-size:19px}
+input[type=search],select{width:100%;padding:7px 10px;border:1px solid #c7d4db;background:white;border-radius:7px;height:40px;font-size:14px;min-width:0}.filters{display:grid;grid-template-columns:1.6fr 1fr .67fr 1.5fr auto;align-items:center;gap:9px}.pager{display:flex;gap:7px;align-items:center}.pager button{padding:7px 12px}.rail{display:flex;flex-wrap:nowrap;gap:6px;overflow:auto;scrollbar-width:thin;margin:12px 0 6px;padding-bottom:6px}.rail button{white-space:nowrap;border-radius:7px;background:#fff;font:13px var(--mono);border:1px solid var(--outline);padding:8px 11px;line-height:1.25}.rail button.chosen{color:white;background:var(--ink);border-color:var(--ink)}.rail button:hover:not(.chosen){border-color:var(--teal);color:var(--teal)}.casebar{margin:0 0 10px}.casebar h2{margin:0;font-size:21px}.casebar small{font-size:12.5px}.pick{display:flex;align-items:center;gap:5px;font-size:13px}.pick input{accent-color:var(--teal)}
+.tablewrap{max-width:100%;overflow:auto}table{font-size:14px;line-height:1.6;border-collapse:collapse;width:100%;text-align:right}th,td{padding:9px 10px;white-space:nowrap;border-bottom:1px solid #e6edf0}th{color:var(--mute);background:#f5f8f9;font-weight:500;font-size:13px}tr:last-child td{border:0}td:first-child,th:first-child{text-align:left}.highlight td{background:var(--ice);color:var(--teal);font-weight:650}.slim th,.slim td{padding:5px 7px}.caption{font-size:13px;line-height:1.72;margin:10px 0 0;color:var(--mute)}.splitReasons>div+div{border-top:1px solid #e6edf0;margin-top:11px;padding-top:11px}.splitReasons p{font-size:14px;margin-top:4px}.marknum{color:var(--teal);margin-right:6px;font:600 14px var(--mono)}.measure{height:7px;background:#e5edf1;border-radius:6px;overflow:hidden;margin:10px 0 6px}.measure i{display:block;height:100%;background:#23837b}.metric{border-top:1px solid var(--outline);padding:16px 0;display:grid;grid-template-columns:29% 1fr;gap:20px}.metric b{font-size:16px}.metric p{font-size:14px}
+.stack{display:flex;height:14px;overflow:hidden;border-radius:5px;background:#d8e3ea}.stack i:nth-child(1){background:#177969}.stack i:nth-child(2){background:#ba5851}.stack i:nth-child(3){background:#d8e3ea}.leg{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;margin:8px 0 4px}.leg span:before{content:'';display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align:1px;margin-right:6px;background:#177969}.leg span:nth-child(2):before{background:#ba5851}.leg span:nth-child(3):before{background:#d8e3ea}
+.code{background:#142a40;border-radius:9px;padding:16px 18px;color:#deedf0;margin:13px 0;white-space:pre-wrap;font:13px/1.8 var(--mono);overflow-wrap:anywhere}code{color:#1d5b69;font:14px var(--mono);overflow-wrap:anywhere}.steps ol{padding-left:20px;margin:12px 0}.steps li{margin-bottom:7px}.steps li::marker{color:var(--teal);font-weight:bold}details summary{cursor:pointer;color:var(--ink);font-weight:650}details[open] summary{margin-bottom:10px}
+dialog{border:0;padding:0;border-radius:12px;width:96vw;max-width:none;height:94vh;color:var(--fg)}dialog::backdrop{background:#102436bc}.zoomhead{height:54px;padding:9px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--outline)}#pan{height:calc(100% - 54px);overflow:auto;display:grid;place-items:center}#pan img{display:block;object-fit:contain}
+@media(min-width:1700px){.wrap{max-width:1450px}}@media(max-width:1080px){.bar{gap:15px}.bar .mode{display:none}.hero{grid-template-columns:42fr 58fr}.two,.three,.four{gap:12px}.heroArt{padding:16px}.btn{padding:7px 11px}.stat{padding:17px}nav{margin-right:0;gap:22px}.filters{grid-template-columns:1.6fr 1fr 1fr auto}#jump{grid-row:2;grid-column:1/4}.pager{grid-row:2}.brand span{display:none}}
+@media(max-width:820px){.bar{flex-wrap:wrap;padding:12px 0 0;gap:4px}nav{width:100%;justify-content:space-between;gap:8px;min-height:47px}.brand{font-size:16px}.brand svg{height:28px}.hero,.stats,.two:not(.pics){grid-template-columns:1fr}.heroArt{border:0;border-top:1px solid var(--outline)}.stat+.stat{border-left:0;border-top:1px solid var(--outline)}.three,.four{grid-template-columns:1fr 1fr}.filters{grid-template-columns:1fr 1fr}.filters #jump{grid-column:1/2;grid-row:3}.pager{grid-row:3;justify-content:flex-end}#seek{grid-column:1/-1;grid-row:2}.artcap,.tilefoot{font-size:12px;flex-wrap:wrap;padding:7px}.heroArt .art,.art{height:300px}.heroArt{padding:12px}.metric{grid-template-columns:1fr;gap:4px}.card{padding:17px}.topline{margin-top:0}main{padding-top:16px}}@media(max-width:530px){.pics,.three,.four{grid-template-columns:1fr}.heroArt .pics{grid-template-columns:1fr 1fr;gap:6px}.heroArt .art{height:260px}.heroArt .artcap small{display:none}.heroArt .tilefoot{justify-content:center}.tilefoot .mini{font-size:12px}.heroArt .tilefoot .mini{display:none}.legend{display:block}.zoomhead .btn{font-size:12px;padding:6px}.brand{gap:8px}.pitch{padding:21px}.bar{padding-top:10px}.brand span{display:inline}.wrap{width:94%}nav button{font-size:14px}.filters{gap:6px}th,td{padding:7px}.stat strong{font-size:25px}}
+@media print{header,footer,.filters,.rail,.pager,.btn,.zo,.tap,.mode{display:none}body{background:white;color:#111}.card,.surface,.tile{box-shadow:none;break-inside:avoid}.two,.hero{display:flex;flex-wrap:wrap}.two>*{flex:1 1 40%}.pitch{width:38%}.heroArt{width:62%}}
+</style></head>
+<body>
+<header><div class="wrap bar">
+<div class="brand"><svg aria-hidden="true" width="40" height="36" viewBox="0 0 40 36" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5V12H15V21H25V12H33V5M20 21V30M11 10V19M29 10V19M3 15H11M29 15H37"/><circle cx="7" cy="4.5" r="2.4" fill="#fff"/><circle cx="33" cy="4.5" r="2.4" fill="#fff"/><circle cx="20" cy="31" r="2.4" fill="#fff"/></svg>原理图可读性研究 <span>R3.1</span></div>
+<nav aria-label="工作台"><button data-tab="summary">研究结果</button><button data-tab="examples">逐图复核</button><button data-tab="evaluation">裁判验证</button><button data-tab="loops">双循环</button></nav>
+<span class="mode">离线评估 · 生产算法未改</span>
+</div></header>
+<main class="wrap" id="main"><div class="card" id="loading">正在解压盲评记录…</div></main>
+<footer class="wrap small flex space"><span>Netlist2Schematic &nbsp; / &nbsp; 基线 8372666c &nbsp; / &nbsp; R3.1 &nbsp; / &nbsp; 2026.12</span><span id="foot">离线文件，图像按需解码</span></footer>
+<dialog id="zoom"><div class="zoomhead"><b id="zoomTitle"></b><div class="flex"><button class="btn s" data-zoom="-">−</button><button class="btn s" data-zoom="reset">适应窗口</button><button class="btn s" data-zoom="+">+</button><button class="btn s" data-zoom="x">关闭</button></div></div><div id="pan"><img id="zoomImg" alt="放大图"></div></dialog>
+<script type="application/json" id="payload">@@EMBEDDED@@</script>
+<script>
+'use strict';
+const $=q=>document.querySelector(q),$$=q=>Array.from(document.querySelectorAll(q));
+const html=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(x,dp=1)=>x==null?'—':Number(x).toFixed(dp), percent=(x,dp=1)=>x==null?'—':fmt(x*100,dp)+'%';
+const sign=x=>x==null?'—':(x>0?'+':'')+fmt(x,2), call=x=>({A:'A',B:'B',tie:'同分',review:'保留意见',unknown:'证据不足',U:'无法判断',T:'相当',split:'意见分歧',insufficient:'无法判断',unread:'未盲评'}[x]||'—');
+const isAB=x=>x==='A'||x==='B', btn=(s,action,cl='')=>'<button class="btn '+cl+'" data-go="'+html(action)+'">'+s+'</button>';
+const axes={block:'结构完整',axis:'支路对齐',order:'对应顺序',access:'附件组织',trace:'导线追踪',label:'标注清晰',organization:'整体组织'};
+const main=$('#main'),pane=$('#zoom'),go=(url)=>{if(location.hash.slice(1)===url) route();else location.hash=url};
+const cache=new Map();let data,assets,rows,cohort,selection,token=0,zoom=1;
+function panic(err){main.innerHTML='<div class="card"><h2>本地文件未能完整读取</h2><p>请用新版 Edge 或 Chrome 直接打开下载完整的 index.html。此页面不访问服务器。</p><p>'+html(err.message)+'</p></div>'}
+async function unzip(s){let u=Uint8Array.from(atob(s), c=>c.charCodeAt(0)), ds=new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'));return new Response(ds).arrayBuffer()}
+async function photo(k){if(cache.has(k))return cache.get(k);let raw=await unzip(assets[k][2]);if(cache.has(k))return cache.get(k);const url=URL.createObjectURL(new Blob([raw],{type:'image/svg+xml'}));cache.set(k,url);return url}
+function sizePair(){
+ const group=$$('.art');if(!group.length)return;
+ const boxes=group.map(el=>[el,el.querySelector('.print'),...assets[el.dataset.pic].slice(0,2)]);
+ const scale=([el,box,w,h])=>Math.min((el.clientWidth-12)/w,(el.clientHeight-12)/h,2.3);
+ const factor=Math.min(...boxes.map(scale));
+ boxes.forEach(x=>{const [el,box,w,h]=x,k=$('#separate')?.checked?scale(x):factor;box.style.width=(w*k)+'px';box.style.height=(h*k)+'px'})
+}
+async function renderPics(){
+ let now=++token;sizePair();
+ let list=$$('.art');if(cache.size>18){for(const [stamp,url] of cache)if(!list.some(t=>t.dataset.pic===stamp)){URL.revokeObjectURL(url);cache.delete(stamp)}}
+ await Promise.all(list.map(async el=>{let src=await photo(el.dataset.pic);if(now===token)el.querySelector('img').src=src}))
+}
+function view(k){let img=$('#zoomImg');let p=$('#pan');img.style.width=Math.floor((p.clientWidth-16)*zoom)+'px';img.style.height=Math.floor((p.clientHeight-16)*zoom)+'px';if(k){img.src=k;p.scrollTo(0,0)}}
+const caption={field:'新拓扑候选',first:'首轮候选',human:'工程师历史题',T:'历史版本',C:'跨版本预留'};
+function label(row,i){
+ if(row.section==='human')return ['人工参考图','当时的生成图'][i];
+ if(row.section==='C')return ['前版 1a47f2b2','统一版 8372666c'][i];
+ if(row.section==='T')return ['归档旧版 · 同风格重绘','统一版 8372666c'][i];
+ let r=row.slots[i];return '原序第 '+(r+1)+' 张'+(row.current_chosen==='AB'[i]?' · 在用':'')+(row.r31_chosen==='AB'[i]?' · R3.1 建议':'')
+}
+function portraits(r,hero=false){
+ return '<div class="two pics">'+r.images.map((k,i)=>{
+  let p=r.points[i],letter='AB'[i],a=hero?(i?'居中候选':'原算法选择'):label(r,i);
+  let foot=hero?'尾源偏轴 <b>'+Math.round(p.tails[0].offset*40)+'</b>':'线长 '+fmt(p.raw.length==null?null:p.raw.length*40,0)+' · 交叉 '+fmt(p.raw.crossings,0)+' · 折角 '+fmt(p.raw.bends,0);
+  const edge=i?144:230;
+  const mark=hero?'<svg viewBox="17.12 -118 277.8 520" class="guides" aria-hidden="true"><path fill="none" stroke="#06847a" stroke-width="1.8" stroke-dasharray="4 5" d="M152 117V385"/><path d="M'+edge+' 336V384" fill="none" stroke="#ad6420" stroke-width="1.4" stroke-dasharray="2 5"/><path d="M152 376H'+edge+' M152 371V381 M'+edge+' 371V381" fill="none" stroke="#bc601a" stroke-width="2.6"/></svg>':'';
+  return '<figure class="tile '+(hero&&i?'focus':'')+'"><figcaption class="artcap"><b>'+letter+' &nbsp; '+html(a)+'</b><small>'+html(r.id)+'</small></figcaption><button class="art" aria-label="放大图 '+letter+'" data-pic="'+k+'" data-title="'+html(r.id+' · '+letter+' '+a)+'"><span class="print"><img alt="原理图 '+letter+'">'+mark+'</span><span class="zo" aria-hidden="true">⤢</span></button><div class="tilefoot"><span>'+foot+'</span><b class="mini">R3.1 &nbsp;'+fmt(p.index,2)+'</b></div></figure>'
+ }).join('')+'</div>'
+}
+
+function summary(){
+ const r=rows.find(t=>t.section==='field'&&t.id==='X008'&&t.groups.includes('vs-current'));
+ main.innerHTML=`
+  <div class="surface hero mb">
+   <div class="pitch">
+    <span class="eyebrow">01 &nbsp; / &nbsp; SAME NETLIST &nbsp; · &nbsp; X008</span>
+    <h1>线长和折角都一样，<br>哪张图的结构更清楚？</h1>
+    <p>两图都是 398 单位信号线、2 个折角、零交叉。看 <b>I1</b> 与输入对 <b>M1、M2</b> 的相对位置。右图尾电流源回到输入对下方，旁边的串联 LC 支路也更容易分辨。</p>
+    <div class="bigfigure"><div><small>尾源距中轴</small><b>78 → <span class="teal">8</span></b></div><div><small>对齐项贡献</small><b class="teal">+1.91</b></div></div>
+    <p>只看三项布线指标会打平。R3.1 选右图，两份隐藏来源的 AI 盲评也都选了右图。</p>
+    <div class="flex mt">${btn('拆开看这 1.91 分 ↗','examples/live/X008','action')}${btn('看判错的 X098','examples/live/X098')}</div>
+   </div>
+   <div class="heroArt">${portraits(r,true)}
+    <div class="legend space"><span><b>┄</b> 输入对中轴 &nbsp;&nbsp; <span class="warning">━</span> 尾源偏移长度 &nbsp;·&nbsp; 仅作讲解</span><label class="pick"><input id="guide" type="checkbox" checked> 显示测量线</label></div>
+   </div>
+  </div>
+  <div class="surface stats mb">
+   <div class="stat"><small>01 &nbsp; 换候选是否值得</small><strong>8 胜 · 5 负 <span>另 5 对有分歧</span></strong><p>298 张成功图中建议换掉 18 张。其余沿用原图或没有可比选择。</p></div>
+   <div class="stat"><small>02 &nbsp; 随机候选对 · AI 有共同偏好时</small><strong class="teal">29 / 34 <span>有判断时一致 85.3%</span></strong><p>100 题里 74 题有共同偏好。裁判对其中 34 题表态，另外 40 题保留意见。</p></div>
+   <div class="stat"><small>03 &nbsp; 历史工程师评价 · 仅作回放</small><strong>15 / 17 <span>直接按分高低</span></strong><p>若一律偏向 GT 也能对 14 题。经保护规则筛选只答了 6 题，6 题均一致。</p></div>
+  </div>
+  <div class="note"><b>当前用途</b>　用同一套标准比较候选和算法迭代，定位争议并复核。对外发布仍需独立证据。两份 AI 答卷来自同一模型体系，不代表两名工程师。${btn('核对样本、区间与反例 →','evaluation','s')}</div>
+  <div class="flex space sub"><strong>从这四组取舍开始看</strong>${btn('查看全部图对 →','examples/live','s')}</div>
+  <div class="four">
+    <button class="tag" data-go="examples/live/X005"><span class="mini">X005　·　两份盲评一致</span><b>两根主列分开了</b><span>线长只差 8，少了 10 个折角，输入到输出的路径更直接。</span></button>
+    <button class="tag" data-go="examples/live/X174"><span class="mini">X174　·　两份盲评一致</span><b>多走 11% 的线仍获认可</b><span>输入与偏置集中在左，输出自成一列。交叉从 6 降到 2。</span></button>
+    <button class="tag" data-go="examples/primary/X087"><span class="mini">X087　·　强判断误判</span><b>结构项多扣了近 10 分</b><span>裁判惩罚了较松的排列，两份盲评却都认为留出文字空间更易读。</span></button>
+    <button class="tag" data-go="examples/live/X268"><span class="mini">X268　·　成品保留意见</span><b>短线和分压结构冲突</b><span>少 138 单位、少 2 个折角，却失去了分压电阻同轴、共底线的关系。</span></button>
+  </div>
+  <div class="two mt">
+    <div class="card"><span class="eyebrow">LOOP A &nbsp; / &nbsp; 固定裁判</span><h2>先改算法，再用原尺子量</h2><p>固定网表、资源、种子、预算和 R3.1 版本。逐张验收成品，保留失败和无法判断的图，再列出值得看和可能退步的细节。</p><div class="flex mt">${btn('回看 352 例','examples/T','s')}${btn('下一轮的命令','loops','s')}</div></div>
+    <div class="card"><span class="eyebrow">LOOP B &nbsp; / &nbsp; 固定图对</span><h2>回放同一批图，检验裁判改得对不对</h2><p>R3.2 在旧图上补看了整体构图和对称性。换到独立的跨版本图对后，明确判断的一致数从 21/26 变成 19/25，暂时继续使用 R3.1。</p><div class="flex mt">${btn('检查裁判分歧','examples/C','s')}${btn('验收证据','evaluation','s')}</div></div>
+  </div>`;
+ $('#guide').onchange=e=>$('.heroArt').classList.toggle('noguides',!e.target.checked);
+ renderPics().catch(panic)
+}
+const sets={
+ live:['换图建议 · 18 对',r=>r.section==='field'&&r.groups.includes('vs-current')],
+ primary:['同风格随机候选 · 100 对',r=>r.section==='field'&&r.groups.includes('random')],
+ field:['新拓扑候选 · 全部 159 对',r=>r.section==='field'],
+ human:['工程师历史复核 · 23 对',r=>r.section==='human'],
+ C:['跨版本预留 · 120 例',r=>r.section==='C'],
+ T:['归档与统一版 · 352 例',r=>r.section==='T'],
+ first:['首轮候选 · 全部 152 对',r=>r.section==='first']
+};
+const filters={
+ all:['全部判断',()=>true],
+ right:['与明确盲评一致',r=>isAB(r.j_decision)&&r.j_decision===r.target],
+ wrong:['与明确盲评相反',r=>isAB(r.j_decision)&&isAB(r.target)&&r.j_decision!==r.target],
+ defer:['保留意见 / 证据不足',r=>['review','unknown'].includes(r.j_decision)],
+ missed:['盲评有偏好，裁判没选',r=>isAB(r.target)&&!isAB(r.j_decision)],
+ split:['盲评相当 / 有分歧',r=>['T','split'].includes(r.target)],
+ strong:['强判断',r=>isAB(r.j_strong)],
+ trial:['R3.1 与 R3.2 不同',r=>r.trial_decision&&r.trial_decision!==r.j_decision],
+ need:['失败或证据不足',r=>r.error||r.j_decision==='unknown'],
+ marked:['有过视觉复核',r=>r.target&&r.target!=='unread'],
+ diff:['可见图不同',r=>r.same===false],
+};
+const why={
+ small_difference:'两图差距小',conflicting_axes:'各项优劣互相抵消',annotation_only:'文字以外的证据太弱',same_evidence:'本量表下证据等同',
+ 'load.length':'线长明显增加','load.bends':'折角明显增加','load.crossings':'交叉明显增加',
+ tracing_tradeoff:'局部信号更难追踪',different_label_convention:'网标表达方式不同',reading_direction_tradeoff:'明确的输入输出方向反转',
+ longer_without_simplification:'线长明显增加且折角未减少',no_supported_active_relation:'有源结构缺少可靠对应',no_supported_accessory_relation:'无源归属缺少证据',
+ signal_cycle:'信号环路需复核',diagonal:'含斜线',label_discontinuity:'标签两端尚未证实等价',unconnected_pins:'有引脚无法证实连接', 'conflict.core':'核心对应明显退步',
+ trace_only_threshold:'单一走线指标变化不足以判断'
+};
+const explain=x=>why[x]||(x.startsWith('loss.')?axes[x.slice(5)]+'退步超过容差':x);
+function options(dict){return Object.keys(dict).map(k=>'<option value="'+k+'">'+html(dict[k][0])+'</option>').join('')}
+function gallery(key='live',id='',flt='all'){
+ cohort=Object.hasOwn(sets,key)?key:'live';
+ main.innerHTML=`
+ <div class="filters">
+ <select aria-label="样本集" id="cohort">${options(sets)}</select>
+ <select aria-label="裁判过滤" id="filter">${options(filters)}</select>
+ <input aria-label="按当前样本集内编号过滤" placeholder="筛编号" type="search" id="seek">
+ <select id="jump" aria-label="直接跳转"></select>
+ <div class="pager"><button class="btn s" id="prev" aria-label="上一对">←</button><span id="counter" class="mini"></span><button class="btn s" id="next" aria-label="下一对">→</button></div></div>
+ <div id="rail" class="rail" role="group" aria-label="编号"></div><section id="reader"></section>`;
+ $('#cohort').value=cohort;
+ $('#filter').value=Object.hasOwn(filters,flt)?flt:'all';
+ $('#cohort').onchange=e=>go('examples/'+e.target.value);
+ $('#filter').onchange=()=>populate();
+ $('#seek').oninput=()=>populate();
+ $('#jump').onchange=e=>paint(+e.target.value);
+ $('#next').onclick=()=>paint(selection+1);$('#prev').onclick=()=>paint(selection-1);
+ populate(id)
+}
+let visible=[];
+function populate(id=''){
+ const sel=$('#filter').value;
+ visible=rows.filter(t=>sets[cohort][1](t)&&filters[sel][1](t)&&t.id.toLowerCase().includes($('#seek').value.trim().toLowerCase()));
+ $('#jump').innerHTML=visible.map((r,i)=>`<option value="${i}">${r.id} · ${r.error?'缺旧图':r.section==='field'||r.section==='first'?'第 '+(r.slots[0]+1)+' / '+(r.slots[1]+1)+' 张 · '+call(r.j_decision):call(r.j_decision)+' · '+call(r.target)}</option>`).join('');
+ $('#rail').innerHTML=visible.map((r,i)=>`<button data-pick="${i}">${r.id}${visible.some((u,h)=>u.id===r.id&&h!==i)?'·'+(r.ordinal+1):''}</button>`).join('');
+ paint(Math.max(0,visible.findIndex(r=>r.id===id||r.id+'.'+r.ordinal===id)))
+}
+function judgeExplanation(r){
+ const j=r.j_decision,a=r.points, top=Object.entries(r.call.contributions).sort((x,y)=>Math.abs(y[1])-Math.abs(x[1])).filter(p=>Math.abs(p[1])>=.005).slice(0,2);
+ let note=r.j_why.map(explain).join('、')|| (r.call.test==='clear_trace_gain'?'追线负担明显下降，结构损失在窄容差内':'分差和多项证据支持这一选择');
+ return html(note)+(top.length&&r.j_delta!=null?'。主要差值为'+top.map(([k,d])=>axes[k]+' '+sign(d)).join('、')+' 分':'')+'。'
+}
+function paint(pos){
+ selection=Math.min(Math.max(0,pos),visible.length-1);const r=visible[selection],root=$('#reader');
+ $('#prev').disabled=selection<=0;$('#next').disabled=selection>=visible.length-1;
+ $('#counter').textContent=(selection+1)+'/'+visible.length;$('#jump').value=String(selection);
+ if(!r){root.innerHTML='<div class="card mt"><h2>当前组合没有记录</h2><p>更换上方筛选条件或清空编号即可。</p></div>';return}
+ $$('.rail button').forEach((b,i)=>b.classList.toggle('chosen',selection===i));
+ let active=$('.rail button.chosen'),rail=$('#rail');
+ rail.scrollLeft=active.offsetLeft-rail.offsetLeft-rail.clientWidth/2+active.clientWidth/2;
+ const locationKey=cohort+'/'+r.id+(r.ordinal===undefined?'':'.'+r.ordinal)+'/'+$('#filter').value;
+ if(location.protocol!=='file:')history.replaceState(null,'','#examples/'+locationKey);
+ draw(r,root,locationKey)
+}
+function draw(r,root,key){
+ if(r.error){root.innerHTML=`<div class="card"><span class="eyebrow">${r.id} / 不可比</span><h2>旧版生成失败</h2><p>无法配成有效图对，保留在 120 例登记中。没有把缺图当作新版的审美收益。</p><code>${html(r.error)}</code></div>`;return}
+ const points=r.points,op=r.target,human=r.section==='human',decoded=op!=='unread',judge=r.j_decision;
+ const natural=r.section==='human',pass=isAB(op)&&isAB(judge),status=pass?(op===judge?'good':'red'):'w';
+ const answer=pass?(op===judge?'判断一致':'判断相反'):(op==='T'&&isAB(judge)?'盲评相当，裁判区分':call(op));
+ const head=human?'历史工程师':'AI 盲评',digits=r.images.map(x=>x.slice(0,12)).join(' / ');
+ root.innerHTML=`
+  <div class="casebar flex space"><div class="flex"><h2>${r.id}</h2><span class="pill">${r.size} 个器件</span><span class="pill">${caption[r.section]}</span>${r.same?'<span class="pill">成品相同</span>':''}${decoded?'<span class="pill '+status+'">'+answer+'</span>':''}</div>
+  <div class="flex"><label class="pick"><input id="separate" type="checkbox" ${natural?'checked':''}>各自适应画框</label><small>点击原图放大 · ← → 切换</small></div></div>
+  ${portraits(r)}
+  <div class="two mt">
+   <article class="card">
+    <div class="flex space"><h3>R3.1　${isAB(judge)?'更倾向 '+judge:call(judge)} ${r.j_strong?'<span class="pill good">强判断</span>':''}</h3>
+    <span class="mini">B − A　${sign(r.j_delta)}</span></div>
+    <p class="small mb">${judgeExplanation(r)}</p>
+    <div class="tablewrap"><table class="slim"><thead><tr><th>指标</th><th>A</th><th>B</th><th>对分差的贡献</th></tr></thead><tbody>
+    ${Object.entries(axes).map(([k,title])=>{let diff=r.j_delta==null?null:r.call.contributions[k];return '<tr><td>'+title+'</td><td>'+fmt(points[0].axes[k])+'</td><td>'+fmt(points[1].axes[k])+'</td><td class="'+(diff>.005?'ok':diff<-.005?'neg':'')+'">'+sign(diff)+'</td></tr>'}).join('')}
+    </tbody></table></div>
+    <p class="caption">正值支持 B，负值支持 A。缺少可用关系时标为横线，按适用维度重新分配权重。分值按全精度计算。${natural?'人工图使用独立绘图尺度，线长为归一值 × 40，禁止用原始绝对像素比较。':'线长为可追踪信号线的统一坐标值。'}</p>
+   </article>
+   <article class="card">
+    <h3>${decoded?head+'　'+(isAB(op)?'偏向 '+op:call(op)):'这组图没有盲评意见'}</h3>
+    <section class="splitReasons">${r.opinions.map((x,i)=>`<div><span class="pill">${html(x.number)}　${isAB(x.vote)?'选 '+x.vote:call(x.vote)}</span><p>${html(x.reason||'未填写原因')}</p></div>`).join('')}</section>
+    ${human?'<p class="small">来自历史工程师问卷，A 固定为人工图。图源风格明显不同，仅用于检查偏好方向。无法区分的题照常列出。</p>':decoded?'<p class="caption">每份原始答案都已按图指纹恢复成这里的 A、B。理由保留盲评原话。'+(r.opinions.length<2?'本组只有一次视觉复核。':'两份同模型体系盲评只在一致时给出明确偏好。')+'</p>':'<p class="small">比对沿用已封存的真实成品。没有用裁判结果补填视觉意见。</p>'}
+    <div class="mt tablewrap"><table class="slim"><thead><tr><th>其他依据</th><th>判断</th></tr></thead><tbody>
+      ${[['只比线、交叉和折角',r.geometry],['R2.1 直接排序',r.r21],['R3.0 审慎判断',r.prior_decision],['R3.1 草图判断',r.draft],['R3.1 成品按分高低',r.j_direction],['R3.2 试验判断',r.trial_decision]].filter(([k,v])=>v!==undefined).map(([k,v])=>'<tr><td>'+k+'</td><td>'+call(v)+'</td></tr>').join('')}
+    </tbody></table></div>
+    <div class="caption">${r.draft?'“原序”按完整候选池从 1 开始编号。草图比较只看布线草稿，实际换图建议还需与原首选比较。':'裁判在已生成图上计算。'}<br><span class="mini">SHA-256　${digits}</span></div>
+   </article>
+  </div>`;
+ $('#separate').onchange=sizePair;
+ renderPics().catch(panic)
+}
+
+function rate(q){
+ const metrics=q.metrics, frozen=q.same_decision;
+ const names=[["order","原候选顺序"],["geometry","只看线长、交叉、折角"],["r21","R2.1 直接按分排序"],["current_judge_direction","R3.1 直接按分排序"],["current_judge_decision","R3.1 审慎判断"],["current_judge_strong","R3.1 强判断"],["proposed_decision","R3.2 审慎判断"]];
+ return '<div class="tablewrap"><table><thead><tr><th>方法</th><th>一致 / 表态</th><th>一致率</th><th>表态覆盖</th><th>同题一致¹</th></tr></thead><tbody>'+names.filter(([k])=>metrics[k]).map(([k,desc])=>{
+  let t=metrics[k],j=frozen[k];
+  return `<tr class="${k==='current_judge_decision'?'highlight':''}"><td>${desc}</td><td>${t.hit} / ${t.both}</td><td>${percent(t.agreement)}</td><td>${t.both} / ${t.clear}</td><td>${j?j.hit+' / '+j.clear:'—'}</td></tr>`
+ }).join('')+'</tbody></table></div><p class="caption">¹ 最右列只比较 R3.1 表态且盲评有明确方向的同一批图，未答不计一致。中间的一致率仅按各自有判断的题目计算。参考排序只适用于同一份候选池。</p>'
+}
+function stack(a,b,c,x,y,z){
+ const n=a+b+c;return `<div class="stack"><i style="width:${a/n*100}%"></i><i style="width:${b/n*100}%"></i><i style="width:${c/n*100}%"></i></div><div class="leg"><span>${x} ${a}</span><span>${y} ${b}</span><span>${z} ${c}</span></div>`
+}
+function comparison(q,labels){
+ const v=q.metrics.current_judge_decision;
+ return `<div class="card"><span class="eyebrow">${labels[0]}</span><h2>${labels[1]}</h2><p class="mb">${labels[2]}</p>
+ ${stack(v.hit,v.miss,v.clear-v.both,'结论一致','方向相反','未表态')}
+ <p class="small mb">有判断时一致 ${percent(v.agreement)}，95% 区间 ${v.interval?v.interval.map(x=>percent(x)).join(' 至 '):'未计算'}。</p>${rate(q)}</div>`
+}
+function evaluation(){
+ const q=data.experiment.panels,sw=data.experiment.switches, ref=data.experiment.standard, history=data.history.historic;
+ const sections=[
+ ['block','和谁放在一起','以原始电气端口认出成对器件和局部小组，检查无关器件是否穿进组内。对应核心的尾源在轴上时不算外来器件。'],
+ ['axis','主支路有没有排齐','同层看高度差，直接串接看实际 D/S 或 C/E 的横向偏差。专属尾源看接入点到两侧源极中点的水平距离。'],
+ ['order','沿两侧支路向下读会不会串边','只沿有证据的两路延伸传播左右身份。跨层发生左右互换时计冲突，折叠支路和匹配不唯一的情况单独处理。'],
+ ['access','无源器件是否跟着服务端口','看串联链的先后、折返、并联组间距、距宿主端的偏移和真实引脚出口。放错一侧可能比稍远更难读。'],
+ ['trace','读者要费多大力气跟线','考虑长绕线、反复折返、拥挤与交叉。允许少量分散交叉换取清晰路径，同时检查是否有局部负担明显上升。'],
+ ['label','能不能分清字属于谁','测文字遮挡、指向错误、距所属器件远近及相邻名称对齐。仅在最终图计入，草图无法提前获得文字分。'],
+ ['organization','整张图能否看出功能分组','检查低扇出同网近邻、无关器件穿插、列与供电组织。排除公共电源后找局部伙伴，同规模参考图按拓扑族平衡。']
+ ];
+ main.innerHTML=`
+ <div class="topline flex space"><div><span class="eyebrow">02 &nbsp; / &nbsp; VALIDATION</span><h1>裁判在什么题上可信？</h1><p>先区分三个问题。任意两张候选谁更清楚、改选值不值得、算法换版后整体有没有进步，分别需要独立证据。</p></div>${btn('直接看 5 个误判','examples/primary/all.wrong/wrong')}</div>
+ <div class="two mb">
+ ${comparison(q['field/finished/random'],['A　/　同一算法内','100 对随机候选 · 两份 AI 盲评','按拓扑族隔离。74 对同向，3 对都评为相当，23 对意见不同。下面只在 74 对上核对方向。'])}
+ ${comparison(q.C,['B　/　跨算法版本','78 对不同成品 · 一份 AI 盲评','登记 120 例，旧版缺 1 张，41 对相同。其余 78 对中有 12 对评为相当，66 对给出明确偏好。'])}
+ </div>
+ <div class="card mb">
+ <div class="two"><div><h2>让每个方法答一样多的题</h2><p>先统计 R3.1 总共表态几次，再让其余方法按分差从大到小选相同题数。先挑题，随后才核对视觉答案。这里允许方法选不同题，上表最后一列则固定题目。</p>
+ <p class="caption">每格按“一致 / 相反 / 盲评无明确方向”列出。与其只比一致率，更应看相同判断次数下究竟多选对了几次。此处是事后诊断，不作为调参依据。</p></div>
+ <div class="tablewrap"><table><thead><tr><th>方案</th><th>随机题 · 39 次</th><th>跨版 · 26 次</th></tr></thead>
+ <tbody>${[['geometry','布线指标分差'],['r21','R2.1 分差'],['current_judge_direction','R3.1 只用分差'],['current_judge_decision','R3.1 审慎判断']].map(([k,t])=>'<tr class="'+(k==='current_judge_decision'?'highlight':'')+'"><td>'+t+'</td>'+['field/finished/random','C'].map(n=>{const v=data.cost[n].by_rule[k];return '<td>'+[v.hit,v.miss,v.unresolved+v.reference_ties].join(' / ')+'</td>'}).join('')+'</tr>').join('')}</tbody></table></div></div>
+ <div class="note mt">在 R3.1 愿意判断且盲评同向的题上，R2.1 与 R3.1 甚至选错了相同的题。若改成每种方法各自挑题，R3.1 的保护规则在跨版本图对上更有效，在随机候选题上未能超过简单分差法。</div></div>
+ <div class="card mb">
+ <div class="two">
+   <div><h2>为什么 80.8% 一致，仍不能宣布新版获胜？</h2><p>在跨版本对照里，R3.1 首先注意到了统一版的优点。被它搁置的 40 题中，盲评有 <b>26 题更喜欢旧版</b>，14 题更喜欢新版。漏掉的样本方向不均，足以改变结论。</p><div class="flex mt">${btn('查看被搁置的 40 对','examples/C/none/missed','s')}${btn('跨版本误判','examples/C/none/wrong','s')}</div></div>
+   <div><h3>同一批 66 对，结论相反</h3>${stack(18,8,40,'裁判选新版','选旧版','未表态')}<div class="mt">${stack(29,37,0,'盲评选新版','选旧版','未表态')}</div></div>
+ </div>
+ <div class="note caution mt"><b>使用边界</b>　裁判能给出具体比较与复核顺序。不能把它愿意回答的图当作整批图的随机样本。每轮均应抽查保留意见的图；若与独立视觉证据方向相反，本轮不发布。</div></div>
+ <div class="two mb">
+ <div class="card"><h2>实际换图的收益</h2><p>提前登记 299 个拓扑族，298 个获得成品，1 个失败。284 个有可比候选，9 个仅有单一选择，5 个首选未能可靠绑定。输出阶段保留原算法。</p>
+ <div class="tablewrap mt"><table><thead><tr><th>R3.1 对比</th><th>换图</th><th>偏向 R3.1</th><th>偏向原选</th><th>相当</th><th>分歧</th></tr></thead><tbody>
+ ${[['current','在用选图器'],['r30','R3.0'],['r21','R2.1 投影']].map(([k,n])=>`<tr><td>${n}</td><td>${sw[k].n}</td><td>${sw[k].win}</td><td>${sw[k].loss}</td><td>${sw[k].T||0}</td><td>${sw[k].split}</td></tr>`).join('')}</tbody></table></div>
+ <p class="caption">与在用选图器比较，明确偏好时胜率 8/13，95% 区间 35.5%–82.3%。18 题是所有实际变动。R2.1 只抽了 36 题。三个组及随机题有交集，不相加。</p>
+ <div class="note mt">若额外要求成品也支持换图，18 题只会换 9 张，其中 5 胜 2 负 2 分歧。这是事后回放，尚无独立验证。</div>
+ <div class="flex mt">${btn('逐张看 18 次换图','examples/live','s')} </div></div>
+ <div class="card"><h2>分数和视觉意见怎样分开</h2>
+ <p>先锁候选、算法版本与评分代码。给两份 AI 答卷打乱顺序、对调左右、隐藏来源。投票封存后再恢复图片身份。使用候选对，减少对字体和画风的依赖。</p>
+ <div class="tablewrap mt"><table><thead><tr><th>核对项</th><th>表单 A</th><th>表单 B</th><th>跨版本 C</th></tr></thead><tbody><tr><td>交换左右后判断一致</td><td>14/15</td><td>14/15</td><td>8/10</td></tr><tr><td>两图相同判为相当</td><td>4/4</td><td>4/4</td><td>4/4</td></tr><tr><td>正式题数</td><td>159</td><td>159</td><td>78</td></tr></tbody></table></div>
+ <p class="caption">新拓扑共 159 对、130 个独立拓扑族。两份答卷完全一致 124 次，其中 118 次同向、6 次都认为相当，κ = 0.592。AI 证据可能有共同偏差。这里的区间只反映明确样本下的抽样波动。</p>
+ <p class="small mt">同端点追线题在可用的 13 组上，两版各答对 13 题。另 5 组无法构成可比试题。测试太容易，不能据此推断工程师读图速度提升。</p></div></div>
+ <div class="card mb"><div class="two">
+ <div><span class="eyebrow">03 &nbsp; / &nbsp; SCORECARD</span><h2>六类原有指标，加一项整体组织</h2><p>先复核网表、器件和端口身份，再用原引擎做硬性连接与几何检查。以下权重是有版本号的研究设定，仅适用于同一电路、同一阶段且关系可比的图。</p></div>
+ <div><div class="code">指数 = Σ（适用项得分 × 权重） / Σ 适用权重
+净分差 Δ = 指数 B − 指数 A
+同向程度 = |Δ| / Σ |各项分差贡献|</div><small>缺失和不适用分别记录。缺少关键证据时不出总分。分数不等于工程师选择的概率。</small></div>
+ </div>
+ ${sections.map(([k,title,desc])=>`<div class="metric"><div><b>${axes[k]}</b>　<span class="mini">${ref.weights[k]} / 100</span><div class="measure"><i style="width:${ref.weights[k]/35*100}%"></i></div></div><div><b>${title}</b><p>${desc}</p></div></div>`).join('')}
+ <div class="note">常规判断要求分差至少 1.45、同向程度至少 0.40。强判断还要达到 2.50 和 0.60。明确减少追线负担有单独通道；已确认的小组被拆开、支路逆序、文字成为唯一依据或明显牺牲其他项，都可以让判断退回复核。</div>
+ <details class="mt"><summary>举例计算追线负担与基准尺度</summary><p>每个必须连接的端子关系摊到的负担 =（折角 + 1.5 × 交叉 + 1.5 × 拥挤事件 + 统一线长 / 200 + 3 × 网标跳转）÷ 必需连接数。长度先换成符号高度 H = 40 的单位。新增负担项用同规模人工参考图的第 90 百分位归一，在基础追踪分中占 18%。既有追踪项继续检查外绕、局部拥挤等问题。</p><p class="small">五档参考规模为 1–5、6–10、11–15、16–20、21+ 个器件。每个拓扑族先取中位值，再计算跨族分位数，避免热门拓扑左右阈值。图里缺证据时不能靠少计分来获胜。</p></details>
+ </div>
+ <div class="two mb">
+ <div class="card"><h2>人工参考图库用于定尺度</h2><p>读取 8,268 张已有观测，其中 6,420 张能得到指数。在“完整参考图”子集中，拟合和保留分区的中位数相近。分布稳定只说明尺子可复用，不能证明偏好准确。</p>
+ <div class="tablewrap mt"><table><thead><tr><th>GT 子集</th><th>完整图</th><th>拓扑族</th><th>中位分</th></tr></thead><tbody><tr><td>拟合</td><td>4,264</td><td>3,602</td><td>83.15</td></tr><tr><td>保留</td><td>1,095</td><td>949</td><td>82.87</td></tr></tbody></table></div>
+ <p class="caption">其余有历史接触和项目复用分区，不进本表。历史工程师 23 题里有 5 题认为相当、1 题无法判断。R3.1 在 5 题相当中仍偏向一侧 2 次。</p>
+ <div class="flex mt">${btn('核查工程师原图','examples/human/g05','s')}</div></div>
+ <div class="card"><h2>必须经得住刻意破坏</h2>
+ <p>在同一批 352 张图上，改名、重排、整体平移、镜像和共线切段均未改变主体评价。单独的阅读方向提示不会自动改变胜负。</p>
+ <div class="tablewrap mt"><table><thead><tr><th>受控变化</th><th>符合预期</th><th>不评分</th><th>不适用</th></tr></thead><tbody>
+ <tr><td>加绕线，分数降低</td><td>235</td><td>5</td><td>112</td></tr>
+ <tr><td>标签遮挡，分数降低</td><td>342</td><td>9</td><td>1</td></tr>
+ <tr><td>断线，拒绝验收</td><td>351</td><td>0</td><td>1</td></tr></tbody></table></div>
+ <p class="caption">这些是单独控制变量的负例，没有进入正式候选池。它们检验确定性和方向，不是额外的自然偏好样本。</p></div>
+ </div>
+ <div class="card"><h2>历史回放　/　352 例</h2><p>统一版和早期存档版都通过验收。统一风格后，裁判偏向统一版 65 例、早期版 18 例，另 109 例同分、151 例保留意见、9 例证据不足。102 组诊断性视觉复核中，有方向且裁判愿意表态的 81 题只同意 54 题。</p>
+ <div class="tablewrap mt"><table><thead><tr><th>原生指标</th><th>归档旧版</th><th>统一版</th><th>总量变化</th><th>上升 / 下降图数</th></tr></thead><tbody>${[['wirelength','信号线长'],['crossings','交叉'],['bends','折角']].map(([key,t])=>{const q=history.native[key];return `<tr><td>${t}</td><td>${q.a.toLocaleString()}</td><td>${q.b.toLocaleString()}</td><td>${percent(q.change)}</td><td>${q.up} / ${q.down}</td></tr>`}).join('')}</tbody></table></div>
+ <p class="caption">历史版本间的差异早于本次研究。R3.1 未参与出图。原始指标从布局文件读取，与逐图可见线的计算口径区分。两版内部调度不同，不用于判断算法加速。</p>
+ <div class="flex mt">${btn('查看完整 352 例','examples/T','s')}${btn('从这里发起新一轮','loops','s')}</div></div>`
+}
+
+function loops(){
+ main.innerHTML=`
+ <div class="topline"><span class="eyebrow">04 &nbsp; / &nbsp; TWO LOOPS</span><h1>一次只改一边</h1><p>算法进步时，裁判必须固定。裁判升级时，比较的图片必须固定。两边都需要在没看过的新题上再验一次。</p></div>
+ <div class="card mb"><h2>先验收现成例子</h2><p>以下命令从这一页所在的本地目录运行。无需联网、重跑布局或手工答题。单独复制此网页仍能看图，执行命令需要本地数据和研究分支。</p>
+ <pre class="code">Set-Location -LiteralPath 'D:\gongzuo\output\n2s-judge-r3-20261221'
+$py = 'D:\gongzuo\.venv\Scripts\python.exe'
+&amp; $py -B .\r3.py doctor
+&amp; $py -B .\r3.py pool X008
+&amp; $py -B .\r3.py compare .\demo\inputs\X008.cir .\demo\baseline\X008 .\demo\new\X008 --strict</pre>
+ <p class="small">X008 先用草图推荐原序第二张，再验两张正式图。成品偏向 B，分差 +1.91。命令保留原图和数据，所有建议都是离线结果。</p></div>
+ <div class="two steps">
+  <article class="card">
+   <span class="eyebrow">LOOP A &nbsp; / &nbsp; R3.1 固定</span><h2>下一次我改了生成算法</h2>
+   <ol><li>使用已经冻结的 352 例或 299 例。导出网表和控制参数给新版本。新版本只拿到输入与参数。</li>
+   <li>按 settings.json 的 cell、迭代、种子、预算生成。每个 ID 单独保存到 runs 下。不得用上一版成品充当新结果。</li>
+   <li>验收真实电路、器件、端口和可见线路；统计赢、输、未判、失败和各规模变化。挑出原因和重点样例。</li>
+   <li>在所有有差异且通过验收的图里按拓扑族抽题，保留裁判没表态的图。AI 看图独立作答，方向相反时暂停采用。</li></ol>
+   <pre class="code"># 直接回放早期与统一版
+&amp; $py -B .\r3.py history historic --summary
+# 导出下一轮所需输入
+&amp; $py -B .\r3.py inputs .\lab\pin352.json .\next-inputs
+# 在独立目录完成新版出图后
+&amp; $py -B .\r3.py algorithm-loop .\lab\pin352.json .\runs --revision 新版提交号 --out round.json</pre>
+   <p class="small">全新网表也能评，先用 freeze --cases 创建清单。样例输出目录可放 flow-result.json 及其引用的成品，或放 layout.json、view.svg、formal.json。</p>
+  </article>
+  <article class="card">
+   <span class="eyebrow">LOOP B &nbsp; / &nbsp; 图对固定</span><h2>下一次我怀疑裁判有偏差</h2>
+   <ol><li>保留误判及其反例。冻结当前基准和已出图的全套证据，单独标记新裁判版本。</li>
+   <li>同题回放。对比两版共同愿意回答的题，再看新增回答是否抵消了漏掉的好判断。检查标注、尾部无源和跨版本误判。</li>
+   <li>用没有调过参的新拓扑，先封存两个裁判预测，再看匿名图、做互换与同图控制题。</li>
+   <li>如果只有答题变少，或换一组算法优势消失，就留下实验记录，继续用 R3.1。</li></ol>
+   <pre class="code"># 回放已完成的一次裁判升级试验
+&amp; $py -B .\r3.py judge-loop r32 --detail
+# 以新名字提交一项独立假设
+'{"version":"lab-test-01","deadband":1.60}' |
+  Set-Content -Encoding Ascii .\lab-test-01.json
+&amp; $py -B .\r3.py judge-loop .\lab-test-01.json</pre>
+   <p class="small">示例只调整判断门槛。每个版本独立签名，已有分数和旧回答保持不变。所有看过的面板自此转成回放集。</p>
+  </article>
+ </div>
+ <div class="card mt"><div class="two"><div>
+ <h2>盲评怎样接回循环</h2><p>blind 先对齐输出、覆盖率和预测，再生成两份隐藏来源的离线试卷。分别收回有来源标记的答卷后，resolve 核对试卷指纹、对照题和偏好。没有真实投票时只做工程测试，绝不填成专家意见。</p>
+ <p class="small">下一轮优先验证尾电阻、成对负载、偏置区留白，以及裁判未表态时的系统偏向。判断接近或证据不够时，保留当前算法。</p></div>
+ <div><h3>为什么先保留 R3.1</h3><p>R3.2 在 100 对中表态更少，同一批共同判断里没有把旧版的错误直接改对。跨版本共同判断的 21 题，二者都答对 17 题。差别主要来自回答了哪些题。</p>
+ <div class="note mt"><b>适用范围</b>　可用于下一轮离线筛查、比较候选和发现误判。尚不支持自动改线上选图权重、单独裁决上线或宣称人类认可。</div></div>
+ </div></div>
+ <div class="card mt"><h3>证据指纹</h3><p class="small">裁判 <code>${data.ledger.policy}</code></p><p class="small">固定图对观测 <code>${data.experiment.evidence}</code></p><p class="caption">运行开销在固定 20 例子集上测量。已有草图的检查与评估合计约 3.13 秒，原始生成时间约 90.14 秒，新增约 3.5%。不含离线生成所有备选成品和盲评。单例最高约 12.6%。</p></div>
+ `
+}
+function route(){
+ const [tab='summary',...params]=location.hash.slice(1).split('/');
+ const current=['summary','examples','evaluation','loops'].includes(tab)?tab:'summary';
+ $$('nav button').forEach(b=>{b.classList.toggle('active',b.dataset.tab===current);b.setAttribute('aria-current',b.dataset.tab===current?'page':'false')});
+ window.scrollTo(0,0);
+ try{({summary,examples:gallery,evaluation,loops})[current](...params)}catch(e){panic(e);throw e}
+}
+async function start(){
+ const vault=JSON.parse($('#payload').textContent);$('#payload').remove();assets=vault.pages;data=JSON.parse(new TextDecoder().decode(await unzip(vault.stats)));rows=data.pairs;data.cost=vault.budgets;
+ $('#foot').textContent=rows.length+' 条比较记录 · '+Object.keys(assets).length.toLocaleString()+' 张不同 SVG · 无外部请求';
+ document.addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.tab)go(b.dataset.tab);
+  if(b.dataset.go)go(b.dataset.go);
+  if(b.dataset.pick!=null)paint(+b.dataset.pick);
+  if(b.dataset.pic){const url=await photo(b.dataset.pic);$('#zoomTitle').textContent=b.dataset.title;zoom=1;pane.showModal();view(url)}
+  if(b.dataset.zoom){const t=b.dataset.zoom;if(t==='x'){pane.close();return}zoom=t==='reset'?1:Math.max(.5,Math.min(6,zoom*(t==='+'?1.35:1/1.35)));view()}
+ });
+ window.addEventListener('hashchange',route);
+ window.addEventListener('resize',()=>{sizePair();if(pane.open)view()});
+ document.addEventListener('keydown',e=>{
+  if(pane.open||e.altKey||e.ctrlKey||['SELECT','TEXTAREA','INPUT'].includes(e.target.tagName)||!$('#reader'))return;
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();paint(selection+(e.key==='ArrowRight'?1:-1))}
+ });
+ route()
+}
+start().catch(panic)
+</script>
+</body></html>
