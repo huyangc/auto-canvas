@@ -1,18 +1,47 @@
 {
+  "after": {
+    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "8372666ce62ae3bad37e2ca9eee38253ca8c8afe",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
+  "finished": "2026-12-23T00:03:04+00:00",
   "from_pilot": "R0022",
   "hypothesis": "沿用成组接入与真实中轴，为双分支的共享控制层保留恰好对齐的尾部接点，避免独立控制线挤在两条输出线旁。检查减少折角时能否保留层次。",
   "id": "R0023",
+  "metrics": {
+    "changed": 63,
+    "completed_cases": 602,
+    "errors": 0,
+    "gains": {
+      "B": 23,
+      "review": 38,
+      "tie": 531,
+      "unknown": 10
+    },
+    "kind": "AI",
+    "paired": 602,
+    "timing_ratio": 1.0076727306894417,
+    "visual": {
+      "A": 8,
+      "B": 34,
+      "T": 5,
+      "split": 1
+    },
+    "web_passed": null
+  },
+  "outcome": "promoted",
   "proposed": {
     "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
+  "reasons": [],
   "registration": "34b53f0f0f9da434b71ac21267fc19191b818dac168a8a271bf5d599d58e03af",
   "scope": "full",
   "started": "2026-12-22T22:44:13+00:00",

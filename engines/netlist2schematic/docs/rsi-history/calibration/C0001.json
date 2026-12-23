@@ -1,0 +1,109 @@
+{
+  "active": {
+    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "after": "R0023",
+  "human": "pending",
+  "name": "C0001",
+  "rounds": [
+    {
+      "id": "R0005",
+      "metrics": {
+        "changed": 16,
+        "completed_cases": 602,
+        "errors": 1,
+        "gains": {
+          "B": 2,
+          "review": 11,
+          "tie": 578,
+          "unknown": 10
+        },
+        "paired": 601,
+        "timing_ratio": 0.9911769132401138,
+        "web_passed": null
+      },
+      "outcome": "rejected"
+    },
+    {
+      "id": "R0008",
+      "metrics": {
+        "changed": 88,
+        "completed_cases": 602,
+        "errors": 0,
+        "gains": {
+          "B": 3,
+          "review": 79,
+          "tie": 510,
+          "unknown": 10
+        },
+        "paired": 602,
+        "timing_ratio": 1.001151616992073,
+        "web_passed": null
+      },
+      "outcome": "rejected"
+    },
+    {
+      "id": "R0011",
+      "metrics": {
+        "changed": 34,
+        "completed_cases": 602,
+        "errors": 0,
+        "gains": {
+          "B": 6,
+          "review": 25,
+          "tie": 561,
+          "unknown": 10
+        },
+        "paired": 602,
+        "timing_ratio": 1.0041730685326147,
+        "web_passed": null
+      },
+      "outcome": "rejected"
+    },
+    {
+      "id": "R0020",
+      "metrics": {
+        "changed": 52,
+        "completed_cases": 602,
+        "errors": 0,
+        "gains": {
+          "B": 14,
+          "review": 35,
+          "tie": 543,
+          "unknown": 10
+        },
+        "paired": 602,
+        "timing_ratio": 1.0029979886921534,
+        "web_passed": null
+      },
+      "outcome": "rejected"
+    },
+    {
+      "id": "R0023",
+      "metrics": {
+        "changed": 63,
+        "completed_cases": 602,
+        "errors": 0,
+        "gains": {
+          "B": 23,
+          "review": 38,
+          "tie": 531,
+          "unknown": 10
+        },
+        "kind": "AI",
+        "paired": 602,
+        "timing_ratio": 1.0076727306894417,
+        "visual": {
+          "A": 8,
+          "B": 34,
+          "T": 5,
+          "split": 1
+        },
+        "web_passed": null
+      },
+      "outcome": "promoted"
+    }
+  ]
+}
