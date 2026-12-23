@@ -119,7 +119,7 @@ def environment(study):
     )
 
 
-def initialize(db, study, framework, *, tracking=None, api_only=False):
+def initialize(db, study, framework, *, tracking=None, api_only=False, previous=None, tip=None):
     from .evidence import priorities
 
     check(not db.events, "lab exists")
@@ -130,17 +130,24 @@ def initialize(db, study, framework, *, tracking=None, api_only=False):
     initial = dict(
         algorithm=dict(commit=env["policy"]["baseline"], basis="study"), judge=judge_ref("r31")
     )
+    data = dict(
+        study=str(study),
+        env=env,
+        initial=initial,
+        framework=framework,
+        tracking=tracking,
+        api_home=str(db.home.resolve()) if api_only else None,
+    )
+    check(bool(previous) == bool(tip), "use --from-lab and --from-tip together")
+    if previous:
+        from . import continuation
+
+        continuation.initialize(db, data, previous, tip, checkup_result)
+        return
     notes = priorities(study, cohorts(study), rule("r31"))
     db.record(
         "init",
-        dict(
-            study=str(study),
-            env=env,
-            initial=initial,
-            framework=framework,
-            tracking=tracking,
-            api_home=str(db.home.resolve()) if api_only else None,
-        ),
+        data,
         {"original-check": checkup_result, "diagnosis": notes},
     )
 
@@ -160,8 +167,9 @@ class State:
         self.current = init["initial"]
         self.runs = {}
         self.stack = []
-        self.seen = set()
-        self.spent = set()
+        origin = init.get("continuation", {})
+        self.seen = set(origin.get("seen", ()))
+        self.spent = set(origin.get("spent", ()))
         self.human = {}
         self.human_at = {}
         self.rounds_since = 0
@@ -438,6 +446,9 @@ class State:
         from . import calibration, readers
 
         return dict(
+            predecessor={
+                k: self.init["continuation"][k] for k in ("tip", "round", "cases", "algorithm")
+            } if self.init.get("continuation") else None,
             visual_readers=dict(
                 **reader_profile(),
                 readers=list(READERS),

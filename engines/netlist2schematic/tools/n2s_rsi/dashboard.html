@@ -497,7 +497,8 @@
     txt('state', d.phase)
     txt('lane', d.lane + '循环')
     for (const [k, v, h] of [
-      ['研究算法', alg, current.algorithm.basis === 'study' ? '初始参考版本' : current.algorithm.basis],
+      ['研究算法', alg, current.algorithm.basis === 'seed' ? '承接上期 ' + d.predecessor.round :
+        current.algorithm.basis === 'study' ? '初始参考版本' : current.algorithm.basis],
       ['量化裁判', current.judge.version, '规则 ' + current.judge.id.slice(0, 10)],
       [
         '已归档',

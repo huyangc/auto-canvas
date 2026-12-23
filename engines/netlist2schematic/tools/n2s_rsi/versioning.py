@@ -100,12 +100,16 @@ def build(git, db, state):
     stream = bytearray()
     root = state.init["framework"]
     require(valid(root) and root == git.text("rev-parse", "HEAD"), "use_pinned_framework")
-    linked = {state.init["initial"]["algorithm"]["commit"]}
-    tasks = git.revisions(
+    origin = state.init.get("continuation")
+    chain = origin["lineage"] if origin else []
+    linked = {state.policy["baseline"] if chain else state.init["initial"]["algorithm"]["commit"]}
+    revisions = [
         (r["before"]["algorithm"]["commit"], r["candidate"]["commit"])
         for r in state.runs.values()
         if r["axis"] == "algorithm"
-    )
+    ]
+    inherited = list(zip([state.policy["baseline"], *chain], chain))
+    tasks = git.revisions([*inherited, *revisions])
     tag_at = {}
     ref = "refs/n2s-rsi/history/" + name(db)
     last = root
@@ -117,6 +121,18 @@ def build(git, db, state):
         stream += _data(f"RSI {subject}\n".encode("ascii"))
         stream += f"from {last}\n".encode("ascii")
         last = f":{count}"
+        if count == 1 and chain:
+            # Preserve the framework as first parent and the exact tested SHA as second.
+            # Reapply only audited engine deltas, never another lab's reports.
+            require(chain[-1] == state.init["initial"]["algorithm"]["commit"], "wrong_seed")
+            stream += f"merge {chain[-1]}\n".encode("ascii")
+            linked.update(chain)
+            for key in inherited:
+                for path, _, (mode, oid) in tasks[key]:
+                    if mode == b"000000":
+                        stream += b"D " + path + b"\n"
+                    else:
+                        stream += b"M " + mode + b" " + oid + b" " + path + b"\n"
         if change:
             parent, candidate, reverse = change
             key = (parent, candidate)

@@ -111,6 +111,17 @@ class Journal(unittest.TestCase):
         self.assertEqual(before, self.j.tip)
         self.assertEqual(self.j.audit()["objects"], 1)
 
+    def test_interrupted_seed_import_is_atomic(self):
+        def records():
+            yield "seed/first", {"native": "a" * 5000}
+            raise ValueError("limit")
+
+        prior = self.j.audit()
+        with self.assertRaisesRegex(ValueError, "limit"):
+            self.j.record("test", {}, stream=records())
+        self.assertEqual(self.j.audit(), prior)
+        self.assertEqual(self.j.db.execute("SELECT count(*) FROM parts").fetchone()[0], 0)
+
     def test_illegal_transition_is_not_committed(self):
         self.open_one()
         tip = self.j.tip

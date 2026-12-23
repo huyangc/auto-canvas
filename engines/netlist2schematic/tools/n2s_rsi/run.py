@@ -30,6 +30,8 @@ def parser():
     s = cli.add_subparsers(dest="command", required=True)
     init = s.add_parser("init", help="登记原始研究和版本")
     init.add_argument("--study", type=Path, required=True)
+    init.add_argument("--from-lab", type=Path, help="只读承接上一库最后晋级的算法及其已验收成品")
+    init.add_argument("--from-tip", help="旧库 status 返回的完整 tip，防止取错起点")
     init.add_argument("--track-origin", action="store_true", help="为本库启用独立的 GitHub 研究分支")
     init.add_argument(
         "--api-only", action="store_true", help="授权本库在两类盲评时自动调用三份付费视觉 API"
@@ -182,7 +184,10 @@ def execute(o):
                 "insufficient resources",
             )
             tracking = versioning.register(home) if o.track_origin else None
-            model.initialize(db, o.study, framework, tracking=tracking, api_only=o.api_only)
+            model.initialize(
+                db, o.study, framework, tracking=tracking, api_only=o.api_only,
+                previous=o.from_lab, tip=o.from_tip,
+            )
         state = model.State(db)
         if cmd in ("status", "brief"):
             return guidance.status(db, state, brief=cmd == "brief")

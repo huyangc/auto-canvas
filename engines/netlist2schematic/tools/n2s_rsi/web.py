@@ -210,6 +210,12 @@ def quick(db, state, rid=None):
         r = state.runs[rid]
         check(r["axis"] == "algorithm" and r["phase"] == "closed", "choose a finished algorithm round")
         rows = [db.read(rid + "/cases/" + k)["row"] for k in r["done"]]
+    elif getattr(state, "current", {}).get("algorithm", {}).get("basis", "study") != "study":
+        # A continued or promoted baseline has its own exact delivered artifacts.
+        r = {"id": state.current["algorithm"]["basis"]}
+        rows = [
+            dict(db.read(r["id"] + "/cases/" + k)["row"], same=True) for k in sorted(items)
+        ]
     else:
         r = None
         rows = [

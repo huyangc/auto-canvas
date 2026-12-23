@@ -76,6 +76,9 @@ def highlights(db, trial):
 def baseline_stats(db, state):
     from . import archive, scoring
 
+    seed = state.init.get("continuation")
+    if seed:
+        return seed["observations"]
     # No demand to rescore the entire corpus for an optional picture card.
     if not (db.home / "reference-facts.json.gz").is_file() and not os.getenv("N2S_RSI_FACTS"):
         return None

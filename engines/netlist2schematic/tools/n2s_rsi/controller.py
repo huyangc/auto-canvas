@@ -298,8 +298,10 @@ def verify_all(db, state, *, deep=False, only=None):
     """Read-only replay of screens, predictions, labels and promotion conditions."""
     proof = db.audit()
     from . import calibration
+    from . import continuation
 
     calibration.verify(db, state)
+    seed = continuation.verify(db, state, deep=deep and not only)
     check(original_verify(state.study)["verified"], "original study changed")
     verified = 0
     replays = 0
@@ -359,4 +361,4 @@ def verify_all(db, state, *, deep=False, only=None):
                 and packed(labels) == packed(db.read(r["id"] + "/labels")),
                 "votes changed",
             )
-    return dict(**proof, verified=True, screens_replayed=replays, native_rechecked=verified)
+    return dict(**proof, verified=True, screens_replayed=replays, native_rechecked=verified, seed=seed)

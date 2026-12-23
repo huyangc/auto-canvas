@@ -141,6 +141,43 @@ class GitHistory(unittest.TestCase):
         self.assertEqual(self.git.text("rev-parse", "HEAD"), self.base)
         self.assertEqual(self.git.text("status", "--porcelain"), "")
 
+    def test_continuation_publishes_exact_accepted_tree_and_no_old_votes(self):
+        self.write(CODE, b"accepted = 1\n")
+        self.work.run("commit", "-qm", "accepted", identity=True)
+        seed = self.work.text("rev-parse", "HEAD")
+        self.write(CODE, b"accepted = 2\n")
+        self.work.run("commit", "-qm", "accepted next", identity=True)
+        final = self.work.text("rev-parse", "HEAD")
+        next_home = self.tmp / "new-lab"
+        next_home.mkdir()
+        policy = dict(read(model.CONFIG), baseline=self.base)
+        with storage.Ledger(next_home, new=True) as db:
+            db.record(
+                "init",
+                dict(
+                    tracking=v.register(next_home),
+                    study=str(self.tmp),
+                    initial=dict(algorithm=dict(commit=final, basis="seed"), judge=model.judge_ref("r31")),
+                    framework=self.base,
+                    api_home=str(next_home),
+                    env=dict(policy=policy, registration="0" * 64),
+                    continuation=dict(
+                        lineage=[seed, final], algorithm=final, tip="a" * 64,
+                        round="R0010", cases=602, seen=[HIDDEN], spent=[],
+                    ),
+                ),
+            )
+            state = model.State(db)
+            status = v.sync(db, state)
+            self.assertEqual(status["pending"], 0, status)
+            self.assertEqual(self.remote.text("show", status["head"] + ":" + CODE), "accepted = 2")
+            self.assertEqual(self.remote.text("rev-parse", status["head"] + "^2"), final)
+            self.assertNotIn(HIDDEN.encode(), self.remote.run("archive", status["head"]))
+            self.assertEqual(self.doc("current.json", status["head"])["active"]["algorithm"], final)
+            self.assertEqual(self.remote.text("rev-parse", "main"), self.base)
+            self.assertEqual(state.completed, 0)
+            self.assertEqual(state.seen, {HIDDEN})
+
     def test_judge_then_six_round_checkpoint_with_private_human_answers(self):
         db, state = self.db, self.state
         state.start(db, "judge", "full", "judge test", model.judge_ref("r33"), [])

@@ -186,19 +186,21 @@ class Ledger:
                 used.add(key)
         return b"".join(chunks)
 
-    def record(self, op, data, files=None):
+    def record(self, op, data, files=None, *, stream=()):
+        """Commit a whole event atomically without holding a large baseline in RAM."""
+        from itertools import chain
+
         files = files or {}
-        check(not self.objects.keys() & files.keys(), "conflict with existing evidence")
-        raw = {k: packed(v) for k, v in files.items()}
-        refs = {k: digest(b) for k, b in raw.items()}
+        refs = {}
         n = len(self.events) + 1
-        event = dict(n=n, prev=self.tip, at=now(), op=op, data=data, artifacts=refs)
-        sha = _check_event(n, self.tip, event)
         with self.db:
-            self.db.executemany(
-                "INSERT INTO objects VALUES (?,?)",
-                [(k, self._compress(b)) for k, b in raw.items()],
-            )
+            for k, value in chain(files.items(), stream):
+                check(k not in self.objects and k not in refs, "conflict with existing evidence")
+                b = packed(value)
+                refs[k] = digest(b)
+                self.db.execute("INSERT INTO objects VALUES (?,?)", (k, self._compress(b)))
+            event = dict(n=n, prev=self.tip, at=now(), op=op, data=data, artifacts=refs)
+            sha = _check_event(n, self.tip, event)
             self.db.execute("INSERT INTO events VALUES (?,?,?)", (n, packed(event), sha))
         self._accept(parse(packed(event)), sha)
 

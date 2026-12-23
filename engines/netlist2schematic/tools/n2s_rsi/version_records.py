@@ -168,6 +168,11 @@ def snapshots(db, state):
                 "error_trigger": state.policy["judge"]["due_after_errors"],
                 "human_interval": interval,
             }
+            if state.init.get("continuation"):
+                previous = state.init["continuation"]
+                files["study.json"]["predecessor"] = {
+                    k: previous[k] for k in ("tip", "round", "cases", "algorithm")
+                }
         elif op in ("start", "close"):
             trial = state.runs[rid]
             before = trial["before"]
