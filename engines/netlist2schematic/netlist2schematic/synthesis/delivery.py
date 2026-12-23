@@ -156,6 +156,11 @@ def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, block
         if revised is not None and not (names and
                 occupied_ports(c, revised[1], revised[6][0], names) - clear):
             finished, summary = revised, None
+        if policy != "off" and seconds != 0:
+            region = _land_domains(c, finished, check, budget, reserve, log)
+            if region is not None and not (names and
+                    occupied_ports(c, region[1], region[6][0], names) - clear):
+                finished, summary = region, None
         if summary is None and policy != "off":
             # Preserve the validated final channels. A second cleanup might
             # erase an interface slot or repeat a rejected shortcut.
@@ -196,5 +201,41 @@ def _reserve_entry(c, current, check, budget, reserve, log):
         risk = result.get("assignment") or {}
         if result["status"] != "valid" or risk.get("far") or risk.get("ambiguous"):
             log["entry_stop"] = "presentation"
+            return None
+    return revised
+
+
+def _land_domains(c, current, check, budget, reserve, log):
+    """Review a verified column order against the original full drawing."""
+    if (current[5].get("passive_skeleton")
+            or "supply_corridor" in current[5] or budget.remaining(reserve) <= .08):
+        return None
+    from .domains import reorganize
+
+    end = perf_counter() + min(.41, budget.remaining(reserve))
+    best = None
+    try:
+        for option in reorganize(c, current[1], current[6], end):
+            if best is None or option[0].score < best[0].score:
+                best = option
+    except FAILURES as exc:
+        if exc.diagnostics.get("reason") == "power_connections":
+            raise
+        log["domain_stop"] = exc.diagnostics.get("reason", "unavailable")
+    if best is None or budget.remaining(reserve) <= .03:
+        return None
+    draft, routed, method = best
+    data = deepcopy(current[5])
+    data.pop("_candidate_cleanup", None)
+    data["domain_plan"] = dict(version="column-zones-v1", method=method,
+                                before=current[6][1], after=routed[1],
+                                prior=data.pop("route_simplification", None))
+    revised = package(c, (draft.pose.placement, *current[2:5], data), routed)
+    if check:
+        result = check(revised)
+        log.setdefault("presentation", []).append(result)
+        risk = result.get("assignment") or {}
+        if result["status"] != "valid" or risk.get("far") or risk.get("ambiguous"):
+            log["domain_stop"] = "presentation"
             return None
     return revised
