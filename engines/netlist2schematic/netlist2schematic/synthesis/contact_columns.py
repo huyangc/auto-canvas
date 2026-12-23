@@ -15,7 +15,7 @@ from netlist2schematic.plugins.composition.topology import port_roles
 from netlist2schematic.routing.routing_rules import _audit_power_connections, check_deadline
 
 from . import branch_frames
-from .search import FAILURES, sketch, static_pose
+from .search import FAILURES, VERIFY_MARGIN, sketch, static_pose
 
 
 def contacts(m):
@@ -195,7 +195,11 @@ def _propose(frontier, deadline):
 def propose(frontier, deadline):
     """Keep every original plan available if a new projection fails."""
     started = perf_counter()
-    deadline = min(deadline, started + .52)
+    cutoff = started + .52
+    # A first sketch may use the full deadline. If another trial could run
+    # into verification time, hand that first result to confirm immediately.
+    first_only = not frontier.shortlist and cutoff + VERIFY_MARGIN > deadline
+    deadline = min(deadline, cutoff)
     if deadline <= started + .05:
         return
     best = None
@@ -203,6 +207,8 @@ def propose(frontier, deadline):
         for draft in _propose(frontier, deadline):
             if best is None or best.score > draft.score:
                 best = draft
+            if first_only:
+                break
     except FAILURES as exc:
         if exc.diagnostics.get("reason") == "power_connections":
             raise

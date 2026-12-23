@@ -15,12 +15,7 @@ from .frames import open_channels
 from .geometry import pressure, relax
 from .plan import Circuit
 from .pockets import reserve
-from .search import FAILURES, Frontier, assessment
-
-
-# Once a connected sketch exists, all optional searches share the same
-# earlier cutoff. Leave the last quarter second for original-pin validation.
-VERIFY_MARGIN = .25
+from .search import FAILURES, VERIFY_MARGIN, Frontier, assessment
 
 
 @dataclass(frozen=True)

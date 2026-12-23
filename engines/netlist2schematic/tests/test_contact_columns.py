@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from tempfile import TemporaryDirectory
 from time import perf_counter
 from unittest import TestCase
+from unittest.mock import patch
 from copy import deepcopy
 
 from netlist2schematic.flow import run_flow
@@ -16,6 +17,25 @@ from netlist2schematic.synthesis.search import Frontier
 
 
 class PortColumnTests(TestCase):
+    def test_first_solution_is_published_before_optional_trials_can_use_the_margin(self):
+        first, better = SimpleNamespace(score=3), SimpleNamespace(score=2)
+        module = 'netlist2schematic.synthesis.contact_columns'
+        for seconds, expected in ((.35, first), (2., better)):
+            with self.subTest(seconds=seconds):
+                attempts = []
+
+                def trials(frontier, end):
+                    yield first
+                    attempts.append(end)
+                    yield better
+
+                f = SimpleNamespace(shortlist=[], stats={})
+                with patch(module + '.perf_counter', return_value=0.), patch(
+                        module + '._propose', side_effect=trials):
+                    propose(f, seconds)
+                self.assertIs(f.shortlist[0], expected)
+                self.assertEqual(bool(attempts), expected is better)
+
     def circuit(self, devices):
         run_flow.configure_resources()
         par = run_flow.load_local("place_and_route", "place-and-route.py")
