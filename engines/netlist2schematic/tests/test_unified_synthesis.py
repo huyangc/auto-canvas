@@ -168,6 +168,46 @@ class UnifiedTests(unittest.TestCase):
         observer.assert_not_called()
         observer.selected.assert_not_called()
 
+    def test_optional_work_leaves_time_to_verify_an_existing_sketch(self):
+        for seconds in (.04, .45, 1.3, 4.):
+            with self.subTest(seconds=seconds), ExitStack() as ctx:
+                now = [0.]
+                ctx.enter_context(patch("netlist2schematic.synthesis.engine.perf_counter",
+                                        side_effect=lambda: now[0]))
+                budget = Mock()
+                budget.allocate.return_value = seconds
+                session = Search(self.circuit(), budget, Limits(seconds, 0, 0, 0, 1.5, 0),
+                                 Mock(), None, ("off", 0, "strict"))
+                draft = SimpleNamespace(metrics=dict(crossings=0, bends=1), detail={}, score=10,
+                                        pose=SimpleNamespace(family="columns"))
+                session.frontier.shortlist = [draft]
+
+                def spend(end, cap):
+                    now[0] = max(now[0], min(end, now[0] + cap))
+
+                def allocate(circuit, item, end, log):
+                    spend(end, .88)
+                    return item
+
+                def replace(name, **kwargs):
+                    return ctx.enter_context(patch("netlist2schematic.synthesis." + name, **kwargs))
+
+                ctx.enter_context(patch.object(Frontier, "explore"))
+                ctx.enter_context(patch.object(Frontier, "prioritize_blocks"))
+                replace("engine.pressure", return_value=[])
+                cols = replace("contact_columns.propose", side_effect=lambda _, end: spend(end, .52))
+                bank = replace("terminal_bank.propose", side_effect=lambda _, end: spend(end, .44))
+                tracks = replace("engine.allocate", side_effect=allocate)
+                verify_draft = replace("engine.verify")
+                replace("engine.context")
+                ctx.enter_context(patch.object(session, "finish", return_value="verified"))
+                self.assertEqual(session.solve(1, 20, None, True), "verified")
+                verify_draft.assert_called_once_with(session.c, draft, session.normal_end)
+                self.assertGreater(session.remaining(), 0.)
+                if seconds == 4.:
+                    for work in (cols, bank, tracks):
+                        work.assert_called_once()
+
     def test_final_distinct_pose_can_use_all_remaining_normal_time(self):
         c = self.circuit()
         for count in (1, 2):
@@ -178,9 +218,11 @@ class UnifiedTests(unittest.TestCase):
             poses = [object() for _ in range(count)]
             session.frontier.unrouted = [poses[0], *poses]
             with patch.object(Frontier, "explore"), patch(
-                    "netlist2schematic.synthesis.engine.pressure", return_value=[]), patch.object(
+                    "netlist2schematic.synthesis.engine.pressure", return_value=[]), patch(
+                    "netlist2schematic.synthesis.contact_columns.propose") as columns, patch.object(
                     session, "detail", return_value=None) as detail:
                 self.assertIsNone(session.solve(1, 10, None, True))
+            columns.assert_called_once_with(session.frontier, session.normal_end)
             self.assertEqual([call.args[0] for call in detail.call_args_list], poses)
             self.assertEqual(detail.call_args.args[1], session.normal_end)
             if count == 2:

@@ -18,6 +18,11 @@ from .pockets import reserve
 from .search import FAILURES, Frontier, assessment
 
 
+# Once a connected sketch exists, all optional searches share the same
+# earlier cutoff. Leave the last quarter second for original-pin validation.
+VERIFY_MARGIN = .25
+
+
 @dataclass(frozen=True)
 class Limits:
     normal: float
@@ -112,8 +117,9 @@ class Search:
         refined = set()
         while drafts and self.remaining():
             draft = drafts.pop(0)
-            improved = (self.refine(draft, self.normal_end)
-                        if id(draft.pose) not in refined else draft)
+            improved = draft
+            if id(draft.pose) not in refined and self.remaining() > VERIFY_MARGIN:
+                improved = self.refine(draft, self.normal_end - VERIFY_MARGIN)
             refined.add(id(draft.pose))
             if improved is not draft:
                 # Failed checks must retain access to the same, untouched plan.
@@ -266,9 +272,12 @@ class Search:
 
         # Settle the block order first. A local proposal must compete
         # against the actual incumbent, not a displaced raw sketch.
-        frontier.prioritize_blocks(self.normal_end)
-        propose(frontier, self.normal_end)
-        terminal_bank.propose(frontier, self.normal_end)
+        optional_end = self.normal_end - VERIFY_MARGIN
+        frontier.prioritize_blocks(optional_end)
+        # Contact columns can also produce the first connected sketch.
+        # In that case there is no incumbent to reserve time for yet.
+        propose(frontier, optional_end if frontier.shortlist else self.normal_end)
+        terminal_bank.propose(frontier, optional_end)
         frontier.stats["ranked"] = [
             dict(geometry=item.pose.family, metrics=item.metrics, cost=item.score,
                  branch_error=item.detail.get("penalty"), outside=item.detail.get("over"))

@@ -786,6 +786,7 @@ repository checker. An upstream update must reconcile these local additions.
 | File | Provenance |
 | --- | --- |
 | `netlist2schematic/common/sa_common.py` | Local override |
+| `netlist2schematic/common/sa_saved.py` | Local override |
 | `netlist2schematic/flow/candidate_state.py` | Local addition |
 | `netlist2schematic/flow/run_flow.py` | Local override |
 | `netlist2schematic/plugins/composition/topology.py` | Local addition |
@@ -807,6 +808,7 @@ repository checker. An upstream update must reconcile these local additions.
 | `tests/test_outer_spines.py` | Local addition |
 | `tests/test_saved_resources.py` | Local addition |
 | `tests/test_terminal_bank.py` | Local addition |
+| `tests/test_unified_synthesis.py` | Local addition |
 | `tools/n2s_judge/CHALLENGE.md` | Local addition |
 | `tools/n2s_judge/CHECKS.md` | Local addition |
 | `tools/n2s_judge/CROSSOVER.md` | Local addition |
