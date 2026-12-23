@@ -1,18 +1,57 @@
 {
+  "after": {
+    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
+  "finished": "2026-12-23T17:19:53+00:00",
   "from_pilot": null,
   "hypothesis": "在整图收紧后按真实线段联合求附件和折返轨道的落点，保护电流源经等长无源链形成的公共尾轴。仅在原有源坐标、间距和供电组织不受损，实际导线明显更直接时替换。",
   "id": "R0010",
+  "metrics": {
+    "api": {
+      "attempted": 36,
+      "declined": 0,
+      "input_tokens": 64728,
+      "output_tokens": 18598,
+      "received": 36,
+      "unconfirmed_attempts": 0
+    },
+    "changed": 10,
+    "completed_cases": 16,
+    "errors": 0,
+    "gains": {
+      "B": 6,
+      "review": 4,
+      "tie": 6
+    },
+    "kind": "AI",
+    "paired": 16,
+    "timing_ratio": null,
+    "visual": {
+      "B": 9,
+      "T": 1
+    },
+    "web_passed": null
+  },
+  "outcome": "pilot",
   "proposed": {
     "algorithm": "75ed97ba27f0f81ac204fc3d256c461d24bd97e3",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
+  "reasons": [
+    "too_few_changed_families",
+    "missing_paired_timing",
+    "browser_sample_failed",
+    "small_blind_sample"
+  ],
   "registration": "6741f332f9f79d4bd21c80e8a33f35e4a318a7c7a5111379ebcb5101ee9429a2",
   "scope": "pilot",
   "started": "2026-12-23T17:07:39+00:00",
