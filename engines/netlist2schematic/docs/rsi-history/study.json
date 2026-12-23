@@ -1,0 +1,35 @@
+{
+  "api_only": true,
+  "error_trigger": 5,
+  "framework": "c2a8c1daaeea8a0364b02bf940d992b5534e5853",
+  "human_interval": 6,
+  "initial": {
+    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "policy": "dual-3.0",
+  "predecessor": {
+    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "cases": 602,
+    "round": "R0023",
+    "tip": "7002b44654ccc90f7bd92b8bf7dafadc7c0b0babd2495385e17dee3af990ec1e"
+  },
+  "readers": {
+    "max_output_tokens": 8192,
+    "model": "gpt-6.3-astra",
+    "reasoning_effort": "max",
+    "seats": [
+      "A",
+      "B",
+      "C"
+    ]
+  },
+  "registration": "8723ae344a0a5fd78e4e22d90ec1f93852cd54ad0033de664118bf59724ab3ce",
+  "reserve": {
+    "extra": 100,
+    "original": 44,
+    "sha256": "2197830b2b3fa12864b2fd3bb39557256e5cb3507e94ab69660ff73fdf20501e"
+  },
+  "review_interval": 3
+}

@@ -1,0 +1,13 @@
+{
+  "active": {
+    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "checkout": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+  "created": "2026-12-23T04:58:25+00:00",
+  "event": "init",
+  "evidence": "fdd299de11eb12d898781cc421ae50c7c07abf716f38d97400728f9ae98eba48",
+  "framework": "c2a8c1daaeea8a0364b02bf940d992b5534e5853",
+  "round": null
+}
