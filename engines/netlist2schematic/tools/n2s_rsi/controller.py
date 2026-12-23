@@ -246,7 +246,8 @@ def step(db, state, stop_at=None, max_cases=None, on_change=lambda: None):
             reading.prepare(db, state)
     if r["phase"] == "reading":
         if len(r["raters"]) < 3:
-            reading.expose(db, r)
+            if not state.api_only:
+                reading.expose(db, r)
             return
         if should_pause():
             return
@@ -338,7 +339,7 @@ def verify_all(db, state, *, deep=False, only=None):
             from . import readers
 
             deck = reading.panel_for(db, r)
-            readers.verify(db, r, deck)
+            readers.verify(db, r, deck, api_only=state.api_only)
             for k, q in deck["questions"].items():
                 if r["axis"] == "algorithm":
                     item = solver.case_evidence(db.read(r["id"] + "/cases/" + k))

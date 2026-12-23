@@ -123,6 +123,10 @@ def connect():
             time.sleep(0.35 * (attempt + 1))
 
 
+class Declined(ValueError):
+    """An explicit client rejection. No unattended loop on a quota or key error."""
+
+
 def send(channel, path, data=None):
     try:
         channel.request(
@@ -143,7 +147,8 @@ def send(channel, path, data=None):
                     code = "request_failed"
             except Exception:
                 code = "request_failed"
-            raise ValueError(f"Vision API returned HTTP {msg.status} ({code}), no retry")
+            error = Declined if msg.status in {400, 401, 402, 403, 404, 413, 422, 429} else ValueError
+            raise error(f"Vision API returned HTTP {msg.status} ({code}), no retry")
         return json.loads(body)
     except (http.client.HTTPException, OSError, json.JSONDecodeError):
         raise ValueError("Response interrupted, receipt unknown. No automatic retry.") from None

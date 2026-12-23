@@ -24,13 +24,16 @@ from n2s_rsi import controller, dashboard, guidance, model, reading, storage, ve
 
 def parser():
     cli = argparse.ArgumentParser(
-        description="Netlist2Schematic 双循环实验。登记了 Git 同步的实验库会推送版本摘要。付费盲评须单独授权。"
+        description="双循环研究。登记 API 的实验库执行 run 和 resume 时会发出付费图对请求。"
     )
     cli.add_argument("--home", default=os.getenv("N2S_RSI_HOME"), type=Path, help="独立实验目录")
     s = cli.add_subparsers(dest="command", required=True)
     init = s.add_parser("init", help="登记原始研究和版本")
     init.add_argument("--study", type=Path, required=True)
     init.add_argument("--track-origin", action="store_true", help="为本库启用独立的 GitHub 研究分支")
+    init.add_argument(
+        "--api-only", action="store_true", help="授权本库在两类盲评时自动调用三份付费视觉 API"
+    )
     s.add_parser("sync", help="核对并补推本库已登记的研究版本，不运行实验")
     for name, msg in (
         ("status", "进度和下一步"),
@@ -45,7 +48,7 @@ def parser():
     watch.add_argument("--stop", action="store_true", help="停止本实验目录的本机看板")
     cred = s.add_parser("credential", help="本机凭据状态，--set 通过安全终端设置")
     cred.add_argument("--set", action="store_true")
-    remote = s.add_parser("readers", help="三份盲评。默认仅估算请求量，付费需明确指定上限")
+    remote = s.add_parser("readers", help="只读查询进度。--allow-requests N 用于受控发送或核准补发")
     remote.add_argument("--round", required=True)
     remote.add_argument("--allow-requests", type=int, default=0)
     remote.add_argument("--retry", nargs="*", default=[])
@@ -131,7 +134,13 @@ def step(db, state, options):
     def checkpoint():
         project(db, state)
 
-    controller.step(db, state, None if not minutes else monotonic() + 60 * minutes, count, checkpoint)
+    deadline = None if not minutes else monotonic() + 60 * minutes
+    controller.step(db, state, deadline, count, checkpoint)
+    if state.api_only and state.active and state.active["phase"] == "reading" and not state.paused:
+        from n2s_rsi import readers
+
+        dashboard.snapshot(db, state)
+        readers.automatic(db, state, deadline)
 
 
 def execute(o):
@@ -173,7 +182,7 @@ def execute(o):
                 "insufficient resources",
             )
             tracking = versioning.register(home) if o.track_origin else None
-            model.initialize(db, o.study, framework, tracking=tracking)
+            model.initialize(db, o.study, framework, tracking=tracking, api_only=o.api_only)
         state = model.State(db)
         if cmd in ("status", "brief"):
             return guidance.status(db, state, brief=cmd == "brief")
@@ -257,7 +266,7 @@ def execute(o):
             controller.request_path(home, trial).unlink(missing_ok=True)
         elif cmd == "rollback":
             state.rollback(db, o.reason)
-        elif cmd == "report" and state.active and state.active["phase"] == "reading":
+        elif cmd == "report" and not state.api_only and state.active and state.active["phase"] == "reading":
             reading.expose(db, state.active)
         if cmd != "report":
             versioning.sync(db, state)

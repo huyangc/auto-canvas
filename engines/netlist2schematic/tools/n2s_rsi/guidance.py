@@ -183,6 +183,27 @@ def advice(db, state):
             )
         elif phase == "work" and len(active["done"]) < len(active["cases"]):
             act["next_case"] = active["cases"][len(active["done"])]
+        if state.api_only and active["phase"] == "reading":
+            from .readers import plan
+
+            api = plan(active)
+            act.pop("sheets", None)
+            act.update(
+                api=api,
+                missing=[k for k in "ABC" if k not in active["raters"]],
+                pairs=active["review"]["size"],
+                purpose="independent-validation" if active["axis"] == "judge" else "algorithm-review",
+            )
+            if phase == "reading":
+                act.update(action="run", guide="只发送未完成的脱敏图对，每题三份独立 API 读图。")
+            if api["unknown"]:
+                act.update(
+                    action="check-api-receipts",
+                    guide="有请求尚未确认。请先核查回执和计费，只对明确批准的题号补发。",
+                )
+            elif phase == "paused" and api["declined"]:
+                act["api_error"] = active["api"][api["declined"][0]]["error"]
+                act["guide"] = "服务拒绝了请求。检查账户额度、模型权限或限流，恢复后再用 resume。"
         return act
     from . import calibration
 

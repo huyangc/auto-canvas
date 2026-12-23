@@ -119,7 +119,7 @@ def environment(study):
     )
 
 
-def initialize(db, study, framework, *, tracking=None):
+def initialize(db, study, framework, *, tracking=None, api_only=False):
     from .evidence import priorities
 
     check(not db.events, "lab exists")
@@ -133,7 +133,14 @@ def initialize(db, study, framework, *, tracking=None):
     notes = priorities(study, cohorts(study), rule("r31"))
     db.record(
         "init",
-        dict(study=str(study), env=env, initial=initial, framework=framework, tracking=tracking),
+        dict(
+            study=str(study),
+            env=env,
+            initial=initial,
+            framework=framework,
+            tracking=tracking,
+            api_home=str(db.home.resolve()) if api_only else None,
+        ),
         {"original-check": checkup_result, "diagnosis": notes},
     )
 
@@ -145,6 +152,8 @@ class State:
         check(db.events and db.events[0]["op"] == "init", "initialize first")
         init = db.events[0]["data"]
         self.init = init
+        self.api_only = bool(init.get("api_home"))
+        self.api_ids = set()
         self.study = Path(init["study"])
         self.env = init["env"]
         self.policy = self.env["policy"]
@@ -237,17 +246,23 @@ class State:
             )
             r.update(phase="reading", review=d["receipt"])
             if r["axis"] == "judge":
-                check(not self.spent.intersection(d["families"]), "reused confirmation family")
+                check(
+                    not self.seen.intersection(d["families"])
+                    and len(set(d["families"])) == len(d["families"]),
+                    "reused confirmation family",
+                )
                 self.spent.update(d["families"])
             self.seen.update(d["families"])
-        elif op in ("api_start", "api_received"):
+        elif op in ("api_start", "api_received", "api_declined"):
             check(r["phase"] == "reading" and (r.get("api") or not r["raters"]), "invalid read stage")
             key = d["number"]
             check(key[0] in READERS and key[1:].isdigit(), "bad form number")
             jobs = r.setdefault("api", {})
             if op == "api_start":
                 check(
-                    key not in jobs or (jobs[key]["state"] == "pending" and d.get("retry")),
+                    key not in jobs
+                    or jobs[key]["state"] == "declined"
+                    or (jobs[key]["state"] == "pending" and d.get("retry")),
                     "check unconfirmed requests before retry",
                 )
                 if key in jobs:
@@ -258,15 +273,35 @@ class State:
                 jobs[key] = dict(
                     state="pending",
                     attempt=jobs.get(key, {}).get("attempt", 0) + 1,
+                    declined=jobs.get(key, {}).get("declined", 0),
                     pixels=d["pixels"],
                     **{f: d[f] for f in reader_profile()},
                     prompt=d["prompt"],
                 )
             else:
                 check(key in jobs and jobs[key]["state"] == "pending", "no pending request")
+                if op == "api_declined":
+                    jobs[key].update(state="declined", error=d["error"])
+                    jobs[key]["declined"] += 1
+                    return
+                response = d["meta"]["response"]
+                check(response not in self.api_ids, "duplicate API receipt")
+                self.api_ids.add(response)
                 jobs[key].update(state="received", meta=d["meta"])
         elif op == "reader":
             check(r["phase"] == "reading" and d["form"] not in r["raters"], "invalid ballot")
+            if self.api_only:
+                total = r["review"]["size"] + r["review"]["controls"]
+                check(
+                    d["kind"] == "AI"
+                    and d.get("channel") == "api"
+                    and total > 0
+                    and all(
+                        r.get("api", {}).get(f"{d['form']}{i:03}", {}).get("state") == "received"
+                        for i in range(1, total + 1)
+                    ),
+                    "only complete API ballots are allowed in this lab",
+                )
             check(
                 d["form"] in tuple(READERS)
                 and d["kind"] in ("AI", "human", "fixture")
@@ -386,6 +421,7 @@ class State:
         test = copy(self)
         test.active = deepcopy(self.active)
         test.seen = self.seen.copy()
+        test.api_ids = self.api_ids.copy()
         test.spent = self.spent.copy()
         test.stack = self.stack.copy()
         test.apply(dict(op=action, at="preview", data=dict(round=key, **values)))
@@ -399,10 +435,16 @@ class State:
         self.apply(db.events[-1])
 
     def digest(self):
-        from . import calibration
+        from . import calibration, readers
 
         return dict(
-            visual_readers=dict(**reader_profile(), readers=list(READERS)),
+            visual_readers=dict(
+                **reader_profile(),
+                readers=list(READERS),
+                mode="api-only" if self.api_only else "manual",
+                automatic=self.api_only,
+                usage=readers.usage(self.runs.values()),
+            ),
             calibration=dict(
                 algorithm_rounds=len(calibration.history(self)),
                 interval=calibration.interval(self),

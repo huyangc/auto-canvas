@@ -519,6 +519,11 @@
       human = n.action === 'human-calibration'
     const cal = d.calibration,
       stats = d.resources
+    if (d.visual_readers.automatic) {
+      const u = d.visual_readers.usage
+      add($('system'), 'span', '双环 API · 已收 ' + u.received + ' 份回执 · 已确认使用 ' +
+        (u.input_tokens + u.output_tokens).toLocaleString('zh-CN') + ' tokens', 'pill')
+    }
     txt('snapshotTime', '最近记录　' + new Date(d.snapshot_at).toLocaleString('zh-CN', { hour12: false }))
     for (const value of [
       '正式算法 ' + cal.algorithm_rounds + ' 轮',
@@ -654,7 +659,9 @@
           ' 的答卷。' +
           (m.completed || m.unknown.length
             ? 'API 已收到 ' + m.completed + ' / ' + m.calls + '，待核对 ' + m.unknown.length + ' 次。'
-            : '如使用 API，三份含控制题共 ' + m.calls + ' 次，等待授权。'),
+            : (d.visual_readers.automatic ? '自动 API，' : '手动模式，') +
+              '三份含控制题共 ' + m.calls + ' 次。') +
+          (n.api_error || '') + (n.guide || ''),
       )
     }
     const c = d.since_judge

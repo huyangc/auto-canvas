@@ -49,6 +49,10 @@ def measure(trial):
         out.update(net_gain=screen["net_gain"], primary_families=screen["primary_families"])
     if "votes" in trial:
         out.update(visual=trial["votes"]["counts"], kind=trial["reader_kind"])
+    if trial.get("api"):
+        from .readers import usage
+
+        out["api"] = usage([trial])
     return out
 
 
@@ -159,6 +163,10 @@ def snapshots(db, state):
                 "policy": state.policy["version"],
                 "initial": pair(current),
                 "readers": dict(**vision.profile(), seats=list(vision.READERS)),
+                "api_only": state.api_only,
+                "review_interval": state.policy["judge"]["due_after_rounds"],
+                "error_trigger": state.policy["judge"]["due_after_errors"],
+                "human_interval": interval,
             }
         elif op in ("start", "close"):
             trial = state.runs[rid]

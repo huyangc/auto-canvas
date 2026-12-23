@@ -193,6 +193,8 @@ def checked_answer(bundle, data):
 def submit(db, state, data, kind, reader, *, automated=False):
     trial = state.active
     check(trial and trial["phase"] == "reading" and not state.paused, "not accepting ballots")
+    if state.api_only:
+        check(automated and kind == "AI" and trial.get("api"), "use the registered API panel")
     check(kind in ("human", "AI", "fixture"), "identify reader type")
     check(kind != "fixture" or trial["scope"] == "pilot", "fixtures are permitted only in pilots")
     check(re.fullmatch(r"[A-Za-z0-9_.@-]{2,96}", reader), "use a short anonymous reader/session ID")
@@ -206,7 +208,8 @@ def submit(db, state, data, kind, reader, *, automated=False):
         check(past["reader_id"].casefold() != reader.casefold(), "distinct readers required")
         check(past["kind"] == kind, "do not pool human and AI evidence")
     record = dict(kind=kind, reader_id=reader, reply=data)
-    state.write(db, "reader", form=who, kind=kind, evidence={"answer-" + who: record})
+    channel = "api" if automated else "external"
+    state.write(db, "reader", form=who, kind=kind, channel=channel, evidence={"answer-" + who: record})
 
 
 def resolve(db, trial, policy):

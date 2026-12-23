@@ -1,0 +1,180 @@
+"""Offline end-to-end panels. Replace the network and the renderer, never record real votes."""
+
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+from n2s_judge.evidence import digest
+from n2s_judge.release import read
+from n2s_rsi import controller, guidance, model, readers, reading, run, solver, storage, vision
+
+
+def pair(n):
+    pictures = [
+        vision.drawing(detour).replace(b"R1", f"R{n}".encode()) for detour in (True, False)
+    ]
+    return dict(
+        pictures=list(map(solver.encoded, pictures)),
+        images=list(map(digest, pictures)),
+        inputs=[dict(family=f"f{n}", stage="final")] * 2,
+    )
+
+
+def prediction(key, item, configs):
+    return dict(
+        id=key,
+        family=item["inputs"][0]["family"],
+        current_judge_decision="A",
+        proposed_decision="A",
+        current_judge_direction="A",
+        proposed_direction="A",
+    )
+
+
+def render(bundle, numbers, folder):
+    for n in numbers:
+        order = bundle["keys"][n[0]][n]
+        (folder / (n + ".png")).write_bytes((" ".join(order["images"])).encode())
+
+
+class Panels(unittest.TestCase):
+    def setUp(self):
+        s = self.stack = ExitStack()
+        self.addCleanup(s.close)
+        self.home = Path(s.enter_context(TemporaryDirectory())).resolve()
+        self.db = s.enter_context(storage.Ledger(self.home, new=True))
+        self.db.record(
+            "init",
+            dict(
+                study=str(self.home),
+                env=dict(policy=read(model.CONFIG)),
+                initial=dict(algorithm={"commit": "a"}, judge=model.judge_ref("r31")),
+                api_home=str(self.home),
+            ),
+        )
+        self.state = model.State(self.db)
+        s.enter_context(patch.object(run.dashboard, "snapshot"))
+        s.enter_context(patch.object(readers, "pixels", render))
+        s.enter_context(patch.object(reading, "predict", prediction))
+        s.enter_context(patch.object(storage, "resources", return_value={"risks": []}))
+        self.connect = s.enter_context(patch.object(vision, "connect", return_value=Mock()))
+        self.creds = s.enter_context(patch.object(vision.credentials, "status", return_value={"configured": True}))
+        self.count = 0
+        self.ask = s.enter_context(patch.object(vision, "ask", side_effect=self.reply))
+
+    def reply(self, image, *, channel):
+        self.count += 1
+        return (dict(vote="T", reason="same"), dict(
+            response=digest(str(self.count).encode()), model=vision.MODEL,
+            reasoning_effort=vision.EFFORT, input_tokens=15, output_tokens=3,
+        ))
+
+    def register(self, lane="algorithm", n=1, scope="pilot"):
+        candidate = model.judge_ref("r32") if lane == "judge" else {"commit": "b"}
+        self.state.start(self.db, lane, scope, "exercise blind panels", candidate, [])
+        self.state.write(self.db, "screen", summary={"reasons": []})
+        pairs = [(str(k), pair(k + (100 if lane == "judge" else 0))) for k in range(n)]
+        with patch.object(reading.evidence, "questions", return_value=iter(pairs)):
+            self.assertTrue(reading.prepare(self.db, self.state))
+        return self.state.active
+
+    def drive(self, cmd="run"):
+        run.step(self.db, self.state, SimpleNamespace(command=cmd))
+
+    def test_one_command_both_lanes_no_local_answer_substitution(self):
+        for axis, n, scope, calls in (
+            ("algorithm", 1, "pilot", 9),
+            ("algorithm", 2, "full", 12),
+            ("judge", 24, "full", 84),
+        ):
+            with self.subTest(lane=axis, scope=scope):
+                # Distinct families on the confirmation side of the same ledger.
+                t = self.register(axis, n, scope)
+                self.assertEqual(guidance.advice(self.db, self.state)["action"], "run")
+                for kind in ("AI", "human", "fixture"):
+                    self.assertRaises(ValueError, reading.submit, self.db, self.state, {}, kind, "reader")
+                self.assertRaises(ValueError, self.state.write, self.db, "reader", form="A", kind="AI")
+                self.assertEqual(readers.run(self.db, self.state, t["id"], 0)["remaining"], calls)
+                before = self.ask.call_count
+                self.drive()
+                self.assertEqual(self.ask.call_count - before, calls)
+                self.assertIsNone(self.state.active)
+                self.assertEqual(t["outcome"], "pilot" if scope == "pilot" else "inconclusive")
+                self.assertEqual(t["raters"], list("ABC"))
+                self.assertEqual(t["votes"]["counts"], {"T": n})
+                self.assertFalse((self.home / "rounds").exists())
+                bundle = reading.panel_for(self.db, t)
+                readers.verify(self.db, t, bundle, api_only=True)
+                self.drive()
+                self.assertEqual(self.ask.call_count - before, calls)
+                self.state = model.State(self.db)
+        self.assertEqual(self.state.digest()["visual_readers"]["usage"]["input_tokens"], 105 * 15)
+        self.assertEqual(len(self.state.spent), 24)
+
+    def test_network_failure_never_retries_a_possibly_billed_question(self):
+        t = self.register()
+        self.ask.side_effect = [self.reply(None, channel=None), ValueError("lost receipt")]
+        self.drive()
+        self.state = model.State(self.db)
+        self.assertTrue(self.state.paused)
+        self.assertEqual(self.state.active["last_pause"], "api_unknown")
+        self.assertEqual(guidance.advice(self.db, self.state)["api"]["unknown"], ["B001"])
+        self.drive("resume")
+        self.assertEqual(self.ask.call_count, 2)
+        self.assertRaises(ValueError, readers.run, self.db, self.state, t["id"], 3, retry=["A001"])
+        self.ask.side_effect = self.reply
+        readers.run(self.db, self.state, t["id"], 1, retry=["B001"])
+        self.drive()
+        self.assertEqual(self.ask.call_count, 10)
+        self.assertEqual(self.state.digest()["visual_readers"]["usage"]["unconfirmed_attempts"], 1)
+        self.assertEqual(readers.usage(self.state.runs.values())["received"], 9)
+
+    def test_quota_refusal_and_missing_secret_stop_until_resume(self):
+        t = self.register()
+        self.creds.return_value = {"configured": False}
+        self.drive()
+        self.assertTrue(self.state.paused)
+        self.connect.assert_not_called()
+        self.creds.return_value = {"configured": True}
+        self.ask.side_effect = vision.Declined("HTTP 429")
+        self.drive("resume")
+        self.assertEqual(t["last_pause"], "api_declined")
+        self.assertEqual(readers.plan(t)["unknown"], [])
+        self.drive()
+        self.ask.assert_called_once()
+        self.ask.side_effect = self.reply
+        self.drive("resume")
+        self.assertIsNone(self.state.active)
+        self.assertEqual(self.ask.call_count, 10)
+        u = readers.usage([t])
+        self.assertEqual((u["declined"], u["received"], u["unconfirmed_attempts"]), (1, 9, 0))
+
+    def test_expired_budget_and_copied_lab_do_not_spend(self):
+        self.register()
+        with patch.dict(self.state.init, api_home="another lab"), self.assertRaises(ValueError):
+            self.drive()
+        readers.automatic(self.db, self.state, 0)
+        self.assertTrue(self.state.paused)
+        self.connect.assert_not_called()
+        self.ask.assert_not_called()
+
+    def test_rejected_judge_never_requests_votes(self):
+        self.state.start(self.db, "judge", "full", "screen first", model.judge_ref("r32"), [])
+        self.state.write(self.db, "screen", summary={"reasons": ["decline"]})
+        self.drive()
+        self.assertFalse(self.state.spent)
+        self.ask.assert_not_called()
+        self.connect.assert_not_called()
+
+    def test_duplicate_receipt_blocks_finalization_and_does_not_change_the_baseline(self):
+        t = self.register()
+        self.ask.side_effect = None
+        self.ask.return_value = self.reply(None, channel=None)
+        self.drive()
+        self.assertEqual(readers.plan(t)["unknown"], ["B001"])
+        self.assertEqual(self.state.current, self.state.init["initial"])
+        self.assertNotIn("votes", t)
+        self.assertRaises(ValueError, controller.begin, self.db, self.state, "judge", "full", "skip pending")
