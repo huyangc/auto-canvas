@@ -1,18 +1,49 @@
 {
+  "after": {
+    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "judge",
   "before": {
     "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
+  "finished": "2026-12-23T16:55:03+00:00",
   "from_pilot": null,
   "hypothesis": "位置靠近不等于接入清楚。开发集对照中，局部附件距离有时偏爱线更难追的方案。只从附件项移一分给实际导线追踪，保持结构、保护与弃权条件不变，检验这项取舍在独立电路上能否减少误判。",
   "id": "R0009",
+  "metrics": {
+    "api": {
+      "attempted": 168,
+      "declined": 0,
+      "input_tokens": 302064,
+      "output_tokens": 209781,
+      "received": 168,
+      "unconfirmed_attempts": 0
+    },
+    "completed_cases": 0,
+    "kind": "AI",
+    "net_gain": 2,
+    "primary_families": 178,
+    "visual": {
+      "A": 16,
+      "B": 30,
+      "T": 2
+    }
+  },
+  "outcome": "inconclusive",
   "proposed": {
     "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
     "judge": "C01-port-to-path",
     "judge_id": "950d35d97ad512203d4401d21fa23b92ec641bbfd7759004eaf05e7bbbd27917"
   },
+  "reasons": [
+    "reversal_control.B",
+    "reversal_control.C",
+    "no_confirmed_gain"
+  ],
   "registration": "4c3d1d5fa8f5b2abb606408a3e13c5951219143818ccf6a1fb4d693afa68c930",
   "scope": "full",
   "started": "2026-12-23T15:06:40+00:00",
