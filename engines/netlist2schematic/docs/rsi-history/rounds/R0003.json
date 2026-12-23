@@ -1,0 +1,20 @@
+{
+  "axis": "algorithm",
+  "before": {
+    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "from_pilot": null,
+  "hypothesis": "将折返段两侧平行导线沿可用空隙对齐，带动对应端子和整列器件一同平移，在横纵顺序与交叉数不变或更优的前提下消掉连续折角。 先导五组变化均获盲评支持，但发现两版共存的电感回填异常，正式检验保留全部原有验收条件。",
+  "id": "R0003",
+  "proposed": {
+    "algorithm": "694effcde64eaae84c9891d84101581f522e7679",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "registration": "24c42945432b4b60363f56730e35d5efeb67f9e37dd6bdd3fc02aa5cc1e199be",
+  "scope": "full",
+  "started": "2026-12-23T10:24:50+00:00",
+  "total_cases": 602
+}
