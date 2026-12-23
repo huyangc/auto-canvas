@@ -1,18 +1,59 @@
 {
+  "after": {
+    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
+  "finished": "2026-12-23T19:04:26+00:00",
   "from_pilot": null,
   "hypothesis": "用真实导通引脚划分完整支路列。按相邻列之间的连接距离、跨越无关列的次数和控制端来向，对整列顺序与朝向共同择优。保持原有行、主列和成对支路的相对关系，用实际合法布线核对。",
   "id": "R0012",
+  "metrics": {
+    "api": {
+      "attempted": 36,
+      "declined": 0,
+      "input_tokens": 64728,
+      "output_tokens": 37769,
+      "received": 36,
+      "unconfirmed_attempts": 0
+    },
+    "changed": 10,
+    "completed_cases": 16,
+    "errors": 0,
+    "gains": {
+      "B": 3,
+      "review": 7,
+      "tie": 6
+    },
+    "kind": "AI",
+    "paired": 16,
+    "timing_ratio": null,
+    "visual": {
+      "A": 3,
+      "B": 7
+    },
+    "web_passed": null
+  },
+  "outcome": "pilot",
   "proposed": {
     "algorithm": "6aae376869d9dbbd615b8602d12d74c9de786e0a",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
+  "reasons": [
+    "too_few_changed_families",
+    "weak_family_evidence",
+    "missing_paired_timing",
+    "small_blind_sample",
+    "no_visual_majority",
+    "visual_regressions"
+  ],
   "registration": "d53030aad8092e82b44f559ef391959c28ab76df2a368e5a1f4b7cf33f679eea",
   "scope": "pilot",
   "started": "2026-12-23T18:43:46+00:00",
