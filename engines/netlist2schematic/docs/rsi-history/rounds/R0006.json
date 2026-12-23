@@ -1,18 +1,60 @@
 {
+  "after": {
+    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
+  "finished": "2026-12-23T13:35:29+00:00",
   "from_pilot": null,
   "hypothesis": "固定全部有源导通轴，把双端附件两侧的真实端口一起投影到可走的接入线上。优先压短被迫折返的私有支线，保护已经对齐的电源、并联和配对关系，检验附件能否更贴近宿主。",
   "id": "R0006",
+  "metrics": {
+    "api": {
+      "attempted": 36,
+      "declined": 0,
+      "input_tokens": 64728,
+      "output_tokens": 26628,
+      "received": 36,
+      "unconfirmed_attempts": 0
+    },
+    "changed": 11,
+    "completed_cases": 16,
+    "errors": 0,
+    "gains": {
+      "B": 8,
+      "review": 3,
+      "tie": 5
+    },
+    "kind": "AI",
+    "paired": 16,
+    "timing_ratio": null,
+    "visual": {
+      "A": 3,
+      "B": 6,
+      "T": 1
+    },
+    "web_passed": null
+  },
+  "outcome": "pilot",
   "proposed": {
     "algorithm": "1c2cadb085ec546786ef8f6b535614599c98880d",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
+  "reasons": [
+    "too_few_changed_families",
+    "missing_paired_timing",
+    "browser_sample_failed",
+    "small_blind_sample",
+    "no_visual_majority",
+    "visual_regressions"
+  ],
   "registration": "8938680c0f21b8a6b7d1052c1906cbad3f220b731c6e97f2d81fe29df988414d",
   "scope": "pilot",
   "started": "2026-12-23T13:19:32+00:00",
