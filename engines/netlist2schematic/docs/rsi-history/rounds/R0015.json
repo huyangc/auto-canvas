@@ -1,0 +1,20 @@
+{
+  "axis": "algorithm",
+  "before": {
+    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "from_pilot": null,
+  "hypothesis": "把一组接线段及其相连器件视为共同移动的单元。在不改变支路先后、已有成对中轴和整齐供电入口的前提下，先寻找附件的真实接点，再沿着已有接线把相邻轨道合并。要求完整布线实际改善，避免缩短一条线却破坏整组关系。 先导十二组中十一组偏新版，一组偏旧版。核查成组无源件整体轮廓。网页电感问题对照旧图复现，本次保留独立抽检及所有原判据。",
+  "id": "R0015",
+  "proposed": {
+    "algorithm": "77f94be53d95b807f65b3c936eb9247e2e883618",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "registration": "5a437e86563f9f34142d7dd834138881db33ca55d04f5e431c74d1af50972a66",
+  "scope": "full",
+  "started": "2026-12-23T20:46:25+00:00",
+  "total_cases": 602
+}
