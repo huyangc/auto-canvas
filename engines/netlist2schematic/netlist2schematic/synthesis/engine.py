@@ -98,6 +98,11 @@ class Search:
         if share < .04:
             return draft
         alt = allocate(self.c, draft, min(deadline, perf_counter() + share), log)
+        if "span_tree" not in log and self.remaining() > .35:
+            from .span_tree import reroot
+
+            retry_until = min(deadline - .25, perf_counter() + .23)
+            alt = reroot(self.c, alt, retry_until, log)
         if alt is not draft and draft.pose.family == "branch_frame" and self.c.cell:
             from .entry_tracks import formal_names, occupied_ports
 
