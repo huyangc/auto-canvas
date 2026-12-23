@@ -1,18 +1,43 @@
 {
+  "after": {
+    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
+  "finished": "2026-12-23T15:01:03+00:00",
   "from_pilot": null,
   "hypothesis": "将双端附件的接入线连同同排负载和供电行一起规划。对等支路的负载围绕共同中心成对换位，保护邻近供电端的高度与标注留白，检验能否在保留有源框架下减少折返。 先导中九图变化，供电合并得以保留。重复图交换方向后有读图分歧，电感端子问题在基线上复现。独立登记完整对照，维持正式门槛。",
   "id": "R0008",
+  "metrics": {
+    "changed": 45,
+    "completed_cases": 602,
+    "errors": 0,
+    "gains": {
+      "B": 12,
+      "review": 33,
+      "tie": 548,
+      "unknown": 9
+    },
+    "paired": 602,
+    "timing_ratio": 0.9957078409465658,
+    "web_passed": null
+  },
+  "outcome": "rejected",
   "proposed": {
     "algorithm": "39798e0839f8b0b7e1989d66aa67bc6f0a47688a",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
+  "reasons": [
+    "low_decision_coverage",
+    "browser_sample_failed"
+  ],
   "registration": "535a13bf5b0bea6123ae8100f0be7034b25686fde237e4a7ac4e219ffa7aa031",
   "scope": "full",
   "started": "2026-12-23T13:57:43+00:00",
