@@ -1,0 +1,20 @@
+{
+  "axis": "algorithm",
+  "before": {
+    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "from_pilot": null,
+  "hypothesis": "在整图收紧后按真实线段联合求附件和折返轨道的落点，保护电流源经等长无源链形成的公共尾轴。仅在原有源坐标、间距和供电组织不受损，实际导线明显更直接时替换。 先导十个变化族中九组偏好提案，一组持平。电感端子在原图也无法回填，正式对照保留原网页抽检及所有条件。",
+  "id": "R0011",
+  "proposed": {
+    "algorithm": "75ed97ba27f0f81ac204fc3d256c461d24bd97e3",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "registration": "1e5ef77d06586134b131a4f92ce738d8b704e9c8acdab73b4310674b85fd4c74",
+  "scope": "full",
+  "started": "2026-12-23T17:22:13+00:00",
+  "total_cases": 602
+}
