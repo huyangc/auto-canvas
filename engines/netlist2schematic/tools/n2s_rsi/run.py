@@ -32,6 +32,8 @@ def parser():
     init.add_argument("--study", type=Path, required=True)
     init.add_argument("--from-lab", type=Path, help="只读承接上一库最后晋级的算法及其已验收成品")
     init.add_argument("--from-tip", help="旧库 status 返回的完整 tip，防止取错起点")
+    init.add_argument("--reserve", type=Path, help="已封存、未标注的独立验证补充库")
+    init.add_argument("--reserve-sha", help="补充库 seal.json 的 SHA-256")
     init.add_argument("--track-origin", action="store_true", help="为本库启用独立的 GitHub 研究分支")
     init.add_argument(
         "--api-only", action="store_true", help="授权本库在两类盲评时自动调用三份付费视觉 API"
@@ -186,7 +188,7 @@ def execute(o):
             tracking = versioning.register(home) if o.track_origin else None
             model.initialize(
                 db, o.study, framework, tracking=tracking, api_only=o.api_only,
-                previous=o.from_lab, tip=o.from_tip,
+                previous=o.from_lab, tip=o.from_tip, reserve_folder=o.reserve, reserve_sha=o.reserve_sha,
             )
         state = model.State(db)
         if cmd in ("status", "brief"):

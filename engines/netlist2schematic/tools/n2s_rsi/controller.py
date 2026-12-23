@@ -302,6 +302,9 @@ def verify_all(db, state, *, deep=False, only=None):
 
     calibration.verify(db, state)
     seed = continuation.verify(db, state, deep=deep and not only)
+    from . import reserve
+
+    supplement = reserve.verify(db.home, state, deep=bool(deep and not only))
     check(original_verify(state.study)["verified"], "original study changed")
     verified = 0
     replays = 0
@@ -342,6 +345,8 @@ def verify_all(db, state, *, deep=False, only=None):
 
             deck = reading.panel_for(db, r)
             readers.verify(db, r, deck, api_only=state.api_only)
+            check(sorted(q["inputs"][0]["family"] for q in deck["questions"].values())
+                  == r["families"], "blind panel family registration changed")
             for k, q in deck["questions"].items():
                 if r["axis"] == "algorithm":
                     item = solver.case_evidence(db.read(r["id"] + "/cases/" + k))
@@ -361,4 +366,5 @@ def verify_all(db, state, *, deep=False, only=None):
                 and packed(labels) == packed(db.read(r["id"] + "/labels")),
                 "votes changed",
             )
-    return dict(**proof, verified=True, screens_replayed=replays, native_rechecked=verified, seed=seed)
+    return dict(**proof, verified=True, screens_replayed=replays, native_rechecked=verified,
+                seed=seed, reserve=supplement)

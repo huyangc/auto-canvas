@@ -525,6 +525,10 @@
       add($('system'), 'span', '双环 API · 已收 ' + u.received + ' 份回执 · 已确认使用 ' +
         (u.input_tokens + u.output_tokens).toLocaleString('zh-CN') + ' tokens', 'pill')
     }
+    if (d.reserve) {
+      add($('system'), 'span', '独立确认可用 ' + d.reserve.available + ' 族' +
+        (d.reserve.available < d.reserve.minimum ? ' · 需补充新图对' : ''), 'pill')
+    }
     txt('snapshotTime', '最近记录　' + new Date(d.snapshot_at).toLocaleString('zh-CN', { hour12: false }))
     for (const value of [
       '正式算法 ' + cal.algorithm_rounds + ' 轮',
@@ -668,15 +672,11 @@
     const c = d.since_judge
     txt(
       'clock',
-      '距上次裁判复查已完成 ' +
-        c.algorithm_rounds +
-        ' 轮正式算法实验，记录 ' +
+      '每 ' + p.judge.due_after_rounds + ' 轮固定复查。自上次复查记录 ' +
         c.mistakes +
-        ' 次误判。达到 ' +
-        p.judge.due_after_rounds +
-        ' 轮或 ' +
+        ' 次可靠误判，满 ' +
         p.judge.due_after_errors +
-        ' 次误判时优先复查。',
+        ' 次提前复查，固定轮次不顺延。',
     )
     txt('n', d.profile.size + ' 张 · ' + d.origin.gt + ' 份 GT 参考')
     const max = Math.max(0.01, ...d.profile.ranked.map((t) => t.priority))

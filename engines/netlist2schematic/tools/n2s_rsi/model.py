@@ -119,7 +119,10 @@ def environment(study):
     )
 
 
-def initialize(db, study, framework, *, tracking=None, api_only=False, previous=None, tip=None):
+def initialize(
+    db, study, framework, *, tracking=None, api_only=False, previous=None, tip=None,
+    reserve_folder=None, reserve_sha=None,
+):
     from .evidence import priorities
 
     check(not db.events, "lab exists")
@@ -139,6 +142,13 @@ def initialize(db, study, framework, *, tracking=None, api_only=False, previous=
         api_home=str(db.home.resolve()) if api_only else None,
     )
     check(bool(previous) == bool(tip), "use --from-lab and --from-tip together")
+    check(bool(reserve_folder) == bool(reserve_sha), "use --reserve and --reserve-sha together")
+    if reserve_folder:
+        from . import reserve
+
+        data["reserve"] = reserve.register(
+            db.home, study, env["policy"], reserve_folder.resolve(strict=True), reserve_sha
+        )
     if previous:
         from . import continuation
 
@@ -252,8 +262,11 @@ class State:
                 r["axis"] != "judge" or (r["scope"] == "full" and not r["screen"]["reasons"]),
                 "do not spend confirmation evidence on an ineligible judge",
             )
-            r.update(phase="reading", review=d["receipt"])
+            r.update(phase="reading", review=d["receipt"], families=sorted(d["families"]))
             if r["axis"] == "judge":
+                if self.init.get("reserve") and not r["meta"].get("external"):
+                    check(set(d["families"]) <= set(self.init["reserve"]["families"]),
+                          "unregistered confirmation family")
                 check(
                     not self.seen.intersection(d["families"])
                     and len(set(d["families"])) == len(d["families"]),
@@ -445,7 +458,15 @@ class State:
     def digest(self):
         from . import calibration, readers
 
+        pool = self.init.get("reserve")
         return dict(
+            reserve=dict(
+                original=pool["original"],
+                supplement=pool["extra"],
+                available=len(set(pool["families"]) - self.seen),
+                minimum=self.policy["judge"]["min_visual"],
+                sealed=pool["sha256"],
+            ) if pool else None,
             predecessor={
                 k: self.init["continuation"][k] for k in ("tip", "round", "cases", "algorithm")
             } if self.init.get("continuation") else None,

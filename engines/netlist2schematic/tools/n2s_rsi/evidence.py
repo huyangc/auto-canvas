@@ -244,7 +244,12 @@ def questions(db, state, trial):
     if trial["meta"].get("external"):
         # Registered, audited before starting. Replays consume the original bytes only.
         return db.read(trial["id"] + "/external").items()
-    return pick_unseen(state, blocked_families(state.study) | state.seen)
+    blocked = blocked_families(state.study) | state.seen
+    if state.init.get("reserve"):
+        from . import reserve
+
+        return reserve.unseen(db, state, blocked)
+    return pick_unseen(state, blocked)
 
 
 def priorities(study, cohort, cfg):

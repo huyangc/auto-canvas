@@ -173,6 +173,10 @@ def snapshots(db, state):
                 files["study.json"]["predecessor"] = {
                     k: previous[k] for k in ("tip", "round", "cases", "algorithm")
                 }
+            if state.init.get("reserve"):
+                files["study.json"]["reserve"] = {
+                    k: state.init["reserve"][k] for k in ("original", "extra", "sha256")
+                }
         elif op in ("start", "close"):
             trial = state.runs[rid]
             before = trial["before"]
