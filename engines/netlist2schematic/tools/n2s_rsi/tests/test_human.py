@@ -67,16 +67,26 @@ class Human(unittest.TestCase):
             self.db, "close", outcome="pilot" if scope == "pilot" else "rejected", reasons=["decline"]
         )
 
-    def test_blocks_after_five_full_even_when_reopened(self):
+    def test_sixth_round_waits_for_judge_then_human_even_when_reopened(self):
         self.complete(stop=True)
         self.complete(scope="pilot")
         for _ in range(3):
             self.complete()
         self.assertTrue(self.state.due())
         self.complete("judge")
-        for _ in range(2):
+        for _ in range(3):
             self.complete()
         s = self.state = model.State(self.db)
+        self.assertTrue(s.due())
+        self.assertFalse(h.due(s))
+        self.assertEqual(guidance.advice(self.db, s)["action"], "design-judge")
+        self.assertRaises(ValueError, h.expose, self.db, s)
+        self.assertRaises(ValueError, self.complete)
+        self.complete("judge", "pilot")
+        self.complete("judge", stop=True)
+        self.assertTrue(s.due())
+        self.complete("judge")
+        self.assertFalse(s.due())
         self.assertTrue(h.due(s))
         self.assertEqual(guidance.advice(self.db, s)["action"], "human-calibration")
         old = self.db.tip
@@ -96,20 +106,32 @@ class Human(unittest.TestCase):
         self.assertRaises(ValueError, h.submit, self.db, s, bad)
         self.assertEqual(old, self.db.tip)
         result = h.submit(self.db, s, answer(pack))
+        # The preceding judge review cannot consume answers received after it closed.
+        latest = s.runs[next(reversed(s.runs))]
+        self.assertEqual(list(h.prior_guards(self.db, s, latest, {})), [])
         self.assertEqual(result["counts"], {"B": 8})
         self.assertEqual(len(result["disagree"]), 8)
         self.assertTrue(s.due())
         self.assertFalse(h.due(s))
         self.assertRaises(ValueError, h.submit, self.db, s, answer(pack))
-        for _ in range(5):
-            self.complete()
+        self.assertEqual(s.review_clock()["next_round"], 9)
+        self.complete("judge")
+        from unittest.mock import patch
+
+        with patch.object(h.scoring, "coded", return_value={}):
+            later = s.runs[next(reversed(s.runs))]
+            self.assertEqual(len(list(h.prior_guards(self.db, s, later, {}))), 8)
+        for _ in range(2):
+            for _ in range(3):
+                self.complete()
+            self.complete("judge")
         s = model.State(self.db)
         self.assertTrue(h.due(s))
         self.assertRaises(ValueError, h.submit, self.db, s, answer(pack))
         next_pack = h.expose(self.db, s)
         h.submit(self.db, s, answer(next_pack))
         h.verify(self.db, model.State(self.db))
-        self.assertEqual(s.digest()["calibration"]["next_round"], 15)
+        self.assertEqual(s.digest()["calibration"]["next_round"], 18)
 
     def test_deduplicates_by_family_and_avoids_seen(self):
         pool = [dict(id=i, images=[str(i), "a"], family=i % 3, priority=i % 2) for i in range(8)]

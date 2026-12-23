@@ -154,8 +154,11 @@ class State:
         self.seen = set()
         self.spent = set()
         self.human = {}
+        self.human_at = {}
         self.rounds_since = 0
         self.errors_since = 0
+        self.completed = 0
+        self.reviewed_at = 0
         self.active = None
         self.paused = False
         self.tip = db.tip
@@ -183,6 +186,7 @@ class State:
                 "unexpected human answer",
             )
             self.human[d["after"]] = d
+            self.human_at[d["after"]] = next(reversed(self.runs))
             self.errors_since += len(d["disagree"])
             return
         if op == "rollback":
@@ -190,7 +194,7 @@ class State:
             self.current = self.runs[self.stack.pop()]["before"]
             return
         if op == "start":
-            check(not calibration.due(self), "finish human calibration first")
+            self.check_lane(d["axis"])
             check(
                 d["seal"] == fingerprint({k: v for k, v in d.items() if k != "seal"})
                 and d["contract"] == fingerprint(self.env),
@@ -303,8 +307,10 @@ class State:
                 self.stack.append(r["id"])
             if r["scope"] == "full" and d["outcome"] != "stopped":
                 if r["axis"] == "judge":
+                    self.reviewed_at = self.completed
                     self.errors_since = self.rounds_since = 0
                 else:
+                    self.completed += 1
                     self.rounds_since += 1
                     from .gates import reliable
 
@@ -322,14 +328,34 @@ class State:
         else:
             raise ValueError("unknown journal operation " + op)
 
-    def due(self):
+    def review_clock(self):
+        """Count completed algorithm trials separately from errors since the last review."""
         p = self.policy["judge"]
-        return self.rounds_since >= p["due_after_rounds"] or self.errors_since >= p["due_after_errors"]
+        step = p["due_after_rounds"]
+        anchor = self.reviewed_at
+        if p.get("fixed_checkpoints"):
+            anchor -= anchor % step
+        return dict(
+            last_review=self.reviewed_at,
+            next_round=anchor + step,
+            periodic=self.completed >= anchor + step,
+            mistakes=self.errors_since,
+            error_trigger=self.errors_since >= p["due_after_errors"],
+        )
 
-    def start(self, db, axis, scope, goal, candidate, cases, meta=None, *, evidence=None):
+    def due(self):
+        clock = self.review_clock()
+        return clock["periodic"] or clock["error_trigger"]
+
+    def check_lane(self, axis):
         from . import calibration
 
         check(not calibration.due(self), "finish human calibration first")
+        if self.policy["judge"].get("fixed_checkpoints") and self.due():
+            check(axis == "judge", "finish the scheduled judge review first")
+
+    def start(self, db, axis, scope, goal, candidate, cases, meta=None, *, evidence=None):
+        self.check_lane(axis)
         check(not self.active, "finish or explicitly stop the active round")
         check(axis in {"algorithm", "judge"} and scope in {"pilot", "full"}, "invalid trial")
         check(candidate != self.current[axis], "unchanged version")
@@ -390,5 +416,6 @@ class State:
             reviewed_families=len(self.seen),
             confirmation_families=len(self.spent),
             judge_due=self.due(),
+            review_clock=self.review_clock(),
             since_judge={"algorithm_rounds": self.rounds_since, "mistakes": self.errors_since},
         )

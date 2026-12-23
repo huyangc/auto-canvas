@@ -141,33 +141,38 @@ class GitHistory(unittest.TestCase):
         self.assertEqual(self.git.text("rev-parse", "HEAD"), self.base)
         self.assertEqual(self.git.text("status", "--porcelain"), "")
 
-    def test_judge_and_every_fifth_completed_algorithm_with_private_human_answers(self):
+    def test_judge_then_six_round_checkpoint_with_private_human_answers(self):
         db, state = self.db, self.state
         state.start(db, "judge", "full", "judge test", model.judge_ref("r33"), [])
         self.close()
         state.start(db, "algorithm", "pilot", "diagnostic", {"commit": self.base}, [])
         state.write(db, "close", outcome="stopped", reasons=[HIDDEN])
-        for i in range(5):
-            state.start(db, "algorithm", "full", "algorithm test", {"commit": self.base}, [])
+        for i in range(2):
+            for _ in range(3):
+                state.start(db, "algorithm", "full", "algorithm test", {"commit": self.base}, [])
+                self.close(ok=False)
+            self.sync()
+            self.assertFalse(self.remote.text("ls-tree", self.branch, FOLDER + "/calibration"))
+            state.start(db, "judge", "full", "checkpoint", model.judge_ref("r32"), [])
             self.close(ok=False)
         result = self.sync()
         self.assertEqual(result["tags"], 1)
         self.assertEqual(self.doc("calibration/C0001.json")["human"], "pending")
-        self.assertEqual(self.doc("calibration/C0001.json")["after"], "R0007")
+        self.assertEqual(self.doc("calibration/C0001.json")["after"], "R0009")
         ref = self.tags + "judge/R0001"
         judge = self.doc("current.json", ref)["active"]["judge_id"]
         self.assertEqual(self.doc("rules/" + judge + ".json", ref)["resolved"], model.rule("r33"))
         db.record(
             "calibrate",
-            {"after": "R0007", "number": 1, "count": 8, "controls": 2, "disagree": [HIDDEN]},
-            {"human/R0007": {"reply": HIDDEN}},
+            {"after": "R0009", "number": 1, "count": 8, "controls": 2, "disagree": [HIDDEN]},
+            {"human/R0009": {"reply": HIDDEN}},
         )
         self.state = model.State(db)
         self.assertEqual(self.sync()["tags"], 2)
         tag = self.tags + "calibration/C0001"
         snapshot = self.doc("calibration/C0001.json", tag)
         self.assertEqual(snapshot["human"], {"pairs": 8, "controls": 2, "disagreements": 1})
-        self.assertEqual(len(snapshot["rounds"]), 5)
+        self.assertEqual(len(snapshot["rounds"]), 6)
         self.assertNotIn(HIDDEN.encode(), self.remote.run("archive", self.branch))
         self.assertNotIn(str(self.tmp).encode(), self.remote.run("archive", self.branch))
         self.assertEqual(self.remote.text("tag", "--list").splitlines(), [tag[10:], ref[10:]])

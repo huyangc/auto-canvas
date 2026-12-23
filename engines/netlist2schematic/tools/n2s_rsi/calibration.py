@@ -1,4 +1,4 @@
-"""Five completed algorithm rounds -> one blinded human checkpoint.
+"""One blinded human checkpoint after each completed review cycle.
 
 Selection uses past receipts only. Human checks form a separate development
 guard; they never boost the primary count or rewrite a completed decision.
@@ -34,6 +34,8 @@ def history(state):
 
 
 def due(state):
+    if state.policy["judge"].get("fixed_checkpoints") and state.due():
+        return False
     return len(history(state)) >= (len(state.human) + 1) * interval(state)
 
 
@@ -245,8 +247,10 @@ def verify(db, state):
 
 
 def prior_guards(db, state, trial, configs):
+    # The checkpoint refers to the last algorithm round. Its answers only existed
+    # AFTER the closing judge review. Replaying that review must not see them.
     for after in state.human:
-        if int(after[1:]) >= int(trial["id"][1:]):
+        if int(state.human_at[after][1:]) >= int(trial["id"][1:]):
             continue
         body = db.read("human/" + after)
         for k, target in body["labels"].items():

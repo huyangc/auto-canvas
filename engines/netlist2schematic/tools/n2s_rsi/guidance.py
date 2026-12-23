@@ -193,7 +193,7 @@ def advice(db, state):
             action="human-calibration",
             sheet=str(db.home / calibration.PAGE),
             command="calibrate <exported.json>",
-            guide="五轮正式算法实验已结束。请独立答完校准题，导出 JSON 后用 calibrate 导入。后续实验已暂停。",
+            guide=f"本阶段 {calibration.interval(state)} 轮正式算法和到期裁判复审均已结束。请独立答题，导出 JSON 后用 calibrate 导入。后续实验已暂停。",
         )
     past = list(state.runs.values())
     if past and past[-1]["before"] == state.current and gates.can_expand(past[-1]):
@@ -211,12 +211,18 @@ def advice(db, state):
         for r in reversed(past):
             if r["axis"] == "judge" and r["scope"] == "full" and r.get("outcome") != "stopped":
                 break
-            if gates.reliable(r.get("votes", {})):
+            if (
+                r["scope"] == "full"
+                and r["axis"] == "algorithm"
+                and r.get("outcome") != "stopped"
+                and gates.reliable(r.get("votes", {}))
+            ):
                 misses.update(r["votes"]["by_direction"]["current"]["mistakes"])
         return dict(
             phase="idle",
             lane="judge",
             action="design-judge",
+            triggers=[k for k in ("periodic", "error_trigger") if state.review_clock()[k]],
             mistakes=misses.most_common(8),
             guide="固定成品，先解释误判与弃权，再登记一份新的裁判规则。不要调生成器。",
         )

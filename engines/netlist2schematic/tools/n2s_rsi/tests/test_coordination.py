@@ -103,6 +103,44 @@ class Coordination(unittest.TestCase):
             controller.step(self.db, self.state)
         self.assertFalse(self.state.spent)
         self.assertFalse(self.state.active)
+
+    def test_early_error_review_never_shifts_fixed_rounds(self):
+        s, db = self.state, self.db
+
+        def algorithm(mistakes, bad=False):
+            s.start(db, "algorithm", "full", "illustrate direction", {"commit": "new"}, [])
+            s.write(db, "screen", summary={"reasons": []})
+            s.write(db, "review", receipt={}, families=[])
+            for reader in "ABC":
+                s.write(db, "reader", form=reader, kind="AI")
+            reasons = ["reader_disagreement"] if bad else ["visual_regressions"]
+            s.write(db, "votes", summary=dict(kind="AI", miss=mistakes, reasons=reasons))
+            s.write(db, "close", outcome="inconclusive", reasons=reasons)
+
+        def judge():
+            s.start(db, "judge", "full", "test a single hypothesis", model.judge_ref("r32"), [])
+            s.write(db, "screen", summary={"reasons": ["decline"]})
+            s.write(db, "close", outcome="rejected", reasons=["decline"])
+
+        algorithm(6, bad=True)
+        self.assertFalse(s.due())
+        algorithm(5)
+        self.assertTrue(s.review_clock()["error_trigger"])
+        self.assertFalse(s.review_clock()["periodic"])
+        before = db.tip
+        with self.assertRaisesRegex(ValueError, "judge review"):
+            s.start(db, "algorithm", "pilot", "skip the review", {"commit": "a"}, [])
+        self.assertEqual(db.tip, before)
+        judge()
+        s = model.State(db)
+        self.assertEqual(s.review_clock()["next_round"], 3)
+        algorithm(5)
+        self.assertTrue(s.review_clock()["error_trigger"])
+        self.assertTrue(s.review_clock()["periodic"])
+        judge()
+        s = model.State(db)
+        self.assertFalse(s.due())
+        self.assertEqual(s.review_clock()["next_round"], 6)
         self.assertEqual(self.state.current["judge"], model.judge_ref("r31"))
 
     def test_judge_does_not_advance_on_missing_confirmations(self):

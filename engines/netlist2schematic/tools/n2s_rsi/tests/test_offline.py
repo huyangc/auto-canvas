@@ -53,10 +53,10 @@ class Offline(unittest.TestCase):
                 done=[],
                 seal="demo" + str(i),
             )
-            for i in range(1, 6)
+            for i in range(1, 7)
         }
         state = SimpleNamespace(
-            human={}, study=self.study, policy=read(model.CONFIG), active=None, runs=rounds
+            human={}, study=self.study, policy=read(model.CONFIG), active=None, runs=rounds, due=lambda: False
         )
         db = SimpleNamespace(home=self.root)
         pack = h.expose(db, state)

@@ -209,9 +209,14 @@ def snapshots(db, state):
                     change = (pair(before)["algorithm"], pair(proposed)["algorithm"], True)
                 if axis == "algorithm" and trial["scope"] == "full" and outcome != "stopped":
                     batch.append({"id": rid, "outcome": outcome, "metrics": summary["metrics"]})
-                    if len(batch) == interval:
-                        files.update(checkpoint(number, batch, current))
-                        checkpoints = number
+                if (
+                    len(batch) == interval
+                    and trial["scope"] == "full"
+                    and outcome != "stopped"
+                    and (axis == "judge" or not state.policy["judge"].get("fixed_checkpoints"))
+                ):
+                    files.update(checkpoint(number, batch, current))
+                    checkpoints = number
             files[f"rounds/{rid}.json"] = rows[rid] = summary
         elif op == "calibrate":
             require(

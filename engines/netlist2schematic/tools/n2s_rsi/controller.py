@@ -43,9 +43,7 @@ def begin(
     pairs=None,
     parent=None,
 ):
-    from . import calibration
-
-    check(not calibration.due(state), "finish human calibration first")
+    state.check_lane(axis)
     check(not state.active, "resume or close the current round")
     from . import versioning
 

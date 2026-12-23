@@ -522,7 +522,9 @@
     txt('snapshotTime', '最近记录　' + new Date(d.snapshot_at).toLocaleString('zh-CN', { hour12: false }))
     for (const value of [
       '正式算法 ' + cal.algorithm_rounds + ' 轮',
-      '第 ' + cal.next_round + ' 轮人工校准',
+      d.judge_due ? '到期 · 先完成裁判复查' : '第 ' + d.review_clock.next_round + ' 轮复查裁判',
+      '累计可靠误判 ' + d.since_judge.mistakes + ' / ' + p.judge.due_after_errors,
+      '第 ' + cal.next_round + ' 轮复查后人工校准',
       d.visual_readers.readers.length +
         ' 位视觉裁判 · ' +
         d.visual_readers.model +
