@@ -1,0 +1,20 @@
+{
+  "axis": "algorithm",
+  "before": {
+    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "from_pilot": null,
+  "hypothesis": "将折返段两侧平行导线沿可用空隙对齐，带动对应端子和整列器件一同平移，在横纵顺序与交叉数不变或更优的前提下消掉连续折角。",
+  "id": "R0002",
+  "proposed": {
+    "algorithm": "694effcde64eaae84c9891d84101581f522e7679",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "registration": "1a83e2a9c3766c93052f178487574add3a408c08608288c38707d4a1f2d2c8dd",
+  "scope": "pilot",
+  "started": "2026-12-23T10:13:22+00:00",
+  "total_cases": 13
+}
