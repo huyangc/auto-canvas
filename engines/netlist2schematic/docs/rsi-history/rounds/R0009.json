@@ -1,0 +1,20 @@
+{
+  "axis": "judge",
+  "before": {
+    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "from_pilot": null,
+  "hypothesis": "位置靠近不等于接入清楚。开发集对照中，局部附件距离有时偏爱线更难追的方案。只从附件项移一分给实际导线追踪，保持结构、保护与弃权条件不变，检验这项取舍在独立电路上能否减少误判。",
+  "id": "R0009",
+  "proposed": {
+    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "judge": "C01-port-to-path",
+    "judge_id": "950d35d97ad512203d4401d21fa23b92ec641bbfd7759004eaf05e7bbbd27917"
+  },
+  "registration": "4c3d1d5fa8f5b2abb606408a3e13c5951219143818ccf6a1fb4d693afa68c930",
+  "scope": "full",
+  "started": "2026-12-23T15:06:40+00:00",
+  "total_cases": 0
+}

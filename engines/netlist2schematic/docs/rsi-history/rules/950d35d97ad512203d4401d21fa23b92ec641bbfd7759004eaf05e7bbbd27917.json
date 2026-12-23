@@ -1,0 +1,105 @@
+{
+  "resolved": {
+    "agreement": 0.4,
+    "caution": {
+      "opposed": 4.0,
+      "pressure": 0.1,
+      "sole": 0.05,
+      "span": 0.1
+    },
+    "deadband": 1.45,
+    "extension": {
+      "axis": 0.25,
+      "label": 0.25,
+      "order": 0.5,
+      "organization": 0.15
+    },
+    "extractor": "1baaa8773ec1f9f06b7df49580528ab849bb962ad1db789e7388ca5475cdd5d2",
+    "id": "950d35d97ad512203d4401d21fa23b92ec641bbfd7759004eaf05e7bbbd27917",
+    "limits": {
+      "access": 15,
+      "axis": 13,
+      "block": 11,
+      "label": 12,
+      "order": 15,
+      "organization": 28,
+      "trace": 7
+    },
+    "load_q90": {
+      "1-5": 1.3191667,
+      "11-15": 1.2521739,
+      "16-20": 1.3921183,
+      "21+": 1.5437402,
+      "6-10": 1.2417614
+    },
+    "load_share": 0.18,
+    "ltr": 1.5,
+    "mask_small_label_only": true,
+    "max_bend_factor": 0.24,
+    "max_cross_factor": 0.3,
+    "max_length_factor": 0.2,
+    "min_bend_increase": 2,
+    "min_cross_increase": 1,
+    "min_length_increase": 3.0,
+    "min_non_label": 0.75,
+    "navigation": {
+      "arms": 0.38,
+      "facing": 0.4,
+      "parallel": 0.38,
+      "rail": 0.3
+    },
+    "neighborhood": {
+      "gap": 15,
+      "lateral": 13,
+      "neighbors": 30,
+      "reach": 12,
+      "supply": 30
+    },
+    "parent": "951f491367dd68df70048d47836229791ba2195ecc1e18a3256977ed41d42269",
+    "protect": 0.45,
+    "scene": {
+      "bank": 0.12,
+      "columns": 0.09,
+      "core": 0.095,
+      "name_rows": 0.1,
+      "peer": 0.08,
+      "row": 0.0,
+      "tail": 0.13,
+      "taps": 0.08
+    },
+    "source": "1993da0ce038454efc8d43d0dbad9060e6d0dc72d611479b4f882e92d2d2a0e6",
+    "strong": {
+      "agreement": 0.6,
+      "margin": 2.5
+    },
+    "substantial_trace": {
+      "fraction": 0.15,
+      "max_length_ratio": 1.04,
+      "max_structural_loss": 2.5,
+      "min_bends": 4,
+      "min_load_change": 0.08
+    },
+    "version": "C01-port-to-path",
+    "weights": {
+      "access": 5,
+      "axis": 22,
+      "block": 16,
+      "label": 6,
+      "order": 9,
+      "organization": 6,
+      "trace": 36
+    }
+  },
+  "spec": {
+    "version": "C01-port-to-path",
+    "weights": {
+      "access": 5,
+      "axis": 22,
+      "block": 16,
+      "label": 6,
+      "order": 9,
+      "organization": 6,
+      "trace": 36
+    }
+  }
+}
