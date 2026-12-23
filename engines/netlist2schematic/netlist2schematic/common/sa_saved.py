@@ -8,7 +8,7 @@ import hashlib
 import random
 from math import isfinite
 
-from netlist2schematic.common.sa_common import configure_resources, load_local, read_json
+from netlist2schematic.common.sa_common import BUNDLED_SYMBOLS, configure_resources, load_local, read_json
 from netlist2schematic.common.sa_geometry import validate_geometry
 
 BUS_ROUTER = 'constructive-bus-v1'
@@ -55,7 +55,12 @@ def load_placement(jpath, *, analog_canvas_root=None):
     data = read_json(source_json)
     if not isinstance(data, dict):
         raise ValueError('Saved placement must be an object')
-    configure_resources(analog_canvas_root or data.get('analog_canvas_root'))
+    # Explicit null selects this installation's bundle, even after the
+    # environment changes. Legacy records without the key still use the env.
+    saved_root = data.get('analog_canvas_root')
+    if 'analog_canvas_root' in data and saved_root is None:
+        saved_root = BUNDLED_SYMBOLS
+    configure_resources(analog_canvas_root or saved_root)
     par = load_local('place_and_route', 'place-and-route.py')
     from netlist2schematic.common.supply_markers import saved_module
     par, supply_policy = saved_module(par, data)

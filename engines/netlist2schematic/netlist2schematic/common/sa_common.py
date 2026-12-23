@@ -14,7 +14,8 @@ if os.name == 'nt':
             stream.reconfigure(encoding='utf-8', errors='backslashreplace')
 
 ROOT = Path(__file__).resolve().parents[2]
-_resource_root = ROOT / "analog-canvas-main"
+BUNDLED_SYMBOLS = ROOT / "analog-canvas-main"
+_resource_root = BUNDLED_SYMBOLS
 
 
 def source_path(filename, root=None):
@@ -62,7 +63,7 @@ def load_local(name, filename):
 def configure_resources(resource_root=None):
     global _resource_root
     _resource_root = Path(resource_root or os.environ.get(
-        "ANALOG_CANVAS_ROOT", ROOT / "analog-canvas-main")).expanduser().resolve()
+        "ANALOG_CANVAS_ROOT", BUNDLED_SYMBOLS)).expanduser().resolve()
     definitions_dir = _resource_root / "packages" / "components" / "definitions"
     if not definitions_dir.is_dir():
         raise ValueError(f"Symbol definitions not found: {definitions_dir}")
@@ -80,7 +81,7 @@ def saved_resource_root():
     bundle inside a temporary engine checkout must not pin its directory.
     """
     root = resource_root()
-    return None if root == (ROOT / "analog-canvas-main").resolve() else str(root)
+    return None if root == BUNDLED_SYMBOLS.resolve() else str(root)
 
 
 def read_json(path):
