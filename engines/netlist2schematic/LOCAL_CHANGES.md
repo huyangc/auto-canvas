@@ -760,3 +760,196 @@ Port-driven alternative for new structured formal drawings, guarded by validated
 | `tests/test_axis_selection.py` | Local addition |
 | `docs/rsi-eval100/paired-projection-20261215.md` | Local addition |
 | `docs/rsi-eval100/paired-projection-20261215.csv` | Local addition |
+
+## T298 local experiment
+
+Task branch: `N2S-release-unified-rsi-20261223`. Task base: `608174b47ff1e4201283e57b5298a6dbcdec12e5`.
+Scope, actual promotion status, opt-outs and evidence
+are in `tools/n2s_rsi/README.md`. Recording provenance does not itself enable a strategy.
+Original experiment reports preserve the defaults of their own frozen versions.
+
+Existing upstream commit/blob/hash pins are preserved. New paths use the null
+Git OID and empty-content SHA-256 as **absence sentinels**, with `local.added=true`;
+they were not imported from the pinned upstream commit. Every actual payload
+has a local SHA-256. The unchanged repository checker verifies these hashes and
+this ledger, and refuses an upstream sync over recorded local edits.
+
+Refresh only this task's diff from the engine directory with:
+
+```text
+python tools/rsi_vendor.py --git "<git>" --base "608174b47ff1e4201283e57b5298a6dbcdec12e5" --task "T298" --branch "N2S-release-unified-rsi-20261223" --report "tools/n2s_rsi/README.md"
+```
+
+This command does not change runtime code, symbols, the upstream commit, or the
+repository checker. An upstream update must reconcile these local additions.
+
+| File | Provenance |
+| --- | --- |
+| `netlist2schematic/common/sa_common.py` | Local override |
+| `netlist2schematic/flow/candidate_state.py` | Local addition |
+| `netlist2schematic/flow/run_flow.py` | Local override |
+| `netlist2schematic/plugins/composition/topology.py` | Local addition |
+| `netlist2schematic/plugins/power_rails/power_rails.py` | Local override |
+| `netlist2schematic/synthesis/branch_frames.py` | Local addition |
+| `netlist2schematic/synthesis/bridge_lanes.py` | Local addition |
+| `netlist2schematic/synthesis/contact_columns.py` | Local addition |
+| `netlist2schematic/synthesis/delivery.py` | Local addition |
+| `netlist2schematic/synthesis/engine.py` | Local addition |
+| `netlist2schematic/synthesis/entry_tracks.py` | Local addition |
+| `netlist2schematic/synthesis/outer_spines.py` | Local addition |
+| `netlist2schematic/synthesis/search.py` | Local addition |
+| `netlist2schematic/synthesis/terminal_bank.py` | Local addition |
+| `tests/test_branch_frames.py` | Local addition |
+| `tests/test_bridge_lanes.py` | Local addition |
+| `tests/test_contact_columns.py` | Local addition |
+| `tests/test_entry_tracks.py` | Local addition |
+| `tests/test_formal_output.py` | Local override |
+| `tests/test_outer_spines.py` | Local addition |
+| `tests/test_saved_resources.py` | Local addition |
+| `tests/test_terminal_bank.py` | Local addition |
+| `tools/n2s_judge/CHALLENGE.md` | Local addition |
+| `tools/n2s_judge/CHECKS.md` | Local addition |
+| `tools/n2s_judge/CROSSOVER.md` | Local addition |
+| `tools/n2s_judge/DECISION31.md` | Local addition |
+| `tools/n2s_judge/EXPERIMENT.md` | Local addition |
+| `tools/n2s_judge/ITERATIONS.md` | Local addition |
+| `tools/n2s_judge/METHOD.md` | Local addition |
+| `tools/n2s_judge/README.md` | Local addition |
+| `tools/n2s_judge/TRANSFER.md` | Local addition |
+| `tools/n2s_judge/__init__.py` | Local addition |
+| `tools/n2s_judge/__main__.py` | Local addition |
+| `tools/n2s_judge/abstract.mjs` | Local addition |
+| `tools/n2s_judge/adviser.py` | Local addition |
+| `tools/n2s_judge/aggregate.py` | Local addition |
+| `tools/n2s_judge/archive_visual.py` | Local addition |
+| `tools/n2s_judge/atlas.html` | Local addition |
+| `tools/n2s_judge/atlas.py` | Local addition |
+| `tools/n2s_judge/balance.py` | Local addition |
+| `tools/n2s_judge/ballot.py` | Local addition |
+| `tools/n2s_judge/bias.py` | Local addition |
+| `tools/n2s_judge/blind.py` | Local addition |
+| `tools/n2s_judge/burden.py` | Local addition |
+| `tools/n2s_judge/calibration.py` | Local addition |
+| `tools/n2s_judge/challenger.py` | Local addition |
+| `tools/n2s_judge/collect.py` | Local addition |
+| `tools/n2s_judge/composition.py` | Local addition |
+| `tools/n2s_judge/controls.py` | Local addition |
+| `tools/n2s_judge/crossover.py` | Local addition |
+| `tools/n2s_judge/delivery.py` | Local addition |
+| `tools/n2s_judge/evidence.py` | Local addition |
+| `tools/n2s_judge/evolution.py` | Local addition |
+| `tools/n2s_judge/exchange_trial.py` | Local addition |
+| `tools/n2s_judge/experiments.py` | Local addition |
+| `tools/n2s_judge/field.py` | Local addition |
+| `tools/n2s_judge/field_trace.py` | Local addition |
+| `tools/n2s_judge/fit_next.py` | Local addition |
+| `tools/n2s_judge/form.html` | Local addition |
+| `tools/n2s_judge/fresh.py` | Local addition |
+| `tools/n2s_judge/history.py` | Local addition |
+| `tools/n2s_judge/interventions.py` | Local addition |
+| `tools/n2s_judge/judge.py` | Local addition |
+| `tools/n2s_judge/lab_book.py` | Local addition |
+| `tools/n2s_judge/locks/distribution.json` | Local addition |
+| `tools/n2s_judge/locks/field.json` | Local addition |
+| `tools/n2s_judge/locks/lab.json` | Local addition |
+| `tools/n2s_judge/locks/panels.json` | Local addition |
+| `tools/n2s_judge/locks/r30.txt` | Local addition |
+| `tools/n2s_judge/locks/r31.json` | Local addition |
+| `tools/n2s_judge/locks/r32.json` | Local addition |
+| `tools/n2s_judge/locks/reader-c.json` | Local addition |
+| `tools/n2s_judge/locks/reader-t.json` | Local addition |
+| `tools/n2s_judge/locks/responses31.json` | Local addition |
+| `tools/n2s_judge/locks/test32.json` | Local addition |
+| `tools/n2s_judge/locks/trace31.json` | Local addition |
+| `tools/n2s_judge/locks/vintage.json` | Local addition |
+| `tools/n2s_judge/material.py` | Local addition |
+| `tools/n2s_judge/measure.py` | Local addition |
+| `tools/n2s_judge/neighborhood.json` | Local addition |
+| `tools/n2s_judge/norms.py` | Local addition |
+| `tools/n2s_judge/observed.py` | Local addition |
+| `tools/n2s_judge/orbits.py` | Local addition |
+| `tools/n2s_judge/page.py` | Local addition |
+| `tools/n2s_judge/page_study.py` | Local addition |
+| `tools/n2s_judge/paired_example.py` | Local addition |
+| `tools/n2s_judge/plates.cjs` | Local addition |
+| `tools/n2s_judge/plates.py` | Local addition |
+| `tools/n2s_judge/policies/p0.json` | Local addition |
+| `tools/n2s_judge/policies/p1.json` | Local addition |
+| `tools/n2s_judge/policies/p2.json` | Local addition |
+| `tools/n2s_judge/policies/p3.json` | Local addition |
+| `tools/n2s_judge/policies/p4.json` | Local addition |
+| `tools/n2s_judge/policies/p5.json` | Local addition |
+| `tools/n2s_judge/policies/r30.json` | Local addition |
+| `tools/n2s_judge/policies/r31.json` | Local addition |
+| `tools/n2s_judge/prospect.py` | Local addition |
+| `tools/n2s_judge/protocol.py` | Local addition |
+| `tools/n2s_judge/provenance.py` | Local addition |
+| `tools/n2s_judge/rebind.py` | Local addition |
+| `tools/n2s_judge/reference.py` | Local addition |
+| `tools/n2s_judge/relations.py` | Local addition |
+| `tools/n2s_judge/release.py` | Local addition |
+| `tools/n2s_judge/replay.py` | Local addition |
+| `tools/n2s_judge/revision.py` | Local addition |
+| `tools/n2s_judge/rounds.py` | Local addition |
+| `tools/n2s_judge/shadow.py` | Local addition |
+| `tools/n2s_judge/sheet.py` | Local addition |
+| `tools/n2s_judge/source_check.py` | Local addition |
+| `tools/n2s_judge/speed.py` | Local addition |
+| `tools/n2s_judge/tests/check_atlas.cjs` | Local addition |
+| `tools/n2s_judge/tests/test_bias.py` | Local addition |
+| `tools/n2s_judge/tests/test_rounds.py` | Local addition |
+| `tools/n2s_judge/tests/test_rules.py` | Local addition |
+| `tools/n2s_judge/trace.py` | Local addition |
+| `tools/n2s_judge/transfer.py` | Local addition |
+| `tools/n2s_judge/trial.py` | Local addition |
+| `tools/n2s_judge/verify.py` | Local addition |
+| `tools/n2s_judge/wayfinding.py` | Local addition |
+| `tools/n2s_rsi/README.md` | Local addition |
+| `tools/n2s_rsi/__init__.py` | Local addition |
+| `tools/n2s_rsi/archive-lock.json` | Local addition |
+| `tools/n2s_rsi/archive.py` | Local addition |
+| `tools/n2s_rsi/calibration.py` | Local addition |
+| `tools/n2s_rsi/continuation.py` | Local addition |
+| `tools/n2s_rsi/controller.py` | Local addition |
+| `tools/n2s_rsi/conventions-v1-diagnostic.json` | Local addition |
+| `tools/n2s_rsi/conventions.json` | Local addition |
+| `tools/n2s_rsi/conventions.py` | Local addition |
+| `tools/n2s_rsi/credentials.py` | Local addition |
+| `tools/n2s_rsi/dashboard.html` | Local addition |
+| `tools/n2s_rsi/dashboard.py` | Local addition |
+| `tools/n2s_rsi/evidence.py` | Local addition |
+| `tools/n2s_rsi/gallery.py` | Local addition |
+| `tools/n2s_rsi/gates.py` | Local addition |
+| `tools/n2s_rsi/guidance.py` | Local addition |
+| `tools/n2s_rsi/model.py` | Local addition |
+| `tools/n2s_rsi/policy.json` | Local addition |
+| `tools/n2s_rsi/readers.py` | Local addition |
+| `tools/n2s_rsi/reading.py` | Local addition |
+| `tools/n2s_rsi/reference.py` | Local addition |
+| `tools/n2s_rsi/reserve.py` | Local addition |
+| `tools/n2s_rsi/run.py` | Local addition |
+| `tools/n2s_rsi/scoring.py` | Local addition |
+| `tools/n2s_rsi/skill/n2s-rsi/SKILL.md` | Local addition |
+| `tools/n2s_rsi/skill/n2s-rsi/agents/openai.yaml` | Local addition |
+| `tools/n2s_rsi/solver.py` | Local addition |
+| `tools/n2s_rsi/storage.py` | Local addition |
+| `tools/n2s_rsi/tests/check_pages.cjs` | Local addition |
+| `tools/n2s_rsi/tests/test_api_panels.py` | Local addition |
+| `tools/n2s_rsi/tests/test_conventions.py` | Local addition |
+| `tools/n2s_rsi/tests/test_coordination.py` | Local addition |
+| `tools/n2s_rsi/tests/test_gates.py` | Local addition |
+| `tools/n2s_rsi/tests/test_human.py` | Local addition |
+| `tools/n2s_rsi/tests/test_journal.py` | Local addition |
+| `tools/n2s_rsi/tests/test_offline.py` | Local addition |
+| `tools/n2s_rsi/tests/test_reserve.py` | Local addition |
+| `tools/n2s_rsi/tests/test_versions.py` | Local addition |
+| `tools/n2s_rsi/tests/test_viewer.py` | Local addition |
+| `tools/n2s_rsi/tests/test_vision.py` | Local addition |
+| `tools/n2s_rsi/tests/test_web.py` | Local addition |
+| `tools/n2s_rsi/version_git.py` | Local addition |
+| `tools/n2s_rsi/version_records.py` | Local addition |
+| `tools/n2s_rsi/versioning.py` | Local addition |
+| `tools/n2s_rsi/viewer.py` | Local addition |
+| `tools/n2s_rsi/vision.py` | Local addition |
+| `tools/n2s_rsi/web.py` | Local addition |
+| `tools/n2s_rsi/web_batch.cjs` | Local addition |
