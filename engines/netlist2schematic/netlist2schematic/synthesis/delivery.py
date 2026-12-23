@@ -156,11 +156,6 @@ def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, block
         if revised is not None and not (names and
                 occupied_ports(c, revised[1], revised[6][0], names) - clear):
             finished, summary = revised, None
-        if policy != "off" and seconds != 0:
-            joined = _reduce_jogs(c, finished, check, budget, reserve, log)
-            if joined is not None and not (names and
-                    occupied_ports(c, joined[1], joined[6][0], names) - clear):
-                finished, summary = joined, None
         if summary is None and policy != "off":
             # Preserve the validated final channels. A second cleanup might
             # erase an interface slot or repeat a rejected shortcut.
@@ -201,44 +196,5 @@ def _reserve_entry(c, current, check, budget, reserve, log):
         risk = result.get("assignment") or {}
         if result["status"] != "valid" or risk.get("far") or risk.get("ambiguous"):
             log["entry_stop"] = "presentation"
-            return None
-    return revised
-
-
-def _reduce_jogs(c, current, check, budget, reserve, log):
-    """Only move a supported assembly if its final layout still passes presentation."""
-    if (not c.incidence or current[5].get("passive_skeleton")
-            or "supply_corridor" in current[5] or budget.remaining(reserve) <= .06):
-        return None
-    from .jog_elision import coalesce
-
-    deadline = perf_counter() + min(.16, budget.remaining(reserve))
-    last = None
-    try:
-        for trial in coalesce(c, current[1], current[6], deadline):
-            last = trial
-    except FAILURES as exc:
-        if exc.diagnostics.get("reason") == "power_connections":
-            raise
-        log["coalescing_stop"] = exc.diagnostics.get("reason", "unavailable")
-    if last is None:
-        return None
-    pl, session = last
-    old, new = current[6][1], session[1]
-    # A lone bend moved into a T with no saving in wire can obstruct a label.
-    if old["bends"] - new["bends"] < 2 and new["wirelength"] == old["wirelength"]:
-        return None
-    data = deepcopy(current[5])
-    data.pop("_candidate_cleanup", None)
-    data["coincident_tracks"] = dict(
-        version=session[2]["router"], before=old, after=new,
-        previous_cleanup=data.pop("route_simplification", None))
-    revised = package(c, (pl, *current[2:5], data), session)
-    if check:
-        result = check(revised)
-        log.setdefault("presentation", []).append(result)
-        risk = result.get("assignment") or {}
-        if result["status"] != "valid" or risk.get("far") or risk.get("ambiguous"):
-            log["coalescing_stop"] = "presentation"
             return None
     return revised
