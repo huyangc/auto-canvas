@@ -1,18 +1,58 @@
 {
+  "after": {
+    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
+  "finished": "2026-12-23T12:02:02+00:00",
   "from_pilot": null,
   "hypothesis": "以真实导通端为轴重选控制口的接入方向。成对控制口按角色试镜像，多端控制线从栅极或基极试接。冻结无关连线，检验能否避免反向绕行而保留主干与分叉。",
   "id": "R0004",
+  "metrics": {
+    "api": {
+      "attempted": 30,
+      "declined": 0,
+      "input_tokens": 53940,
+      "output_tokens": 30746,
+      "received": 30,
+      "unconfirmed_attempts": 0
+    },
+    "changed": 8,
+    "completed_cases": 14,
+    "errors": 0,
+    "gains": {
+      "B": 2,
+      "review": 6,
+      "tie": 6
+    },
+    "kind": "AI",
+    "paired": 14,
+    "timing_ratio": null,
+    "visual": {
+      "B": 8
+    },
+    "web_passed": null
+  },
+  "outcome": "pilot",
   "proposed": {
     "algorithm": "e50668fc12eddbe66a1e4f9a959881ddf41e69cc",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
+  "reasons": [
+    "too_few_changed_families",
+    "low_decision_coverage",
+    "weak_family_evidence",
+    "missing_paired_timing",
+    "browser_sample_failed",
+    "small_blind_sample"
+  ],
   "registration": "446cc468044795a7099c9828f8cd98ea344729d6f33a6bf6ca8e45f2707858d3",
   "scope": "pilot",
   "started": "2026-12-23T11:45:56+00:00",
