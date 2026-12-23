@@ -2,7 +2,7 @@
 from copy import deepcopy
 from hashlib import sha256
 
-from netlist2schematic.common.sa_common import resource_root
+from netlist2schematic.common.sa_common import saved_resource_root
 
 
 def snapshot(result, source, cell, par, seed, identifier, stage, *,
@@ -19,7 +19,7 @@ def snapshot(result, source, cell, par, seed, identifier, stage, *,
     data = deepcopy(metadata)
     data.pop('_candidate_cleanup', None)
     data.update(format_version=1, source_netlist=str(source), source_cell=cell,
-        source_sha256=source_hash, analog_canvas_root=resource or str(resource_root()), mode='layered',
+        source_sha256=source_hash, analog_canvas_root=resource or saved_resource_root(), mode='layered',
         seed=seed, supply_marker_policy=supply_policy,
         placement=_saved_positions(placement, comps), routes=dict(deepcopy(routed[0])),
         metrics=deepcopy(routed[1]), validation=deepcopy(routed[2]),
