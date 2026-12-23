@@ -262,13 +262,14 @@ class Search:
                                 preflight=preflight, wide=True)
                 spent += steps
         from .contact_columns import propose
-        from . import terminal_bank
+        from . import control_faces, terminal_bank
 
         # Settle the block order first. A local proposal must compete
         # against the actual incumbent, not a displaced raw sketch.
         frontier.prioritize_blocks(self.normal_end)
         propose(frontier, self.normal_end)
         terminal_bank.propose(frontier, self.normal_end)
+        control_faces.propose(frontier, self.normal_end)
         frontier.stats["ranked"] = [
             dict(geometry=item.pose.family, metrics=item.metrics, cost=item.score,
                  branch_error=item.detail.get("penalty"), outside=item.detail.get("over"))
