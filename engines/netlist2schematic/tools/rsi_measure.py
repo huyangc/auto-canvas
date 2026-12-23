@@ -300,9 +300,15 @@ def verify_saved_request(data, record, protocol):
             file_hash(info['source']) != info['sha256']):
         raise ValueError('Source differs from frozen roster')
     engine = Path(record['command'][5]).parent
-    if (Path(data['analog_canvas_root']).resolve() != (engine/'analog-canvas-main').resolve() or
-            resources(engine) != protocol['resources']):
+    bundle = (engine / 'analog-canvas-main').resolve()
+    # Null denotes the generator's installed bundle. A missing key is not
+    # evidence of a library, and the resource hashes are always required.
+    saved = data.get('analog_canvas_root', '')
+    if saved is not None and (not isinstance(saved, str) or not saved or Path(saved).resolve() != bundle):
         raise ValueError('Delivered symbol resources differ from frozen request')
+    if resources(engine) != protocol['resources']:
+        raise ValueError('Delivered symbol resources differ from frozen request')
+    return bundle
 
 
 def audit(path, experiment, evaluator):
@@ -317,8 +323,9 @@ def audit(path, experiment, evaluator):
         return {'status': 'not_generated', 'reason': record['status']}
     started = time.perf_counter()
     protocol = read(experiment / 'protocol.json')
-    verify_saved_request(read(record['placement']), record, protocol)
-    data, source, par, placement, comps, nets, index = load_placement(record['placement'])
+    bundle = verify_saved_request(read(record['placement']), record, protocol)
+    data, source, par, placement, comps, nets, index = load_placement(
+        record['placement'], analog_canvas_root=bundle)
     options = saved_routing_options(data)
     routed, metrics, validation = validate_final_routes(par, nets, placement, index,
                                                   list(data['routes'].items()), options=options)

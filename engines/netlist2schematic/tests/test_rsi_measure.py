@@ -16,6 +16,32 @@ from rsi_measure import audit, negative_evidence, verify_measurement
 
 
 class ResourceRelocationTests(unittest.TestCase):
+    def test_saved_bundle_is_checked_against_the_generating_engine(self):
+        with tempfile.TemporaryDirectory() as name:
+            engine = Path(name).resolve()
+            library = engine / 'analog-canvas-main'
+            library.mkdir()
+            source = engine / 'probe.cir'
+            source.write_text('* probe\nR1 a b 1k\n.end\n', encoding='utf-8')
+            (engine / 'symbol-geometry.json').write_text('{}', encoding='utf-8')
+            symbol = library / 'r.json'
+            symbol.write_text('{}', encoding='utf-8')
+            data = dict(source_netlist=str(source), source_cell=None, analog_canvas_root=None)
+            request = dict(cell=None, source=str(source), sha256=file_hash(source))
+            protocol = dict(inputs={'T': request}, resources=resources(engine))
+            record = dict(tag='T', command=[''] * 5 + [str(engine / 'run_flow.py')])
+            for marker in (None, str(library)):
+                pinned = verify_saved_request(dict(data, analog_canvas_root=marker), record, protocol)
+                self.assertEqual(pinned, library)
+            for invalid in ('', str(engine), False):
+                with self.assertRaisesRegex(ValueError, 'symbol resources'):
+                    verify_saved_request(dict(data, analog_canvas_root=invalid), record, protocol)
+            with self.assertRaisesRegex(ValueError, 'symbol resources'):
+                verify_saved_request(dict(source_netlist=str(source)), record, protocol)
+            symbol.write_text('{"edited": true}', encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'symbol resources'):
+                verify_saved_request(data, record, protocol)
+
     def test_only_identical_engine_relative_resources_relocate(self):
         a, b = Path('/frozen/engine').resolve(), Path('/trial/engine').resolve()
         source = {'input.cir':'source_hash'}

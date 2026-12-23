@@ -806,6 +806,7 @@ repository checker. An upstream update must reconcile these local additions.
 | `tests/test_entry_tracks.py` | Local addition |
 | `tests/test_formal_output.py` | Local override |
 | `tests/test_outer_spines.py` | Local addition |
+| `tests/test_rsi_measure.py` | Local addition |
 | `tests/test_saved_resources.py` | Local addition |
 | `tests/test_terminal_bank.py` | Local addition |
 | `tests/test_unified_synthesis.py` | Local addition |
@@ -955,3 +956,4 @@ repository checker. An upstream update must reconcile these local additions.
 | `tools/n2s_rsi/vision.py` | Local addition |
 | `tools/n2s_rsi/web.py` | Local addition |
 | `tools/n2s_rsi/web_batch.cjs` | Local addition |
+| `tools/rsi_measure.py` | Local addition |

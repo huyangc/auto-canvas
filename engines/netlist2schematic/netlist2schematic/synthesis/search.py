@@ -22,6 +22,8 @@ from .plan import Pose
 
 FAILURES = (RoutingFailure, RoutingValidationError)
 CROSS = 144
+# Optional searches leave the last quarter second for original-pin validation.
+VERIFY_MARGIN = .25
 
 
 @dataclass
