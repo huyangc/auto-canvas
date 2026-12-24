@@ -106,6 +106,12 @@ class RatePanels(Harness, unittest.TestCase):
             before = self.ask.call_count
             self.drive()
             self.assertEqual(self.ask.call_count - before, 3 * n)
+            self.assertEqual({k[0] for k in trial["api"]}, set("ABC"))
+            self.assertEqual({j["reasoning_effort"] for j in trial["api"].values()}, {"xhigh"})
+            self.assertEqual(readers.plan(trial)["reasoning_effort"], "xhigh")
+            with patch.dict(trial["api"]["A001"]["meta"], reasoning_effort="max"):
+                with self.assertRaisesRegex(ValueError, "bad visual receipt"):
+                    readers.verify(self.db, trial, deck, api_only=True)
             self.assertEqual(trial["votes"]["counts"], {"T": n})
             self.assertEqual(trial["outcome"], "pilot" if scope == "pilot" else "inconclusive")
             if axis == "algorithm":
@@ -145,6 +151,11 @@ class RatePanels(Harness, unittest.TestCase):
 
 
 class Panels(Harness, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        # Recreate the historical implementation for the legacy confirmation tests.
+        self.stack.enter_context(patch.object(vision, "EFFORT", "max"))
+
     def policy(self):
         return policy31()
 

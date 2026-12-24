@@ -1,11 +1,18 @@
-"""Recreate the pinned dual-3.1 fixture for replay tests only."""
+"""Recreate the pinned Max fixtures for replay tests only."""
 
 from n2s_judge.release import read
 from n2s_rsi import model, protocol
 
 
-def policy31():
+def policy32():
     data = read(model.CONFIG)
+    data["visual"].pop("reasoning_effort")
+    assert model.fingerprint(data) == protocol.POLICY32
+    return data
+
+
+def policy31():
+    data = policy32()
     data.pop("comparison")
     data["version"] = "dual-3.1"
     alg = data["algorithm"]
