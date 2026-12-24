@@ -259,5 +259,5 @@ def prior_guards(db, state, trial, configs):
             obs = pair(db, state, body["entries"][k])["inputs"]
             yield (
                 "engineer-" + after,
-                scoring.coded("engineer", dict(id=k, target=target), obs, configs),
+                scoring.coded("engineer", dict(id=k, target=target), obs, configs, policy=trial["policy"]),
             )

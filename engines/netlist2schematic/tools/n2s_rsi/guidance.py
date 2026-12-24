@@ -42,6 +42,9 @@ NOTES = {
     "negative_cohort": "有数据集整体退步",
     "negative_size_band": "有器件规模组整体退步",
     "negative_family_net": "量化裁判按族汇总偏向原版",
+    "no_decisive_pairs": "没有得出明确胜负的图对，无法计算胜率",
+    "low_visual_win_rate": "新版在明确胜负的图对中未达到所需胜率",
+    "missing_history_timing": "当前或历史基线计时不完整，无法比较全量平均耗时",
     "missing_paired_timing": "缺少完整的同机耗时对照",
     "runtime_regression": "耗时超过预定上限",
     "identity_control": "未通过同图对照",
@@ -119,6 +122,8 @@ def report(r):
             web=s.get("web"),
             conventions=s.get("conventions"),
         )
+        if r.get("protocol") == "dual-3.2":
+            entry.update(timing=s["timing"], web_passed=(s.get("web") or {}).get("passed"))
     elif s:
         entry.update(net_gain=s["net_gain"], primary_families=s["primary_families"])
     if "votes" in r:
@@ -127,6 +132,9 @@ def report(r):
             v = r["votes"]
             clear = v.get("clear", 0)
             entry["win_rate"] = v["counts"].get("B", 0) / clear if clear else None
+            if r.get("protocol") == "dual-3.2":
+                entry.update(required_share=v.get("required_share"), decisive=clear)
+                return entry
             entry["repeat_checks"] = {
                 name: [stats["stable"], stats["repeats"]]
                 for name, stats in v.get("readers", {}).items() if name in ("A", "B", "C")
@@ -142,7 +150,8 @@ def findings(entry):
     if entry.get("replay") and not entry.get("errors") and entry.get("changed") == 0:
         return ["原版本复现一致。此轮检查执行历史和恢复能力，不计为算法收益"]
     if entry.get("scope") == "pilot" and entry.get("axis") == "algorithm" and not entry.get("errors"):
-        return ["先导只做诊断，不进入研究基线"] + [
+        observed = ["观察项 · " + reason(k) for k in entry.get("warnings", [])]
+        return ["先导只做诊断，不进入研究基线", *observed] + [
             reason(t)
             for t in entry["reasons"]
             if t

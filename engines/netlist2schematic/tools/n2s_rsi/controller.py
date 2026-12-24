@@ -313,7 +313,7 @@ def verify_native(db, state, r):
             a = solver.baseline(db, state.study, r["before"]["algorithm"], items[key], path)
             b = solver.recheck(path, stored["native"])
             check(
-                packed(stored["row"]) == packed(solver.pair(key, a, b, cfg)),
+                packed(stored["row"]) == packed(solver.pair(key, a, b, cfg, policy=r["policy"])),
                 "native replay differs on " + key,
             )
             if not stored["row"]["same"]:
@@ -387,7 +387,7 @@ def verify_all(db, state, *, deep=False, only=None):
                     item = solver.case_evidence(db.read(solver.case_key(r, k)))
                     check(all(item[t] == q[t] for t in item), "wrong review case: " + k)
                 check(
-                    reading.predict(k, q, evidence.rules(r)) == q["prediction"],
+                    reading.predict(k, q, evidence.rules(r), policy=r["policy"]) == q["prediction"],
                     "ballot prediction changed",
                 )
                 check(

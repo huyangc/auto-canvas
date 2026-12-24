@@ -106,8 +106,20 @@ def screen(result, rows, trial, policy):
 def formal(trial):
     return (
         trial.get("axis") == "algorithm" and trial["scope"] in {"full", "confirm"}
-        and trial.get("protocol") == "dual-3.1"
+        and trial.get("protocol") in ("dual-3.1", "dual-3.2")
     )
+
+
+def visual_result(counts, config, scope):
+    """The unit of analysis is one majority decision, not one API response."""
+    check(scope in ("pilot", "full") and config["denominator"] == "decisive",
+          "invalid win-rate rule")
+    wins, losses = counts.get("B", 0), counts.get("A", 0)
+    clear = wins + losses
+    if not clear:
+        return None, ["no_decisive_pairs"]
+    share = wins / clear
+    return share, [] if share >= config[scope + "_min_share"] else ["low_visual_win_rate"]
 
 
 def pending_reasons(trial):
@@ -136,7 +148,7 @@ def recheckable(reasons):
 def waiting(state):
     """One independent reading of the same sealed pairs, never another draw of cases."""
     cfg = state.policy["algorithm"].get("visual_admission")
-    if not cfg or not state.api_only:
+    if not cfg or not cfg.get("confirmation_limit") or not state.api_only:
         return []
     used = Counter(t["meta"].get("confirm") for t in state.runs.values())
     return [
@@ -178,6 +190,11 @@ def check_registration(state, spec):
 
 
 def decision(trial):
+    if trial["protocol"] == "dual-3.2":
+        check(trial["phase"] == "decision" and trial["votes"]["kind"] in ("AI", "human"),
+              "invalid admission")
+        _, reasons = visual_result(trial["votes"]["counts"], trial["admission"], trial["scope"])
+        return ("inconclusive", reasons) if reasons else ("promoted", [])
     reasons = pending_reasons(trial)
     if trial["scope"] == "confirm":
         # Two separate positive panels can outweigh a numerical conflict. Neither

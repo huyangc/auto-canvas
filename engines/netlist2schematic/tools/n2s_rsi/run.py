@@ -30,6 +30,7 @@ def parser():
     s = cli.add_subparsers(dest="command", required=True)
     upgrade = s.add_parser("upgrade", help="复核旧账本、备份并登记仅对后续生效的算法晋级协议")
     upgrade.add_argument("--from-tip", required=True, help="升级前已核验的账本标识")
+    upgrade.add_argument("--seed-history", type=Path, help="可选。仅从原始继承账本补齐回退基线的历史耗时")
     upgrade.add_argument("--backup", type=Path, required=True, help="实验库外的新备份文件")
     adopt = s.add_parser("adopt", help="独立登记负责人明确批准并已合入主线的候补算法，保留自动裁决")
     adopt.add_argument("--round", required=True)
@@ -217,7 +218,7 @@ def execute(o):
             if cmd == "adopt":
                 receipt = adoption.transition(db, state, framework, o)
             else:
-                receipt = protocol.transition(db, state, framework, o.from_tip, o.backup)
+                receipt = protocol.transition(db, state, framework, o.from_tip, o.backup, o.seed_history)
             versioning.sync(db, state)
             project(db, state)
             dashboard.snapshot(db, state)

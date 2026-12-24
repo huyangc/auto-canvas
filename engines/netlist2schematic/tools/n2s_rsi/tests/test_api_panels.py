@@ -7,8 +7,9 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from n2s_judge.evidence import digest
 from n2s_judge.release import read
+from n2s_judge.evidence import digest
+from n2s_rsi.tests.legacy import policy31
 from n2s_rsi import admission, controller, guidance, model, readers, reading, run, solver, storage, vision
 
 
@@ -23,7 +24,7 @@ def pair(n):
     )
 
 
-def prediction(key, item, configs):
+def prediction(key, item, configs, *, policy=None):
     return dict(
         id=key,
         family=item["inputs"][0]["family"],
@@ -40,7 +41,10 @@ def render(bundle, numbers, folder):
         (folder / (n + ".png")).write_bytes((" ".join(order["images"])).encode())
 
 
-class Panels(unittest.TestCase):
+class Harness:
+    def policy(self):
+        return read(model.CONFIG)
+
     def setUp(self):
         s = self.stack = ExitStack()
         self.addCleanup(s.close)
@@ -50,7 +54,7 @@ class Panels(unittest.TestCase):
             "init",
             dict(
                 study=str(self.home),
-                env=dict(policy=read(model.CONFIG)),
+                env=dict(policy=self.policy()),
                 initial=dict(algorithm={"commit": "a"}, judge=model.judge_ref("r31")),
                 api_home=str(self.home),
             ),
@@ -87,6 +91,62 @@ class Panels(unittest.TestCase):
 
     def drive(self, cmd="run"):
         run.step(self.db, self.state, SimpleNamespace(command=cmd))
+
+
+class RatePanels(Harness, unittest.TestCase):
+    def test_only_primary_questions_in_both_lanes(self):
+        for axis, n, scope in (("algorithm", 1, "pilot"), ("algorithm", 2, "full"), ("judge", 24, "full")):
+            trial = self.register(axis, n, scope)
+            deck = reading.panel_for(self.db, trial)
+            self.assertEqual(readers.plan(trial)["calls"], 3 * n)
+            self.assertEqual(trial["review"]["controls"], 0)
+            for who, form in deck["keys"].items():
+                self.assertEqual(sorted(form), [f"{who}{i+1:03}" for i in range(n)])
+                self.assertEqual({q["id"] for q in form.values()}, set(deck["questions"]))
+            before = self.ask.call_count
+            self.drive()
+            self.assertEqual(self.ask.call_count - before, 3 * n)
+            self.assertEqual(trial["votes"]["counts"], {"T": n})
+            self.assertEqual(trial["outcome"], "pilot" if scope == "pilot" else "inconclusive")
+            if axis == "algorithm":
+                self.assertEqual(trial["votes"]["reasons"], ["no_decisive_pairs"])
+            else:
+                self.assertIn("small_blind_sample", trial["reasons"])
+            self.state = model.State(self.db)
+        self.assertEqual(len(self.state.spent), 24)
+
+    def test_r0015_counts_pass_without_controls_even_if_quantitative_direction_differs(self):
+        trial = self.register(n=44, scope="full")
+        deck = reading.panel_for(self.db, trial)
+
+        def answer(image, *, channel):
+            k, = readers.plan(trial)["unknown"]
+            entry = deck["keys"][k[0]][k]
+            self.assertEqual(image.decode(), " ".join(entry["images"]))
+            n = int(entry["id"])
+            vote = "T" if n >= 39 else "L" if entry["left"] == int(n < 33) else "R"
+            if k.startswith("C"):
+                vote = "U"
+            _, meta = self.reply(image, channel=channel)
+            return dict(vote=vote, reason="offline"), meta
+
+        self.ask.side_effect = answer
+        with patch.object(controller, "verify_all") as check, patch.object(self.state, "compatible"), \
+                patch.object(controller.evidence, "next_profile", return_value={}):
+            self.drive()
+            check.assert_called_once_with(self.db, self.state, deep=True, only=trial["id"])
+        self.assertEqual(self.ask.call_count, 132)
+        self.assertEqual(trial["votes"]["counts"], {"B": 33, "A": 6, "T": 5})
+        self.assertAlmostEqual(trial["votes"]["win_rate"], 33 / 39)
+        self.assertEqual(trial["outcome"], "promoted")
+        self.assertEqual(model.State(self.db).current["algorithm"], trial["candidate"])
+        self.assertEqual(admission.waiting(self.state), [])
+        readers.verify(self.db, trial, deck, api_only=True)
+
+
+class Panels(Harness, unittest.TestCase):
+    def policy(self):
+        return policy31()
 
     def synthetic_panel(self, trial, misses):
         deck = reading.panel_for(self.db, trial)

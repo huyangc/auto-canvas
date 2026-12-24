@@ -1,5 +1,5 @@
 {
-  "version": "dual-3.1",
+  "version": "dual-3.2",
   "baseline": "8372666ce62ae3bad37e2ca9eee38253ca8c8afe",
   "observer": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452",
   "sample_salt": "n2s-rsi-families-v1",
@@ -16,19 +16,17 @@
   },
   "algorithm": {
     "visual_admission": {
-      "repeat_questions": 10,
-      "identity_questions": 4,
-      "confirmation_limit": 1,
-      "pilot_min_share": 0.6
+      "pilot_min_share": 0.6,
+      "full_min_share": 0.75,
+      "denominator": "decisive"
     },
     "min_families": 12,
     "min_changed_fraction": 0.05,
     "min_changed_verdict_coverage": 0.3,
-    "min_decided_visual": 12,
     "max_adverse_family_fraction": 0.1,
-    "max_visual_loss_fraction": 0.25,
     "max_duration_ratio": 1.2,
-    "timing_sample": 10
+    "timing": "full_history",
+    "web": "diagnostic"
   },
   "judge": {
     "min_historical_net_gain": 2,
@@ -44,11 +42,10 @@
     "due_after_errors": 5
   },
   "visual": {
-    "min_repeat_rate": 0.8,
-    "max_disagreement": 0.3,
-    "min_reader_agreement": 0.7,
     "readers": "ABC",
     "calibration_interval": 6,
-    "calibration_size": 10
-  }
+    "calibration_size": 10,
+    "controls": false
+  },
+  "comparison": "signed_delta"
 }

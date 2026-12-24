@@ -107,14 +107,14 @@ class Coordination(unittest.TestCase):
     def test_early_error_review_never_shifts_fixed_rounds(self):
         s, db = self.state, self.db
 
-        def algorithm(mistakes, bad=False):
+        def algorithm(mistakes):
             s.start(db, "algorithm", "full", "illustrate direction", {"commit": "new"}, [])
             s.write(db, "screen", summary={"reasons": []})
             s.write(db, "review", receipt={}, families=[])
             for reader in "ABC":
                 s.write(db, "reader", form=reader, kind="AI")
-            reasons = ["reader_disagreement"] if bad else ["visual_regressions"]
-            s.write(db, "votes", summary=dict(kind="AI", miss=mistakes, reasons=reasons))
+            reasons = ["low_visual_win_rate"]
+            s.write(db, "votes", summary=dict(kind="AI", counts={"A": 10}, miss=mistakes, reasons=reasons))
             s.write(db, "close", outcome="inconclusive", reasons=reasons)
 
         def judge():
@@ -122,7 +122,7 @@ class Coordination(unittest.TestCase):
             s.write(db, "screen", summary={"reasons": ["decline"]})
             s.write(db, "close", outcome="rejected", reasons=["decline"])
 
-        algorithm(6, bad=True)
+        algorithm(0)
         self.assertFalse(s.due())
         algorithm(5)
         self.assertTrue(s.review_clock()["error_trigger"])

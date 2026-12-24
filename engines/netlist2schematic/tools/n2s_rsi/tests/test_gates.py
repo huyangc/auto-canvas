@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from n2s_judge import aggregate
-from n2s_judge.release import read
+from n2s_rsi.tests.legacy import policy31
 from n2s_rsi import admission, evidence, gates, model as m, reading, storage
 
 
@@ -50,12 +50,12 @@ def study_rows(n=30):
 def run_screen(rows, mult=1):
     both = {"A": {"seconds": 1, "status": "ok"}, "B": {"seconds": mult, "status": "ok"}}
     return gates.algorithm_screen(
-        rows, [both] * len(rows), read(m.CONFIG), {r["id"]: "data" for r in rows}
+        rows, [both] * len(rows), policy31(), {r["id"]: "data" for r in rows}
     )
 
 
 class Admission(unittest.TestCase):
-    policy = read(m.CONFIG)
+    policy = policy31()
 
     def plan(self, rows, *, target=None, mult=1):
         report = run_screen(rows, mult)
@@ -172,7 +172,7 @@ class Admission(unittest.TestCase):
 
 
 class Gates(unittest.TestCase):
-    policy = read(m.CONFIG)
+    policy = policy31()
 
     def test_unavailable_and_missing_are_not_wins(self):
         rows = study_rows()

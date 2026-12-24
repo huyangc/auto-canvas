@@ -13,7 +13,7 @@ from n2s_judge.material import compressed
 from n2s_judge.norms import band
 from n2s_judge.release import read
 
-from . import admission, gates, solver
+from . import admission, gates, runtime, solver
 from .model import METRICS, cohorts, fingerprint, rule
 
 
@@ -34,7 +34,9 @@ def studied(state, db, trial, configs):
         data = db.read(r["id"] + "/panel")
         for t in opinions:
             entry = data["questions"][t["id"]]
-            yield "seen-" + r["id"], scoring.coded("seen", t, entry["inputs"], configs)
+            yield "seen-" + r["id"], scoring.coded(
+                "seen", t, entry["inputs"], configs, policy=trial["policy"]
+            )
 
 
 def retrospective(state, db, trial):
@@ -54,7 +56,7 @@ def retrospective(state, db, trial):
             continue
         if any("conventions" in cfg for cfg in configs.values()):
             obs = archive.pair(state.study, db.home, name, trial_question, obs)
-        decision = scoring.coded(name, trial_question, obs, configs)
+        decision = scoring.coded(name, trial_question, obs, configs, policy=trial["policy"])
         panels[code].append(decision)
     for name, t in studied(state, db, trial, configs):
         panels[name].append(t)
@@ -62,7 +64,7 @@ def retrospective(state, db, trial):
 
     for name, t in calibration.prior_guards(db, state, trial, configs):
         panels[name].append(t)
-    return gates.judge_screen(panels, state.policy), panels
+    return gates.judge_screen(panels, trial["policy"]), panels
 
 
 def allowed_ids(state, requested, scope):
@@ -79,6 +81,8 @@ def allowed_ids(state, requested, scope):
         ids = balanced(population, state.policy["limits"]["pilot_size"], state.policy["sample_salt"])
     else:
         ids = balanced(population, len(population), state.policy["sample_salt"])
+    if state.policy["algorithm"].get("timing") == "full_history":
+        return ids, []
     timing = balanced(population, state.policy["algorithm"]["timing_sample"], "wall-clock")
     return ids, [] if scope == "pilot" else sorted(timing)
 
@@ -117,24 +121,36 @@ def summary(db, state, trial, *, execute=False, deep=False):
     from . import web
 
     policy = trial.get("policy", state.policy)
-    result = gates.algorithm_screen(rows, timings, policy, groups)
+    pilot = trial["scope"] == "pilot"
+    if policy["algorithm"].get("timing") == "full_history":
+        check(not tests, "unexpected extra timing run")
+        if not pilot:
+            timings = list(runtime.historical(db, trial, items, rows, timings))
+    result = gates.algorithm_screen(rows, timings, policy, groups, pilot=pilot)
     target = trial["meta"].get("target")
     if target:
         check(target == admission.target_cases(state.study, target["name"]), "changed topology scope")
     admission.screen(result, rows, trial, policy)
-    sample = web.selection(rows, state.policy["limits"])
-    report = web.check_batch(db, state, trial, sample) if execute else trial["screen"]["web"]
-    ok = web.validate(report, sample)
-    if deep:
-        replayed = web.check_batch(db, state, trial, sample)
-        check(
-            web.validate(replayed, sample) == ok
-            and [(r["id"], r["ok"], r.get("phase"), r.get("candidate")) for r in replayed["results"]]
-            == [(r["id"], r["ok"], r.get("phase"), r.get("candidate")) for r in report["results"]],
-            "native web verification changed",
-        )
-    if not ok:
-        result["reasons"].append("browser_sample_failed")
+    sample = web.selection(rows, policy["limits"])
+    if policy["algorithm"].get("web") == "diagnostic":
+        # The recorded observation is immutable. Deep verification re-audits native
+        # evidence, and never changes admission based on a fresh browser run.
+        report = web.observe(db, state, trial, sample) if execute else trial["screen"]["web"]
+        if not report["passed"]:
+            result.setdefault("warnings", []).append("browser_sample_failed")
+    else:
+        report = web.check_batch(db, state, trial, sample) if execute else trial["screen"]["web"]
+        ok = web.validate(report, sample)
+        if deep:
+            replayed = web.check_batch(db, state, trial, sample)
+            check(
+                web.validate(replayed, sample) == ok
+                and [(r["id"], r["ok"], r.get("phase"), r.get("candidate")) for r in replayed["results"]]
+                == [(r["id"], r["ok"], r.get("phase"), r.get("candidate")) for r in report["results"]],
+                "native web verification changed",
+            )
+        if not ok:
+            result["reasons"].append("browser_sample_failed")
     result["web"] = report
     observed = [r["conventions"] for r in rows if r.get("conventions")]
     result["conventions"] = {}

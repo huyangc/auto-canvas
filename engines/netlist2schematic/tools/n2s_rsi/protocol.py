@@ -1,4 +1,4 @@
-"""One journalled protocol change. Preserve all prior ballots, clocks and research pointers."""
+"""Journalled admission changes. Preserve all prior ballots, clocks and research pointers."""
 
 from __future__ import annotations
 
@@ -22,30 +22,41 @@ DUAL31 = (
 )
 
 
+DUAL31_OWNER = (
+    "e048c4f31ef81c9998474b43875f53d191f1109d",
+    "28c66f3921688078651ea5d951fa7347d11d167770d4e9616875955e6bfeb1e9",
+)
+POLICY31 = "9d505fd0a5364bb7c94d20f69559fe99df25da5fde9453e80487e1697395fa6f"
+
+
 def check_transition(state, data, previous):
     check(not state.active and not state.paused and not state.due()
           and state.completed % state.policy["visual"]["calibration_interval"] == 0,
           "wait for a closed review cycle")
+    new = data["policy"]
     check(
         data["from_tip"] == previous and data["contract"] == model.fingerprint(state.env)
-        and state.env["tool"] == PREVIOUS_TOOL and model.fingerprint(state.policy) == PREVIOUS_POLICY,
+        and valid(data["framework"]) and data["framework"] != state.framework,
         "different predecessor or prior contract",
     )
-    new = data["policy"]
-    check("visual_admission" in new["algorithm"], "missing admission policy")
-    old = {**new, "version": "dual-3.0", "algorithm": dict(new["algorithm"])}
-    old["algorithm"].pop("visual_admission")
-    check(
-        new == read(model.CONFIG) and new["version"] == "dual-3.1" and old == state.policy
-        and valid(data["framework"]) and data["framework"] != state.framework
-        and ((data["framework"], data["tool"]) == DUAL31 or data["tool"] == model.source_id()),
-        "not a pinned admission-only change",
-    )
+    if new["version"] == "dual-3.1":
+        # Only replay the already sealed transition. Never upgrade to a legacy tool.
+        check(state.env["tool"] == PREVIOUS_TOOL and model.fingerprint(state.policy) == PREVIOUS_POLICY
+              and model.fingerprint(new) == POLICY31 and (data["framework"], data["tool"]) == DUAL31,
+              "not the original dual-3.1 change")
+        return
+    from . import calibration
+
+    check(model.fingerprint(state.policy) == POLICY31
+          and (state.framework, state.env["tool"]) in (DUAL31, DUAL31_OWNER)
+          and not calibration.due(state), "different predecessor or incomplete calibration")
+    check(new == read(model.CONFIG) and new["version"] == "dual-3.2"
+          and data["tool"] == model.source_id(), "not the registered admission change")
 
 
-def transition(db, state, framework, tip, backup):
+def transition(db, state, framework, tip, backup, seed_history=None):
     """Reproduce the previous verdicts before appending anything. No API or new experiments."""
-    from . import controller
+    from . import controller, runtime
 
     check(db.tip == tip, "journal changed since the requested transition")
     data = dict(
@@ -64,11 +75,12 @@ def transition(db, state, framework, tip, backup):
         check(str(db.home.resolve()) == state.init["tracking"]["home"], "use the original lab")
     Git().revisions([(state.framework, framework)], framework=True)
     controller.verify_all(db, state)
+    timings = runtime.import_seed_times(db, state, seed_history)
     path = backup.resolve()
     check(not path.is_relative_to(db.home) and not path.is_relative_to(model.ROOT),
           "backup must be outside the lab and code")
     receipt = db.backup(path)
     check(receipt["tip"] == tip, "backup is from a different journal")
-    db.record("protocol", data)
+    db.record("protocol", data, files=timings)
     state.apply(db.events[-1])
     return receipt

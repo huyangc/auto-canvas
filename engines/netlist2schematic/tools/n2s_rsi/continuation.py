@@ -84,9 +84,11 @@ def cases(old, rid, items, home, policy):
             "missing or damaged promoted output " + key,
         )
         # No previous A, comparison, judge label, user answer, model vote or intermediate.
-        yield "seed/cases/" + key, dict(
-            row={k: row[k] for k in ("status", "id", "n", "B")}, native=original["native"]
-        )
+        entry = dict(row={k: row[k] for k in ("status", "id", "n", "B")}, native=original["native"])
+        if policy["algorithm"].get("timing") == "full_history":
+            clock = original["duration"]["B"]
+            entry["duration"] = {"B": {k: clock[k] for k in ("status", "seconds")}}
+        yield "seed/cases/" + key, entry
 
 
 def verify(db, state, *, deep):
