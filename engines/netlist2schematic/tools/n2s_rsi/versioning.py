@@ -110,8 +110,11 @@ def build(git, db, state):
     ]
     inherited = list(zip([state.policy["baseline"], *chain], chain))
     tasks = git.revisions([*inherited, *revisions])
-    if state.framework != root:
-        tasks.update(git.revisions([(root, state.framework)], framework=True))
+    frames = [root] + [e["data"]["framework"] for e in journal(db) if e["op"] in {"protocol", "adopt"}]
+    require(frames[-1] == state.framework, "wrong_framework_chain")
+    if len(frames) > 1:
+        tasks.update(git.revisions(zip(frames, frames[1:]), framework=True))
+    frame = root
     tag_at = {}
     ref = "refs/n2s-rsi/history/" + name(db)
     last = root
@@ -135,14 +138,20 @@ def build(git, db, state):
                         stream += b"D " + path + b"\n"
                     else:
                         stream += b"M " + mode + b" " + oid + b" " + path + b"\n"
-        if change:
-            parent, candidate, reverse = change
-            key = (parent, candidate)
-            if parent == candidate:
-                tasks[key] = []
+        deltas = [change] if change else []
+        next_frame = files["current.json"]["framework"]
+        if frame != next_frame and files["current.json"]["event"] == "adopt":
+            deltas.append((frame, next_frame, False))
+        frame = next_frame
+        # fast-import requires all parent declarations before the first file operation.
+        for _, candidate, _ in deltas:
             if candidate not in linked:
                 stream += f"merge {candidate}\n".encode("ascii")
                 linked.add(candidate)
+        for parent, candidate, reverse in deltas:
+            key = (parent, candidate)
+            if parent == candidate:
+                tasks[key] = []
             for path, old, new in tasks[key]:
                 mode, oid = old if reverse else new
                 if mode == b"000000":

@@ -178,6 +178,7 @@ class State:
         self.current = init["initial"]
         self.runs = {}
         self.stack = []
+        self.owner_decisions = {}
         origin = init.get("continuation", {})
         self.seen = set(origin.get("seen", ()))
         self.spent = set(origin.get("spent", ()))
@@ -208,6 +209,17 @@ class State:
         d = e["data"]
         op = e["op"]
         from . import calibration
+
+        if op == "adopt":
+            from . import adoption
+
+            trial = adoption.validate(self, d, e["prev"])
+            self.env = {**self.env, "tool": d["tool"]}
+            self.framework = d["framework"]
+            self.current = {**self.current, "algorithm": trial["candidate"]}
+            self.owner_decisions[trial["id"]] = {"review": d["review"], "release": d["release"]}
+            self.stack.append(trial["id"])
+            return
 
         if op == "protocol":
             from . import protocol
@@ -520,6 +532,7 @@ class State:
             rounds=len(self.runs),
             outcomes=dict(Counter(r["outcome"] for r in self.runs.values() if "outcome" in r)),
             current=self.current,
+            owner_adoption=self.owner_decisions.get(self.current.get("algorithm", {}).get("basis")),
             reviewed_families=len(self.seen),
             confirmation_families=len(self.spent),
             judge_due=self.due(),

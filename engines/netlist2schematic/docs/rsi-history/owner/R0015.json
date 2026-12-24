@@ -1,0 +1,11 @@
+{
+  "algorithm": "77f94be53d95b807f65b3c936eb9247e2e883618",
+  "contract": "9b95bc4fc3c8e6789f1bd00533e8b63e56667684ac17c534fc362fecdafc1a92",
+  "framework": "e048c4f31ef81c9998474b43875f53d191f1109d",
+  "framework_before": "b26232aec3d876e032707af7e5fb7198a19ddc66",
+  "from_tip": "de36430ade849e278531789c28f7f573f0d91b1860e263afc126101ff6350a1f",
+  "release": "b367e73824ae9b351ed1f9803291b47eaa50a9e3",
+  "review": "R0017",
+  "round": "R0015",
+  "tool": "28c66f3921688078651ea5d951fa7347d11d167770d4e9616875955e6bfeb1e9"
+}

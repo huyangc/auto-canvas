@@ -1,13 +1,13 @@
 {
   "active": {
-    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "algorithm": "77f94be53d95b807f65b3c936eb9247e2e883618",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
-  "checkout": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
-  "created": "2026-12-24T04:16:00+00:00",
-  "event": "close",
-  "evidence": "de36430ade849e278531789c28f7f573f0d91b1860e263afc126101ff6350a1f",
-  "framework": "b26232aec3d876e032707af7e5fb7198a19ddc66",
-  "round": "R0017"
+  "checkout": "77f94be53d95b807f65b3c936eb9247e2e883618",
+  "created": "2026-12-24T05:25:38+00:00",
+  "event": "adopt",
+  "evidence": "6a61d3d737eb0de505d863c042d65062a83c005292b4ee3d8b3c22748d1162f8",
+  "framework": "e048c4f31ef81c9998474b43875f53d191f1109d",
+  "round": "R0015"
 }

@@ -11,7 +11,7 @@ from n2s_judge.evidence import packed
 from . import model, vision
 from .version_git import public, require, valid
 
-BOUNDARIES = {"init", "start", "close", "rollback", "calibrate", "protocol"}
+BOUNDARIES = {"init", "start", "close", "rollback", "calibrate", "protocol", "adopt"}
 FOLDER = model.ENGINE_PATH + "/docs/rsi-history"
 
 
@@ -128,6 +128,8 @@ def overview(current, checkout, rows, calibrations, at):
             axis = "算法" if item["axis"] == "algorithm" else "裁判"
             scope = {"full": "正式", "pilot": "先导", "confirm": "复核"}[item["scope"]]
             result = "已回退" if item.get("reverted") else labels[item.get("outcome")]
+            if item.get("owner_review") and not item.get("reverted"):
+                result += f" · [人工选用](owner/{rid}.json)"
             lines.append(
                 f"| [{rid}](rounds/{rid}.json) | {axis} | {scope} | `{v['algorithm'][:10]}` "
                 f"| [{v['judge_id'][:10]}](rules/{v['judge_id']}.json) | {result} |"
@@ -185,6 +187,17 @@ def snapshots(db, state):
                 files["study.json"]["reserve"] = {
                     k: state.init["reserve"][k] for k in ("original", "extra", "sha256")
                 }
+        elif op == "adopt":
+            trial = state.runs[rid]
+            require(current == trial["before"], "wrong_research_baseline")
+            change = (current["algorithm"]["commit"], trial["candidate"]["commit"], False)
+            current = {**current, "algorithm": trial["candidate"]}
+            framework = d["framework"]
+            tag = f"owner/{rid}"
+            subject = f"{rid} owner selection after {d['review']}"
+            files[f"owner/{rid}.json"] = d
+            require(rid in rows and d["review"] in rows, "missing_adoption_history")
+            rows[rid] = dict(rows[rid], owner_review=d["review"])
         elif op == "protocol":
             subject = "adopt " + d["policy"]["version"]
             change = (framework, d["framework"], False)

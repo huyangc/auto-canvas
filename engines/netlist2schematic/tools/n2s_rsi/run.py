@@ -31,6 +31,14 @@ def parser():
     upgrade = s.add_parser("upgrade", help="复核旧账本、备份并登记仅对后续生效的算法晋级协议")
     upgrade.add_argument("--from-tip", required=True, help="升级前已核验的账本标识")
     upgrade.add_argument("--backup", type=Path, required=True, help="实验库外的新备份文件")
+    adopt = s.add_parser("adopt", help="独立登记负责人明确批准并已合入主线的候补算法，保留自动裁决")
+    adopt.add_argument("--round", required=True)
+    adopt.add_argument("--review", required=True)
+    adopt.add_argument("--algorithm", required=True)
+    adopt.add_argument("--release", required=True)
+    adopt.add_argument("--from-tip", required=True)
+    adopt.add_argument("--backup", required=True, type=Path)
+    adopt.add_argument("--owner-approved", required=True, action="store_true")
     init = s.add_parser("init", help="登记原始研究和版本")
     init.add_argument("--study", type=Path, required=True)
     init.add_argument("--from-lab", type=Path, help="只读承接上一库最后晋级的算法及其已验收成品")
@@ -202,10 +210,14 @@ def execute(o):
             return [guidance.report(r) for r in state.runs.values()]
         if cmd == "backup":
             return db.backup(o.target.resolve())
-        if cmd == "upgrade":
-            from n2s_rsi import protocol
+        if cmd in ("upgrade", "adopt"):
+            from n2s_rsi import adoption, protocol
 
-            receipt = protocol.transition(db, state, controller.preflight(), o.from_tip, o.backup)
+            framework = controller.preflight()
+            if cmd == "adopt":
+                receipt = adoption.transition(db, state, framework, o)
+            else:
+                receipt = protocol.transition(db, state, framework, o.from_tip, o.backup)
             versioning.sync(db, state)
             project(db, state)
             dashboard.snapshot(db, state)
