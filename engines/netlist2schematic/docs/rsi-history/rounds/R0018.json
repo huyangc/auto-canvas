@@ -1,4 +1,9 @@
 {
+  "after": {
+    "algorithm": "77f94be53d95b807f65b3c936eb9247e2e883618",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "77f94be53d95b807f65b3c936eb9247e2e883618",
@@ -6,15 +11,68 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "confirm": null,
+  "finished": "2026-12-24T13:24:50+00:00",
   "from_pilot": null,
   "hypothesis": "把多端信号树分叉点与相邻支线一起改接到同一条直干线。保持器件和固定出线，消除多次折返，不增加线长、折角或交叉。重点检查复杂支路是否更易追踪。",
   "id": "R0018",
+  "metrics": {
+    "api": {
+      "attempted": 33,
+      "declined": 0,
+      "input_tokens": 59334,
+      "output_tokens": 12796,
+      "received": 33,
+      "unconfirmed_attempts": 0
+    },
+    "changed": 11,
+    "completed_cases": 18,
+    "decisive": 11,
+    "errors": 0,
+    "gains": {
+      "A": 1,
+      "B": 10,
+      "tie": 7
+    },
+    "kind": "AI",
+    "paired": 18,
+    "required_share": 0.6,
+    "target": null,
+    "timing": {
+      "baseline": null,
+      "current": {
+        "invalid": 0,
+        "maximum": 23.140000000130385,
+        "mean": 7.648444444458518,
+        "n": 18,
+        "p95": 23.140000000130385,
+        "total": 137.67200000025332
+      },
+      "history": null,
+      "mode": "pilot",
+      "n": 0,
+      "proposed": 137.67200000025332,
+      "ratio": null,
+      "registered": 18
+    },
+    "timing_ratio": null,
+    "visual": {
+      "A": 2,
+      "B": 9
+    },
+    "warnings": [],
+    "web_passed": true,
+    "win_rate": 0.8181818181818182
+  },
+  "outcome": "pilot",
   "proposed": {
     "algorithm": "4b8d60d861f3d54ce86fec298744218254c31c5b",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "protocol": "dual-3.2",
+  "reasons": [
+    "too_few_changed_families"
+  ],
   "registration": "69b5894259798eeb22be713d1ebb9dd7ad788ad6d38b7ddfde14662846c6731e",
   "scope": "pilot",
   "started": "2026-12-24T13:14:44+00:00",

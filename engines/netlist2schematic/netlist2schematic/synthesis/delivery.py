@@ -161,9 +161,6 @@ def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, block
             if contact is not None and not (names and
                     occupied_ports(c, contact[1], contact[6][0], names) - clear):
                 finished, summary = contact, None
-            gathered = _gather_branches(c, finished, check, budget, reserve, log)
-            if gathered is not None:
-                finished, summary = gathered, None
         if summary is None and policy != "off":
             # Preserve the validated final channels. A second cleanup might
             # erase an interface slot or repeat a rejected shortcut.
@@ -174,46 +171,6 @@ def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, block
         log["polish_seconds"] = round(perf_counter() - start, 5)
         return finished, summary
     return None
-
-
-def _gather_branches(c, current, check, budget, reserve, log):
-    """Take a collector only if the complete, presentable drawing survives."""
-    if "supply_corridor" in current[5] or budget.remaining(reserve) <= .06:
-        return None
-    from .entry_tracks import formal_names, occupied_ports
-    from .trace_lanes import refine
-
-    end = perf_counter() + min(.42, budget.remaining(reserve))
-    session = None
-    nets = []
-    try:
-        for name, alternative in refine(c, current[1], current[6], end):
-            nets.append(name)
-            session = alternative
-    except FAILURES as exc:
-        if exc.diagnostics.get("reason") == "power_connections":
-            raise
-        log["collector_stop"] = exc.diagnostics.get("reason", "deadline")
-    if session is None or budget.remaining(reserve) <= .03:
-        return None
-    names = formal_names(c)
-    if (occupied_ports(c, current[1], session[0], names)
-            - occupied_ports(c, current[1], current[6][0], names)):
-        return None
-    data = deepcopy(current[5])
-    data.pop("_candidate_cleanup", None)
-    data["branch_collectors"] = dict(
-        version="fork-lanes-v1", nets=nets, before=current[6][1], after=session[1],
-        prior=data.pop("route_simplification", None))
-    revised = package(c, (*current[1:5], data), session)
-    if check:
-        result = check(revised)
-        log.setdefault("presentation", []).append(result)
-        risk = result.get("assignment") or {}
-        if result["status"] != "valid" or risk.get("far") or risk.get("ambiguous"):
-            log["collector_stop"] = "presentation"
-            return None
-    return revised
 
 
 def _reserve_entry(c, current, check, budget, reserve, log):
