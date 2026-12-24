@@ -957,3 +957,14 @@ repository checker. An upstream update must reconcile these local additions.
 | `tools/n2s_rsi/web.py` | Local addition |
 | `tools/n2s_rsi/web_batch.cjs` | Local addition |
 | `tools/rsi_measure.py` | Local addition |
+
+## T300 contact alignment after routing
+
+The R0015 generator change derives contact positions from incident pin directions and keeps the existing placement safeguards. The optional search uses remaining time and skips fixed devices, protected frames and unsupported grids. It keeps the validated result if the alternative increases length, bends or crossings, fails presentation checks or misses its deadline. The search does not run with cleanup disabled.
+
+| Path | Change |
+| --- | --- |
+| `netlist2schematic/synthesis/contact_islands.py` | Move mutually constrained contacts as a unit and validate the entire resulting net geometry. |
+| `netlist2schematic/synthesis/delivery.py` | Check the optional proposal after cleanup and retain the existing routed drawing when a gate fails. |
+| `netlist2schematic/synthesis/port_seats.py` | Project eligible terminals onto actual pin axes and evaluate moves against the delivered drawing. |
+| `tests/test_port_seats.py` | Exercise connected strips, paired arms, fixed guides, clearance, deadlines and presentation vetoes. |

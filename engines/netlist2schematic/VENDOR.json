@@ -2923,8 +2923,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "2dc25cec7c77b692959dc5c1b6bc047f2bd92c42936d0a919a9b513224c0f38c",
-        "task": "T285; T298",
+        "sha256": "17f7af69b803014e9555d904de7b829834197afbe0a9ada678c64d3407720d27",
+        "task": "T285; T298; T300",
         "added": true
       }
     },
@@ -6444,7 +6444,34 @@
     "tools/structure_gallery_cases.py": {
       "sha256": "75e46f31eebf5bf57ae2e14b498623fd29c2b13e281155aebb3b86a308e8dac8",
       "upstreamBlob": "0bba9d16d032e5245e59278f0b7c7ed6617cfff8"
+    },
+    "netlist2schematic/synthesis/contact_islands.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "3e5ff44ba5076fd4286eb99a9235ee03b65333d976e886a52f4b6f96c0df68cd",
+        "task": "T300",
+        "added": true
+      }
+    },
+    "netlist2schematic/synthesis/port_seats.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "db4585ff3991141c6114c767b67c2813a7b00d6d835abbc07e1de1ebd72ea0ee",
+        "task": "T300",
+        "added": true
+      }
+    },
+    "tests/test_port_seats.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "a14d75b0dc450ce77fc6de7cc588415e6eb851e5f946186bf71ef6a59e649cc7",
+        "task": "T300",
+        "added": true
+      }
     }
   },
-  "localChangesSha256": "3a3aadeb82c3d81cfe0b83f7ec7695efd934f5a4534ad1465fb55b74e70d4653"
+  "localChangesSha256": "a902625212aa329f72f2b190e91b64269cdb8e9516dc412324b9da7472a555e6"
 }
