@@ -1,0 +1,135 @@
+{
+  "active": {
+    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "after": "R0015",
+  "human": "pending",
+  "name": "C0001",
+  "rounds": [
+    {
+      "id": "R0003",
+      "metrics": {
+        "changed": 38,
+        "completed_cases": 602,
+        "errors": 0,
+        "gains": {
+          "A": 1,
+          "B": 10,
+          "review": 25,
+          "tie": 557,
+          "unknown": 9
+        },
+        "paired": 602,
+        "timing_ratio": 0.9911446135927383,
+        "web_passed": null
+      },
+      "outcome": "rejected"
+    },
+    {
+      "id": "R0005",
+      "metrics": {
+        "changed": 31,
+        "completed_cases": 602,
+        "errors": 0,
+        "gains": {
+          "B": 3,
+          "review": 24,
+          "tie": 566,
+          "unknown": 9
+        },
+        "paired": 602,
+        "timing_ratio": 1.012598972333665,
+        "web_passed": null
+      },
+      "outcome": "rejected"
+    },
+    {
+      "id": "R0008",
+      "metrics": {
+        "changed": 45,
+        "completed_cases": 602,
+        "errors": 0,
+        "gains": {
+          "B": 12,
+          "review": 33,
+          "tie": 548,
+          "unknown": 9
+        },
+        "paired": 602,
+        "timing_ratio": 0.9957078409465658,
+        "web_passed": null
+      },
+      "outcome": "rejected"
+    },
+    {
+      "id": "R0011",
+      "metrics": {
+        "changed": 34,
+        "completed_cases": 602,
+        "errors": 0,
+        "gains": {
+          "B": 13,
+          "review": 21,
+          "tie": 559,
+          "unknown": 9
+        },
+        "paired": 602,
+        "timing_ratio": 0.9914373536194031,
+        "web_passed": null
+      },
+      "outcome": "rejected"
+    },
+    {
+      "id": "R0013",
+      "metrics": {
+        "changed": 38,
+        "completed_cases": 602,
+        "errors": 0,
+        "gains": {
+          "B": 5,
+          "review": 33,
+          "tie": 555,
+          "unknown": 9
+        },
+        "paired": 602,
+        "timing_ratio": 0.9988303879905042,
+        "web_passed": null
+      },
+      "outcome": "rejected"
+    },
+    {
+      "id": "R0015",
+      "metrics": {
+        "api": {
+          "attempted": 156,
+          "declined": 0,
+          "input_tokens": 280488,
+          "output_tokens": 143906,
+          "received": 156,
+          "unconfirmed_attempts": 0
+        },
+        "changed": 45,
+        "completed_cases": 602,
+        "errors": 0,
+        "gains": {
+          "B": 15,
+          "review": 30,
+          "tie": 548,
+          "unknown": 9
+        },
+        "kind": "AI",
+        "paired": 602,
+        "timing_ratio": 0.9934076800636178,
+        "visual": {
+          "A": 6,
+          "B": 33,
+          "T": 5
+        },
+        "web_passed": null
+      },
+      "outcome": "inconclusive"
+    }
+  ]
+}

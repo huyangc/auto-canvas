@@ -1,18 +1,49 @@
 {
+  "after": {
+    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "judge",
   "before": {
     "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
+  "finished": "2026-12-24T00:26:07+00:00",
   "from_pilot": null,
   "hypothesis": "既有工程师偏好对分支中轴较敏感。单个附件靠近端口，可能会打散成对支路。将附件就近权重中的一点转给支路对齐，检验能否减少这类误判，同时维持对真实连接的判断覆盖。保持其余规则与全部门槛不变。",
   "id": "R0016",
+  "metrics": {
+    "api": {
+      "attempted": 168,
+      "declined": 0,
+      "input_tokens": 302064,
+      "output_tokens": 186980,
+      "received": 168,
+      "unconfirmed_attempts": 0
+    },
+    "completed_cases": 0,
+    "kind": "AI",
+    "net_gain": 2,
+    "primary_families": 178,
+    "visual": {
+      "A": 22,
+      "B": 24,
+      "T": 2
+    }
+  },
+  "outcome": "inconclusive",
   "proposed": {
     "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
     "judge": "C01-trunk-over-distance",
     "judge_id": "3734e588b43118069ad4ef813e19a1f829e49166e23f0e655ab999c7ea46cd1c"
   },
+  "reasons": [
+    "insufficient_confirmation_agreement",
+    "no_confirmed_gain",
+    "direction_bias"
+  ],
   "registration": "050acc823199ff7f97b76645e8d930f57f4b7e4c8de41bff636023333711dc0a",
   "scope": "full",
   "started": "2026-12-23T22:59:02+00:00",
