@@ -5,13 +5,13 @@ from copy import deepcopy
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from n2s_judge.release import read
+from n2s_rsi.tests.legacy import policy31
 from n2s_rsi import adoption, model, version_records
 
 
 class OwnerSelection(unittest.TestCase):
     def setUp(self):
-        env = dict(policy=read(model.CONFIG), tool="old", registration="a" * 64)
+        env = dict(policy=policy31(), tool="old", registration="a" * 64)
         initial = dict(algorithm=dict(basis="seed", commit="a" * 40), judge=model.judge_ref("r31"))
         init = dict(study=".", env=env, framework="f" * 40, api_home="lab", initial=initial)
         self.db = SimpleNamespace(events=[dict(op="init", data=init)], tip="tip")

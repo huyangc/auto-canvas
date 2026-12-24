@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-from n2s_judge.release import read
+from n2s_rsi.tests.legacy import policy31
 from n2s_rsi import model, reading, readers, storage, vision, gates
 
 
@@ -38,7 +38,7 @@ class VisualContracts(unittest.TestCase):
             self.assertEqual(send.call_count, 6)
 
     def test_bad_controls_cannot_win_by_majority(self):
-        settings = read(model.CONFIG)
+        settings = policy31()
         row = dict(
             id="key",
             family="f",
@@ -67,7 +67,7 @@ class VisualContracts(unittest.TestCase):
                 "init",
                 dict(
                     study=d,
-                    env=dict(policy=read(model.CONFIG)),
+                    env=dict(policy=policy31()),
                     initial=dict(algorithm={"commit": "a"}, judge=model.judge_ref("r31")),
                 ),
             )

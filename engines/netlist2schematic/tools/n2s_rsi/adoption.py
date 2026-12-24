@@ -13,7 +13,9 @@ def validate(state, data, tip):
     check(data["from_tip"] == tip and data["contract"] == model.fingerprint(state.env)
           and data["framework_before"] == state.framework and valid(data["framework"])
           and valid(data["release"]) and valid(data["algorithm"])
-          and data["tool"] == model.source_id(), "decision contract changed")
+          and state.policy["version"] == "dual-3.1"
+          and ((data["framework"], data["tool"]) == protocol.DUAL31_OWNER
+               or data["tool"] == model.source_id()), "decision contract changed")
     rid, review = data["round"], data["review"]
     check(rid in state.runs and review in state.runs and rid not in state.owner_decisions
           and review == next(reversed(state.runs)), "expected the latest unused confirmation")

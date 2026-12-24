@@ -204,6 +204,22 @@ def validate(report, pick):
     )
 
 
+def observe(db, state, trial, sample):
+    """A browser failure is reportable even when the checker cannot start."""
+    started = time.monotonic()
+    try:
+        report = check_batch(db, state, trial, sample)
+        return dict(report, passed=validate(report, sample))
+    except Exception as exc:
+        # Limit the exception boundary to the optional web adapter. In particular, the
+        # native audit and ledger checks run separately and cannot be suppressed here.
+        return dict(
+            mode="native-batch", passed=False, seconds=round(time.monotonic() - started, 3),
+            error=type(exc).__name__,
+            results=[dict(id=k, engine=sha, phase="checker", ok=False) for k, sha in sample],
+        )
+
+
 def quick(db, state, rid=None):
     items = model.cohorts(state.study)
     if rid:
@@ -225,5 +241,7 @@ def quick(db, state, rid=None):
             if not t.get("failure")
         ]
     pick = selection(rows, state.policy["limits"])
+    if state.policy["algorithm"].get("web") == "diagnostic":
+        return observe(db, state, r, pick)
     result = check_batch(db, state, r, pick)
     return dict(passed=validate(result, pick), **result)

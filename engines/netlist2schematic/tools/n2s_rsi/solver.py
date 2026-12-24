@@ -290,10 +290,10 @@ def baseline(db, study, ref, item, path):
     return a
 
 
-def pair(key, a, b, cfg):
+def pair(key, a, b, cfg, *, policy=None):
     delivery.check_run(a, b, experiment=True)
     before, after = [card(x.observation, cfg) for x in (a, b)]
-    d = paired(before, after, cfg)
+    d = paired(before, after, cfg, policy=policy)
     check(
         d["audited"] and before["policy"] == after["policy"] == cfg["id"],
         "incompatible or unverified result",
@@ -309,7 +309,7 @@ def pair(key, a, b, cfg):
         same=same,
         metadata_only=same and not exact,
         comparison=d,
-        conventions=scoring.report(a.observation, b.observation),
+        conventions=scoring.report(a.observation, b.observation, policy=policy),
     )
     for side, score, artifact in (("A", before, a), ("B", after, b)):
         row[side] = aggregate.reduced(
@@ -350,7 +350,7 @@ def generate(db, state, item, runner, old_runner=None):
             return dict(row={**failure, "issue": result["issue"]}, duration=timings)
         try:
             other = extend(other, path.read_bytes(), [decoded(x) for x in files])
-            row = pair(key, base, other, cfg)
+            row = pair(key, base, other, cfg, policy=trial["policy"])
         except (ValueError, KeyError, TypeError) as exc:
             return dict(
                 row={**failure, "status": "incomparable", "issue": str(exc)[:360]}, duration=timings

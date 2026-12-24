@@ -45,6 +45,9 @@ def measure(trial):
             timing_ratio=screen["timing"]["ratio"],
             web_passed=(screen.get("web") or {}).get("passed"),
         )
+        if trial.get("protocol") == "dual-3.2":
+            out.update(timing=screen["timing"], warnings=screen.get("warnings", []),
+                       target=screen.get("target"))
         if trial.get("protocol") == "dual-3.1" and screen.get("web"):
             web = screen["web"]["results"]
             out.update(
@@ -55,6 +58,9 @@ def measure(trial):
         out.update(net_gain=screen["net_gain"], primary_families=screen["primary_families"])
     if "votes" in trial:
         out.update(visual=trial["votes"]["counts"], kind=trial["reader_kind"])
+        if trial.get("protocol") == "dual-3.2" and trial["axis"] == "algorithm":
+            out.update(win_rate=trial["votes"]["win_rate"], decisive=trial["votes"]["clear"],
+                       required_share=trial["votes"]["required_share"])
     if trial.get("api"):
         from .readers import usage
 
@@ -82,6 +88,25 @@ def checkpoint(number, rounds, current, human=None):
             f"| {m.get('changed', '—')} | {m.get('errors', '—')} | {t} |"
         )
     lines += ["", "用时比为新版本耗时除以参照版本耗时。成品有变化只统计差异，不代表视觉改善。", ""]
+    if any(r["metrics"].get("timing", {}).get("mode") == "full_history" for r in rounds):
+        lines += [
+            "全量时间按相同电路与历史成品对应。胜率只统计明确胜负。网页抽检仅记录。",
+            "",
+            "| 轮次 | 历史均值 (秒) | 本轮均值 (秒) | 新胜 / 旧胜 | 胜率 | 网页抽检 |",
+            "| --- | ---: | ---: | ---: | ---: | --- |",
+        ]
+        for row in rounds:
+            m = row["metrics"]
+            t = m.get("timing", {})
+            if t.get("mode") != "full_history":
+                continue
+            means = ["—" if t[k]["mean"] is None else f"{t[k]['mean']:.3f}" for k in ("history", "current")]
+            counts = m.get("visual")
+            votes = f"{counts.get('B', 0)} / {counts.get('A', 0)}" if counts else "—"
+            rate = "—" if m.get("win_rate") is None else f"{m['win_rate']:.1%}"
+            web = {True: "通过", False: "未通过", None: "—"}[m.get("web_passed")]
+            lines.append(f"| {row['id']} | {means[0]} | {means[1]} | {votes} | {rate} | {web} |")
+        lines.append("")
     if human is None:
         info["human"] = "pending"
         lines.append("等待人工校准。")
@@ -221,7 +246,7 @@ def snapshots(db, state):
                 "started": trial["started"],
                 "total_cases": len(trial["cases"]),
             }
-            if trial.get("protocol") == "dual-3.1":
+            if trial.get("protocol") in ("dual-3.1", "dual-3.2"):
                 summary.update(
                     protocol=trial["protocol"], confirm=trial["meta"].get("confirm"),
                     target=trial["meta"].get("target", {}).get("name"),

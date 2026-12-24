@@ -666,7 +666,7 @@
           (m.completed || m.unknown.length
             ? 'API 已收到 ' + m.completed + ' / ' + m.calls + '，待核对 ' + m.unknown.length + ' 次。'
             : (d.visual_readers.automatic ? '自动 API，' : '手动模式，') +
-              '三份含控制题共 ' + m.calls + ' 次。') +
+              (p.visual.controls === false ? '三份共 ' : '三份含控制题共 ') + m.calls + ' 次。') +
           (n.api_error || '') + (n.guide || ''),
       )
     }
@@ -724,7 +724,10 @@
         line(el, '沿用 ' + r.confirmation_of + ' 的原成品及配对计时。仅统计本次重新盲评的票数。')
       if (r.target)
         line(el, '预登记范围 ' + r.target.name + ' · ' + r.target.affected + ' / ' + r.target.families + ' 个适用族有变化。')
-      if (r.win_rate != null) {
+      if (r.required_share != null) {
+        line(el, '明确胜负 ' + r.decisive + ' 对 · 新版胜率 ' +
+          (r.win_rate == null ? '无法计算' : pct(r.win_rate)) + ' · 要求至少 ' + pct(r.required_share))
+      } else if (r.win_rate != null) {
         line(el, '明确偏好中的新版胜率 ' + pct(r.win_rate) + ' · 翻转一致 ' +
           Object.entries(r.repeat_checks).map(([k, value]) => k + ' ' + value.join('/')).join('　'))
       }
@@ -796,7 +799,8 @@
         const results = r.web.results
         line(
           el,
-          '网页抽检　' +
+          (r.web_passed == null ? '网页抽检　' : '网页抽检（仅记录）' +
+            (r.web_passed ? '' : ' 未通过 ') + '　') +
             results.filter((x) => x.ok).length +
             ' / ' +
             results.length +
@@ -804,7 +808,14 @@
             results.map((x) => x.id + (x.ok ? ' ✓' : ' × ' + x.phase)).join('　'),
         )
       }
-      if (r.timing_ratio != null) line(el, '同机配对耗时为基线的 ' + pct(r.timing_ratio) + '。')
+      if (r.timing?.mode === 'full_history') {
+        const t = r.timing
+        line(el, '全量历史对照 ' + t.n + ' / ' + t.registered +
+          (t.ratio == null ? ' · 耗时记录不完整' : ' · 平均用时为历史基线的 ' + pct(t.ratio)))
+        table(el, ['版本', '均值 / 秒', 'P95 / 秒', '最大 / 秒', '总计 / 秒', '无效'],
+          [t.history, t.current].map((x, i) => [i ? '新版' : '历史基线',
+            ...[x.mean, x.p95, x.maximum, x.total].map(v => v == null ? '—' : v.toFixed(2)), x.invalid]))
+      } else if (r.timing_ratio != null) line(el, '同机配对耗时为基线的 ' + pct(r.timing_ratio) + '。')
       if (r.conventions?.A) {
         table(
           el,
@@ -906,21 +917,32 @@
     const con = $('conditions'),
       a = p.algorithm,
       j = p.judge
-    line(
-      con,
-      '算法循环固定裁判。完整回归要求全部成品可比，退步族不超过 ' +
-        pct(a.max_adverse_family_fraction) +
-        '，网页抽检通过，同机耗时比不超过 ' +
-        a.max_duration_ratio +
-        '。独立读图至少有 ' +
-        a.min_decided_visual +
-        ' 个明确结论。',
-    )
-    if (a.visual_admission)
-      line(con, '规则裁判弃权或统计证据偏弱时，仍可由可靠盲评决定。正式算法轮每位读图者需通过至少 ' +
-        Math.ceil(p.visual.min_repeat_rate * a.visual_admission.repeat_questions) + ' / ' +
-        a.visual_admission.repeat_questions + ' 道翻转题。方向冲突或仅翻转不稳定的优势方案可独立复核一次。')
-    else line(con, '图族收益区间下限须大于零，来源和规模分组均无净退步。')
+    if (p.comparison === 'signed_delta') {
+      line(con, '量化裁判按可比分差的正负判胜负。零分差为平局，不可比记为未知。')
+      line(con, '先导胜率至少 ' + pct(a.visual_admission.pilot_min_share) +
+        '，正式轮至少 ' + pct(a.visual_admission.full_min_share) +
+        '。每对图三人独立投票，至少两人同选才算明确胜负。平局和未决不进分母。')
+      line(con, '正式轮要求全部成品通过原生验收，受影响电路族至少 ' + a.min_families +
+        ' 个且占比不低于 ' + pct(a.min_changed_fraction) + '，退步族不超过 ' +
+        pct(a.max_adverse_family_fraction) + '。全量平均耗时不超过历史基线的 ' +
+        pct(a.max_duration_ratio) + '。网页抽检仅记录。')
+    } else {
+      line(
+        con,
+        '算法循环固定裁判。完整回归要求全部成品可比，退步族不超过 ' +
+          pct(a.max_adverse_family_fraction) +
+          '，网页抽检通过，同机耗时比不超过 ' +
+          a.max_duration_ratio +
+          '。独立读图至少有 ' +
+          a.min_decided_visual +
+          ' 个明确结论。',
+      )
+      if (a.visual_admission)
+        line(con, '规则裁判弃权或统计证据偏弱时，仍可由可靠盲评决定。正式算法轮每位读图者需通过至少 ' +
+          Math.ceil(p.visual.min_repeat_rate * a.visual_admission.repeat_questions) + ' / ' +
+          a.visual_admission.repeat_questions + ' 道翻转题。方向冲突或仅翻转不稳定的优势方案可独立复核一次。')
+      else line(con, '图族收益区间下限须大于零，来源和规模分组均无净退步。')
+    }
     line(
       con,
       '裁判循环固定图对。历史主集净正确数至少增加 ' +
@@ -935,7 +957,9 @@
     )
     line(
       con,
-      '两条循环都需要三份独立读图意见，检查同图、左右交换和弃权偏差。AI 读图属于代理证据，不能当作工程师实测。完整条件以冻结的 policy.json 为准。',
+      (p.visual.controls === false ? '两条循环均不考核 AI 读图稳定性。' :
+        '两条循环都需要三份独立读图意见，检查同图、左右交换和弃权偏差。') +
+        'AI 读图属于代理证据，不能当作工程师实测。完整条件以冻结的 policy.json 为准。',
     )
     txt('receipt', d.policy + '　·　框架 ' + d.study_id + '　·　记录 ' + d.tip.slice(0, 16))
   </script>

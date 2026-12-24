@@ -42,8 +42,8 @@ def select(pairs, salt, limit):
     return {best[t][1]: best[t][2] for t in sorted(best, key=lambda t: fingerprint([salt, t]))}
 
 
-def predict(key, pair, configs):
-    return scoring.coded("new", dict(id=key, target=""), pair["inputs"], configs)
+def predict(key, pair, configs, *, policy=None):
+    return scoring.coded("new", dict(id=key, target=""), pair["inputs"], configs, policy=policy)
 
 
 def _algorithm_form(entries, who, seed, config):
@@ -66,6 +66,12 @@ def _algorithm_form(entries, who, seed, config):
 def forms(questions, seed, config=None):
     entries = [dict(id=k, images=v["images"]) for k, v in questions.items()]
     def build(who, salt):
+        if config is False:
+            # Keep the original, balanced permutations. Do not issue or bill controls.
+            deck = fresh.balanced(entries, who, salt)
+            primary = [q for q in deck.values() if not q.get("repeat") and not q.get("identical")]
+            check(len(primary) == len(entries), "missing primary comparison")
+            return {f"{who}{i:03}": q for i, q in enumerate(primary, 1)}
         if config and len(entries) >= config["repeat_questions"]:
             return _algorithm_form(entries, who, salt, config)
         return fresh.balanced(entries, who, salt)
@@ -85,6 +91,8 @@ def forms(questions, seed, config=None):
 
 
 def _controls(trial):
+    if trial.get("policy", {}).get("visual", {}).get("controls") is False:
+        return False
     return trial["admission"] if admission.formal(trial) else None
 
 
@@ -103,7 +111,10 @@ def prepare(db, state):
     if not pairs or trial["axis"] == "judge" and len(pairs) < policy["judge"]["min_visual"]:
         return False
     configs = evidence.rules(trial)
-    questions = {k: dict(pair, prediction=predict(k, pair, configs)) for k, pair in pairs.items()}
+    questions = {
+        k: dict(pair, prediction=predict(k, pair, configs, policy=trial["policy"]))
+        for k, pair in pairs.items()
+    }
     if trial["scope"] == "confirm":
         old = panel_for(db, state.runs[trial["meta"]["confirm"]])
         check(fingerprint(questions) == fingerprint(old["questions"]), "confirmation pairs changed")
@@ -274,7 +285,7 @@ def resolve(db, trial, policy):
         pair = bundle["questions"][v["id"]]
         check(v["readers"]["A"]["images"] == pair["images"], "wrong displayed images")
         check(
-            packed(pair["prediction"]) == packed(predict(v["id"], pair, configs)),
+            packed(pair["prediction"]) == packed(predict(v["id"], pair, configs, policy=policy)),
             "prediction changed since exposure",
         )
         rows.append(
@@ -284,4 +295,4 @@ def resolve(db, trial, policy):
                 **{"reader_" + t: r["vote"] for t, r in v["readers"].items()},
             }
         )
-    return gates.review_stats(rows, receipt, kind, trial["axis"], policy), votes
+    return gates.review_stats(rows, receipt, kind, trial["axis"], policy, scope=trial["scope"]), votes

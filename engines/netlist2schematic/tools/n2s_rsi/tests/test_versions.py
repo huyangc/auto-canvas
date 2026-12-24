@@ -10,6 +10,7 @@ from unittest.mock import patch
 from n2s_judge.release import read
 from n2s_rsi import controller, model, protocol, run, solver, storage, version_git
 from n2s_rsi import versioning as v
+from n2s_rsi.tests.legacy import policy31
 from n2s_rsi.version_git import Blocked, Git
 from n2s_rsi.version_records import FOLDER
 
@@ -100,7 +101,8 @@ class GitHistory(unittest.TestCase):
             for who in "ABC":
                 state.write(db, "reader", form=who, kind="AI", identity=HIDDEN)
             state.write(
-                db, "votes", summary={"kind": "AI", "counts": {"B": 1}, "reasons": [], "miss": 0}
+                db, "votes", summary={"kind": "AI", "counts": {"B": 1}, "reasons": [], "miss": 0,
+                                      "clear": 1, "win_rate": 1.0, "required_share": 0.75}
             )
         state.write(db, "close", outcome="promoted" if ok else "rejected", reasons=screen["reasons"])
 
@@ -143,16 +145,16 @@ class GitHistory(unittest.TestCase):
 
     def test_upgrade_only_appends_pinned_protocol_after_backup_and_replay(self):
         # The only remote here is the temporary bare repo created by setUp.
-        prev = read(model.CONFIG)
-        prev["version"] = "dual-3.0"
-        del prev["algorithm"]["visual_admission"]
-        self.assertEqual(model.fingerprint(prev), protocol.PREVIOUS_POLICY)
+        prev = policy31()
+        pinned = patch.object(protocol, "DUAL31_OWNER", (self.base, protocol.DUAL31_OWNER[1]))
+        pinned.start()
+        self.addCleanup(pinned.stop)
         home = self.tmp / "legacy"
         home.mkdir()
         backup = self.tmp / "prior.sqlite"
         with storage.Ledger(home, new=True) as db:
             old = dict(self.state.init, tracking=v.register(home), env=dict(
-                policy=prev, tool=protocol.PREVIOUS_TOOL, registration="0" * 64,
+                policy=prev, tool=protocol.DUAL31_OWNER[1], registration="0" * 64,
             ))
             db.record("init", old)
             state = model.State(db)
@@ -186,8 +188,8 @@ class GitHistory(unittest.TestCase):
                 state = model.State(db)
                 self.assertEqual(state.framework, revised)
                 self.assertEqual(state.current, old["initial"])
-                self.assertEqual(state.init["env"]["policy"]["version"], "dual-3.0")
-                self.assertEqual(state.policy["version"], "dual-3.1")
+                self.assertEqual(state.init["env"]["policy"]["version"], "dual-3.1")
+                self.assertEqual(state.policy["version"], "dual-3.2")
                 self.assertEqual(len(db.events), 2)
                 with self.assertRaisesRegex(ValueError, "predecessor"):
                     protocol.transition(db, state, revised, db.tip, backup)

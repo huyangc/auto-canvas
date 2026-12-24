@@ -10,7 +10,7 @@ from n2s_judge.ballot import interval
 from n2s_judge.delivery import DIRECT
 from n2s_judge.evidence import check
 
-from . import admission
+from . import admission, runtime
 
 
 def reliable(votes):
@@ -39,6 +39,11 @@ def can_expand(trial):
     if trial["axis"] == "judge":
         return not s["reasons"]
     votes = trial.get("votes", {})
+    if trial.get("protocol") == "dual-3.2":
+        if votes.get("kind") not in ("AI", "human") or s["errors"]:
+            return False
+        _, reasons = admission.visual_result(votes["counts"], trial["admission"], "pilot")
+        return not reasons
     if "browser_sample_failed" in s.get("reasons", []):
         return False
     if not reliable(votes) or s["errors"]:
@@ -151,14 +156,15 @@ def _timing(rows):
     )
 
 
-def algorithm_screen(rows, times, policy, groups):
+def algorithm_screen(rows, times, policy, groups, *, pilot=False):
     p = policy["algorithm"]
     check(
         len(rows) == len(times) == len(groups) and {r["id"] for r in rows} == set(groups),
         "missing evaluation",
     )
     stats = aggregate.summary(rows)
-    timing = _timing(times)
+    historical = p.get("timing") == "full_history"
+    timing = runtime.summary(times, pilot=pilot) if historical else _timing(times)
     losses = defaultdict(list)
     changed = []
     families = defaultdict(list)
@@ -206,10 +212,11 @@ def algorithm_screen(rows, times, policy, groups):
         for x in stats["by_size"].values()
     ):
         reasons.append("negative_size_band")
-    if timing["n"] < p["timing_sample"] or timing["ratio"] is None:
-        reasons.append("missing_paired_timing")
-    elif timing["ratio"] > p["max_duration_ratio"]:
-        reasons.append("runtime_regression")
+    if not (historical and pilot):
+        if timing["ratio"] is None or timing["n"] < (len(rows) if historical else p["timing_sample"]):
+            reasons.append("missing_history_timing" if historical else "missing_paired_timing")
+        elif timing["ratio"] > p["max_duration_ratio"]:
+            reasons.append("runtime_regression")
     return dict(
         reasons=reasons,
         population=len(rows),
@@ -228,7 +235,7 @@ def algorithm_screen(rows, times, policy, groups):
     )
 
 
-def review_stats(rows, receipt, kind, axis, policy):
+def review_stats(rows, receipt, kind, axis, policy, *, scope="full"):
     """All sampled directions, including abstentions, enter the risk analysis."""
     check(axis in {"algorithm", "judge"} and kind in {"AI", "human", "fixture"}, "invalid review")
     check(len(rows) > 0 and len(rows) == len({r["family"] for r in rows}), "non-independent sampling")
@@ -237,27 +244,35 @@ def review_stats(rows, receipt, kind, axis, policy):
     notes = []
     if kind == "fixture":
         notes.append("fixture_only")
-    for form in "ABC":
-        s = receipt[form]
-        if not s["identical"] or s["identical_tie"] != s["identical"]:
-            notes.append("identity_control." + form)
-        if not s["repeats"] or s["stable"] < limits["min_repeat_rate"] * s["repeats"]:
-            notes.append("reversal_control." + form)
-    if any(
-        x["same"] < len(rows) * limits["min_reader_agreement"] for x in receipt["agreement"].values()
-    ):
-        notes.append("reader_disagreement")
+    controls = limits.get("controls", True)
+    if controls:
+        for form in "ABC":
+            s = receipt[form]
+            if not s["identical"] or s["identical_tie"] != s["identical"]:
+                notes.append("identity_control." + form)
+            if not s["repeats"] or s["stable"] < limits["min_repeat_rate"] * s["repeats"]:
+                notes.append("reversal_control." + form)
+        if any(
+            x["same"] < len(rows) * limits["min_reader_agreement"] for x in receipt["agreement"].values()
+        ):
+            notes.append("reader_disagreement")
     checks = bias.paired_audits(rows)
     counts = Counter(v["target"] for v in rows)
     w, l = counts["B"], counts["A"]
     clear = w + l
     unresolved = counts["split"] + counts["U"]
-    if unresolved > len(rows) * limits["max_disagreement"]:
+    if controls and unresolved > len(rows) * limits["max_disagreement"]:
         notes.append("too_many_unresolved")
     ci = interval(w, clear)
     current = checks["current"]
     stats = study_slice(rows)
-    if axis == "algorithm":
+    disclosure = {}
+    if axis == "algorithm" and policy["version"] == "dual-3.2":
+        config = policy["algorithm"]["visual_admission"]
+        share, reasons = admission.visual_result(counts, config, scope)
+        disclosure = dict(win_rate=share, required_share=config[scope + "_min_share"])
+        notes.extend(reasons)
+    elif axis == "algorithm":
         p = policy["algorithm"]
         if clear < p["min_decided_visual"]:
             notes.append("small_blind_sample")
@@ -311,6 +326,7 @@ def review_stats(rows, receipt, kind, axis, policy):
         by_direction=checks,
         comparison=stats,
         miss=stats["current"]["miss"],
+        **disclosure,
         reasons=notes,
     )
 
