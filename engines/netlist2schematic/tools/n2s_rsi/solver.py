@@ -267,6 +267,11 @@ def recheck(path, files):
         )
 
 
+def case_key(trial, key):
+    """A recheck references the sealed full run without duplicating its native files."""
+    return trial.get("meta", {}).get("confirm", trial["id"]) + "/cases/" + key
+
+
 def baseline(db, study, ref, item, path):
     key = item["id"]
     if ref["basis"] == "study":
@@ -276,7 +281,7 @@ def baseline(db, study, ref, item, path):
         check(snap == item["bound"], "source or frozen evidence drift for " + key)
         src, *data = delivery.read_zip(rounds.base_of(study, item), key, "incumbent")
         return extend(a, src, data)
-    saved = db.read(f"{ref['basis']}/cases/{key}")
+    saved = db.read(f"{ref.get('native_basis', ref['basis'])}/cases/{key}")
     a = recheck(path, saved["native"])
     check(
         a.proof["netlist"] == item["netlist"] and a.proof["svg"] == saved["row"]["B"]["svg"],

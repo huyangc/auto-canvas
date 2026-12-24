@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from n2s_judge.release import read
-from n2s_rsi import controller, model, run, solver, storage, version_git
+from n2s_rsi import controller, model, protocol, run, solver, storage, version_git
 from n2s_rsi import versioning as v
 from n2s_rsi.version_git import Blocked, Git
 from n2s_rsi.version_records import FOLDER
@@ -140,6 +140,65 @@ class GitHistory(unittest.TestCase):
         self.assertFalse(self.remote.text("ls-tree", self.branch, TEST))
         self.assertEqual(self.git.text("rev-parse", "HEAD"), self.base)
         self.assertEqual(self.git.text("status", "--porcelain"), "")
+
+    def test_upgrade_only_appends_pinned_protocol_after_backup_and_replay(self):
+        # The only remote here is the temporary bare repo created by setUp.
+        prev = read(model.CONFIG)
+        prev["version"] = "dual-3.0"
+        del prev["algorithm"]["visual_admission"]
+        self.assertEqual(model.fingerprint(prev), protocol.PREVIOUS_POLICY)
+        home = self.tmp / "legacy"
+        home.mkdir()
+        backup = self.tmp / "prior.sqlite"
+        with storage.Ledger(home, new=True) as db:
+            old = dict(self.state.init, tracking=v.register(home), env=dict(
+                policy=prev, tool=protocol.PREVIOUS_TOOL, registration="0" * 64,
+            ))
+            db.record("init", old)
+            state = model.State(db)
+            tip = db.tip
+            first = v.sync(db, state)
+            self.assertIsNone(first["error"])
+            path = model.ENGINE_PATH + "/tools/n2s_rsi/policy.json"
+            (self.git.root / path).parent.mkdir(parents=True)
+            (self.git.root / path).write_bytes(model.CONFIG.read_bytes())
+            self.git.run("add", "--", path)
+            self.git.run("commit", "-m", "admission only", identity=True)
+            revised = self.git.text("rev-parse", "HEAD")
+            with self.assertRaises(Blocked):
+                self.git.revisions([(self.base, revised)])
+            with self.assertRaisesRegex(ValueError, "journal changed"):
+                protocol.transition(db, state, revised, "invalid", backup)
+            env = dict(old["env"], policy=read(model.CONFIG), tool=model.source_id())
+            with patch.object(model, "environment", return_value=env), \
+                    patch.object(protocol, "Git", return_value=self.git), \
+                    patch.object(controller, "verify_all") as replay:
+                replay.side_effect = ValueError("rating drift")
+                with self.assertRaisesRegex(ValueError, "rating drift"):
+                    protocol.transition(db, state, revised, tip, backup)
+                self.assertEqual(db.tip, tip)
+                self.assertFalse(backup.exists())
+                replay.side_effect = None
+                receipt = protocol.transition(db, state, revised, tip, backup)
+                self.assertEqual(receipt["tip"], tip)
+                self.assertTrue(backup.is_file())
+                self.assertEqual(replay.call_count, 2)
+                state = model.State(db)
+                self.assertEqual(state.framework, revised)
+                self.assertEqual(state.current, old["initial"])
+                self.assertEqual(state.init["env"]["policy"]["version"], "dual-3.0")
+                self.assertEqual(state.policy["version"], "dual-3.1")
+                self.assertEqual(len(db.events), 2)
+                with self.assertRaisesRegex(ValueError, "predecessor"):
+                    protocol.transition(db, state, revised, db.tip, backup)
+            self.assertEqual(v.status(db, state)["pending"], 1)
+            synced = v.sync(db, state)
+            self.assertIsNone(synced["error"])
+            self.assertEqual(self.remote.text("rev-parse", synced["head"] + "^1"), first["head"])
+            self.assertEqual(self.remote.text("rev-parse", synced["head"] + "^2"), revised)
+            self.assertEqual(self.doc("current.json", synced["head"])["framework"], revised)
+            self.assertEqual(self.remote.text("rev-parse", "main"), self.base)
+            self.assertEqual(synced["head"], v.sync(db, state, force_check=True)["head"])
 
     def test_continuation_publishes_exact_accepted_tree_and_no_old_votes(self):
         self.write(CODE, b"accepted = 1\n")
@@ -273,7 +332,11 @@ class GitHistory(unittest.TestCase):
         git, work, state = self.git, self.work, self.state
         with self.assertRaisesRegex(Blocked, "sensitive"):
             v.preflight(state, "a token " + "sk-" + "x" * 32, model.judge_ref("r33"), "judge")
-        self.write(CODE, b"password = 'secret string'\n")
+        # Construct example secrets only in the disposable test checkout. The
+        # framework's own source must also pass the full publication scan.
+        with self.assertRaisesRegex(Blocked, "sensitive"):
+            version_git.public(b"-----BEGIN " + b"OPENSSH PRIVATE KEY-----")
+        self.write(CODE, b"password = '%s'\n" % b"secret string")
         with self.assertRaisesRegex(Blocked, "sensitive"):
             git.staged(work.root, self.base, "R0001")
         self.assertEqual(work.text("rev-parse", "HEAD"), self.base)

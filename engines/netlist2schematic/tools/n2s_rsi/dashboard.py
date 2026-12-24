@@ -44,7 +44,7 @@ def images(db, state, keys, trial=None):
             old = solver.baseline(db, state.study, ref, item, path)
             card = dict(key=k, devices=item["n"], a=thumbnail(old.image, old.proof["metrics"]))
             if trial:
-                receipt = db.read(trial["id"] + "/cases/" + k)
+                receipt = db.read(solver.case_key(trial, k))
                 row = receipt["row"]
                 card.update(status=row["status"])
                 if row["status"] == "paired":
@@ -63,7 +63,7 @@ def highlights(db, trial):
     """Predeclared selection for inspection. Keep failures and losses visible."""
     groups = {}
     for k in trial["done"]:
-        row = db.read(trial["id"] + "/cases/" + k)["row"]
+        row = db.read(solver.case_key(trial, k))["row"]
         if row["status"] == "paired":
             group = "same" if row["same"] else row["comparison"]["decision"]
         else:
@@ -219,7 +219,7 @@ def render(db, state, preview, *, target=None, caption=""):
         profile=g.profile(db, state),
         policy_details=state.policy,
         study=(state.study / "index.html").as_uri(),
-        study_id=state.init["framework"][:10],
+        study_id=state.framework[:10],
     )
     raw = packed(data).replace(b"<", b"\\u003c").replace(b">", b"\\u003e").replace(b"&", b"\\u0026")
     page = (model.HERE / "dashboard.html").read_bytes()

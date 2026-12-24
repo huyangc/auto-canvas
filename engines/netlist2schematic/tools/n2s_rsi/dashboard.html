@@ -505,7 +505,7 @@
         d.progress.filter(
           (t) =>
             d.names[t.state] &&
-            ['pilot', 'promoted', 'inconclusive', 'rejected', 'stopped'].includes(t.state),
+            ['pilot', 'promoted', 'candidate', 'inconclusive', 'rejected', 'stopped'].includes(t.state),
         ).length + ' 轮',
         '含试跑与中止记录',
       ],
@@ -599,7 +599,7 @@
           'div',
           r.id +
             '　' +
-            (r.scope === 'pilot' ? '试跑' : '正式') +
+            (r.scope === 'pilot' ? '试跑' : r.scope === 'confirm' ? '原图复核' : '正式') +
             '　优于基线 ' +
             win +
             '　持平或未定 ' +
@@ -634,6 +634,7 @@
           : n.metric ||
             {
               'full-trial': '完整同参回归',
+              'confirm-candidate': '复核已保留的候补',
               'design-judge': '复查误判与弃权',
               'diagnose-failures': '定位失败原因',
             }[n.action] ||
@@ -710,7 +711,7 @@
       const head = add(card, 'summary')
       add(head, 'span', r.id, 'mono')
       add(head, 'strong', (r.axis === 'judge' ? '裁判' : '算法') + '  ' + r.name)
-      add(head, 'span', r.scope === 'pilot' ? '试跑' : '正式', 'pill')
+      add(head, 'span', r.scope === 'pilot' ? '试跑' : r.scope === 'confirm' ? '原图复核' : '正式', 'pill')
       add(
         head,
         'span',
@@ -719,6 +720,16 @@
       )
       const el = add(card, 'div')
       add(el, 'p', r.goal, 'what')
+      if (r.confirmation_of)
+        line(el, '沿用 ' + r.confirmation_of + ' 的原成品及配对计时。仅统计本次重新盲评的票数。')
+      if (r.target)
+        line(el, '预登记范围 ' + r.target.name + ' · ' + r.target.affected + ' / ' + r.target.families + ' 个适用族有变化。')
+      if (r.win_rate != null) {
+        line(el, '明确偏好中的新版胜率 ' + pct(r.win_rate) + ' · 翻转一致 ' +
+          Object.entries(r.repeat_checks).map(([k, value]) => k + ' ' + value.join('/')).join('　'))
+      }
+      if (d.pending_confirmations?.includes(r.id))
+        line(el, '已留作候补，等待一次独立复核。原结论和研究基线未变。')
       if (r.groups) {
         add(
           el,
@@ -897,14 +908,19 @@
       j = p.judge
     line(
       con,
-      '算法循环固定裁判。完整回归要求全部成品可比，图族收益区间下限大于零，退步族不超过 ' +
+      '算法循环固定裁判。完整回归要求全部成品可比，退步族不超过 ' +
         pct(a.max_adverse_family_fraction) +
-        '，分组没有净退步，同机耗时比不超过 ' +
+        '，网页抽检通过，同机耗时比不超过 ' +
         a.max_duration_ratio +
         '。独立读图至少有 ' +
         a.min_decided_visual +
         ' 个明确结论。',
     )
+    if (a.visual_admission)
+      line(con, '规则裁判弃权或统计证据偏弱时，仍可由可靠盲评决定。正式算法轮每位读图者需通过至少 ' +
+        Math.ceil(p.visual.min_repeat_rate * a.visual_admission.repeat_questions) + ' / ' +
+        a.visual_admission.repeat_questions + ' 道翻转题。方向冲突或仅翻转不稳定的优势方案可独立复核一次。')
+    else line(con, '图族收益区间下限须大于零，来源和规模分组均无净退步。')
     line(
       con,
       '裁判循环固定图对。历史主集净正确数至少增加 ' +

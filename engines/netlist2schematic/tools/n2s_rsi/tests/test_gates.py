@@ -7,7 +7,7 @@ import unittest
 
 from n2s_judge import aggregate
 from n2s_judge.release import read
-from n2s_rsi import evidence, gates, model as m, reading, storage
+from n2s_rsi import admission, evidence, gates, model as m, reading, storage
 
 
 def judged(k, target, a, b):
@@ -52,6 +52,123 @@ def run_screen(rows, mult=1):
     return gates.algorithm_screen(
         rows, [both] * len(rows), read(m.CONFIG), {r["id"]: "data" for r in rows}
     )
+
+
+class Admission(unittest.TestCase):
+    policy = read(m.CONFIG)
+
+    def plan(self, rows, *, target=None, mult=1):
+        report = run_screen(rows, mult)
+        trial = {"scope": "full", "meta": {"target": target}}
+        admission.screen(report, rows, trial, self.policy)
+        return report
+
+    def trial(self, answers, numerical=None, wrong=0, scope="full"):
+        n = len(answers)
+        receipts = review(n)
+        for who in "ABC":
+            receipts[who].update(identical=4, identical_tie=4, repeats=10, stable=10)
+        for who in "AB":
+            receipts[who]["stable"] -= wrong
+        votes = gates.review_stats(
+            [judged(i, value, numerical, numerical) for i, value in enumerate(answers)],
+            receipts, "AI", "algorithm", self.policy,
+        )
+        return dict(
+            protocol=self.policy["version"], phase="decision", axis="algorithm", scope=scope,
+            reader_kind="AI", votes=votes, screen={"reasons": []}, api={"A001": {}},
+        )
+
+    def test_abstentions_do_not_block_a_reliable_majority(self):
+        rows = study_rows(31)
+        for row in rows[3:]:
+            row["comparison"]["decision"] = None
+        report = self.plan(rows)
+        self.assertEqual(report["reasons"], [])
+        self.assertIn("low_decision_coverage", report["warnings"])
+        self.assertAlmostEqual(report["decision_coverage"], 3 / 31)
+        t = self.trial("B" * 24 + "T" * 7)
+        self.assertEqual(gates.final_decision(t), ("promoted", []))
+        # The old decision remains reproducible with the original eligibility contract.
+        t["protocol"] = "dual-3.0"
+        self.assertEqual(gates.final_decision(t)[0], "inconclusive")
+
+    def test_no_majority_or_failed_controls_cannot_be_rescued_by_conflicts(self):
+        for answers in ("B" * 11, "B" * 14 + "A" * 6, "A" * 24, "B" * 24 + "U" * 12):
+            for scope in ("full", "confirm"):
+                t = self.trial(answers, "A", scope=scope)
+                self.assertEqual(gates.final_decision(t)[0], "inconclusive")
+        t = self.trial("B" * 30, "A")
+        for reason in ("identity_control.B", "reader_disagreement", "too_many_unresolved"):
+            t["votes"]["reasons"] = ["visual_algorithm_conflict", reason]
+            self.assertEqual(gates.final_decision(t)[0], "inconclusive")
+        t["screen"]["reasons"] = ["browser_sample_failed"]
+        self.assertEqual(gates.final_decision(t)[0], "rejected")
+
+    def test_flip_noise_and_conflict_each_allow_only_one_confirmation(self):
+        wins = "B" * 33 + "A" * 6 + "T" * 5
+        t = self.trial(wins, "B", wrong=2)
+        self.assertEqual(t["votes"]["clear"], 39)
+        self.assertEqual(gates.final_decision(t), ("promoted", []))
+        t["screen"]["warnings"] = ["negative_cohort"]
+        self.assertEqual(gates.final_decision(t), ("candidate", ["negative_cohort"]))
+        for direction, wrong in [("A", 0), ("B", 3)]:
+            t = self.trial(wins, direction, wrong=wrong)
+            self.assertEqual(gates.final_decision(t)[0], "candidate")
+            t["scope"] = "confirm"
+            expected = "inconclusive" if wrong else "promoted"
+            self.assertEqual(gates.final_decision(t)[0], expected)
+
+    def test_pilot_can_expand_after_a_loss_but_never_promotes(self):
+        t = self.trial("BBAT", "B", scope="pilot")
+        t.update(outcome="pilot", admission=self.policy["algorithm"]["visual_admission"])
+        t["screen"]["errors"] = {}
+        self.assertTrue(gates.can_expand(t))
+        self.assertEqual(gates.final_decision(t)[0], "pilot")
+        t["votes"]["counts"]["U"] = 1
+        self.assertFalse(gates.can_expand(t))
+        t["votes"]["counts"] = {"A": 4, "B": 5}
+        self.assertFalse(gates.can_expand(t))
+        t["votes"]["counts"] = {"B": 3}
+        t["screen"]["reasons"] = ["browser_sample_failed"]
+        self.assertFalse(gates.can_expand(t))
+
+    def test_named_target_only_changes_reach_not_global_safety_or_minimum(self):
+        rows = study_rows(400)
+        for row in rows[12:]:
+            row.update(same=True)
+            row["comparison"]["decision"] = None
+        target = dict(name="series", ids=[r["id"] for r in rows[:25]])
+        self.assertIn("too_few_changed_families", self.plan(rows)["reasons"])
+        report = self.plan(rows, target=target)
+        self.assertEqual(report["reasons"], [])
+        self.assertEqual(report["target"]["affected"], 12)
+        self.assertEqual(report["population"], 400)
+        self.assertIn("runtime_regression", self.plan(rows, target=target, mult=1.21)["reasons"])
+        rows[0]["family"] = rows[1]["family"]
+        self.assertIn("too_few_changed_families", self.plan(rows, target=target)["reasons"])
+        rows[-1] = dict(status="bus", id="399", n=8)
+        self.assertIn("incomplete_or_invalid_delivery", self.plan(rows, target=target)["reasons"])
+        with self.assertRaisesRegex(ValueError, "incomplete registered"):
+            self.plan(rows, target=dict(name="series", ids=["missing"]))
+
+    def test_many_regressions_block_even_positive_vision(self):
+        rows = study_rows()
+        for r in rows[:4]:
+            r["comparison"]["decision"] = "A"
+        self.assertIn("too_many_adverse_families", self.plan(rows)["reasons"])
+
+    def test_topology_targets_are_not_selected_by_id_or_supply_proximity(self):
+        def component(a, b, kind="R"):
+            return dict(cls="PASSIVE", type=kind, a=a, b=b)
+
+        pair = [component("a", "y"), component("y", "x", "L")]
+        self.assertEqual(admission.matches(reversed(pair)), {"passive", "series", "inductor"})
+        self.assertNotIn("series", admission.matches(pair + [dict(cls="MOS", g="y")]))
+        self.assertNotIn("series", admission.matches([component("a", "VDD"), component("VDD", "b")]))
+        self.assertIn("parallel", admission.matches([component("a", "b"), component("b", "a", "C")]))
+        self.assertEqual(admission.matches([dict(cls=k) for k in ("ISRC", "BJT", "OPAMP")]),
+                         {"source", "bjt", "opamp"})
 
 
 class Gates(unittest.TestCase):

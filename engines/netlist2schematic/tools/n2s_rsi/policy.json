@@ -1,5 +1,5 @@
 {
-  "version": "dual-3.0",
+  "version": "dual-3.1",
   "baseline": "8372666ce62ae3bad37e2ca9eee38253ca8c8afe",
   "observer": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452",
   "sample_salt": "n2s-rsi-families-v1",
@@ -15,6 +15,12 @@
     "web_seconds": 60
   },
   "algorithm": {
+    "visual_admission": {
+      "repeat_questions": 10,
+      "identity_questions": 4,
+      "confirmation_limit": 1,
+      "pilot_min_share": 0.6
+    },
     "min_families": 12,
     "min_changed_fraction": 0.05,
     "min_changed_verdict_coverage": 0.3,

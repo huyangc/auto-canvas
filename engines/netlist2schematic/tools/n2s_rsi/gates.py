@@ -10,6 +10,8 @@ from n2s_judge.ballot import interval
 from n2s_judge.delivery import DIRECT
 from n2s_judge.evidence import check
 
+from . import admission
+
 
 def reliable(votes):
     """A toy ballot or an inconsistent visual panel should never change the schedule."""
@@ -19,6 +21,14 @@ def reliable(votes):
         )
         for code in votes["reasons"]
     )
+
+
+def fresh_feedback(state, trial):
+    """Never count a second panel as another set of independent examples."""
+    if not reliable(trial.get("votes", {})):
+        return False
+    original = trial.get("meta", {}).get("confirm")
+    return original is None or not reliable(state.runs[original].get("votes", {}))
 
 
 def can_expand(trial):
@@ -31,9 +41,18 @@ def can_expand(trial):
     votes = trial.get("votes", {})
     if "browser_sample_failed" in s.get("reasons", []):
         return False
-    if not reliable(votes) or s["errors"] or s["stats"]["decision"]["counts"].get("A"):
+    if not reliable(votes) or s["errors"]:
         return False
     counts = votes["counts"]
+    if trial.get("protocol") == "dual-3.1":
+        wins, losses = counts.get("B", 0), counts.get("A", 0)
+        minimum = trial["admission"]["pilot_min_share"]
+        return (
+            wins >= 2 and wins >= minimum * (wins + losses)
+            and wins - losses > counts.get("split", 0) + counts.get("U", 0)
+        )
+    if s["stats"]["decision"]["counts"].get("A"):
+        return False
     return (
         counts.get("B", 0) >= 2
         and not counts.get("A")
@@ -302,12 +321,15 @@ def final_decision(trial):
     vote = trial.get("votes")
     if vote:
         reasons += vote["reasons"]
-    if trial["scope"] != "full":
+    if trial["scope"] == "pilot":
         return "pilot", reasons or ["pilot_no_promotion"]
+    check(trial["scope"] == "full" or admission.formal(trial), "invalid decision scope")
     if screen["reasons"]:
         return "rejected", reasons
     if not vote:
         return "inconclusive", ["no_new_review_pairs"]
+    if admission.formal(trial):
+        return admission.decision(trial)
     if reasons:
         return "inconclusive", reasons
     check(vote["kind"] != "fixture" and trial["phase"] == "decision", "invalid promotion state")

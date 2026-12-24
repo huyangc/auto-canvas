@@ -99,7 +99,7 @@ def build(git, db, state):
     """
     stream = bytearray()
     root = state.init["framework"]
-    require(valid(root) and root == git.text("rev-parse", "HEAD"), "use_pinned_framework")
+    require(valid(root) and state.framework == git.text("rev-parse", "HEAD"), "use_pinned_framework")
     origin = state.init.get("continuation")
     chain = origin["lineage"] if origin else []
     linked = {state.policy["baseline"] if chain else state.init["initial"]["algorithm"]["commit"]}
@@ -110,6 +110,8 @@ def build(git, db, state):
     ]
     inherited = list(zip([state.policy["baseline"], *chain], chain))
     tasks = git.revisions([*inherited, *revisions])
+    if state.framework != root:
+        tasks.update(git.revisions([(root, state.framework)], framework=True))
     tag_at = {}
     ref = "refs/n2s-rsi/history/" + name(db)
     last = root

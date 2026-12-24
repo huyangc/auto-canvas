@@ -1,0 +1,60 @@
+{
+  "contract": "27ebea6a6e38f124adbc5e9b18d8925e341dbe5a9caa1e0bafb18237e8128c3e",
+  "framework": "b26232aec3d876e032707af7e5fb7198a19ddc66",
+  "from_tip": "14c444710cfd47fa417701c2af852d892aeb713ebf65cdd2643f02d3a57bed09",
+  "policy": {
+    "algorithm": {
+      "max_adverse_family_fraction": 0.1,
+      "max_duration_ratio": 1.2,
+      "max_visual_loss_fraction": 0.25,
+      "min_changed_fraction": 0.05,
+      "min_changed_verdict_coverage": 0.3,
+      "min_decided_visual": 12,
+      "min_families": 12,
+      "timing_sample": 10,
+      "visual_admission": {
+        "confirmation_limit": 1,
+        "identity_questions": 4,
+        "pilot_min_share": 0.6,
+        "repeat_questions": 10
+      }
+    },
+    "baseline": "8372666ce62ae3bad37e2ca9eee38253ca8c8afe",
+    "judge": {
+      "due_after_errors": 5,
+      "due_after_rounds": 3,
+      "fixed_checkpoints": true,
+      "max_coverage_drop": 0.03,
+      "max_slice_net_loss": 2,
+      "min_common": 12,
+      "min_corrected_net": 3,
+      "min_decision_agreement": 0.8,
+      "min_decision_coverage": 0.35,
+      "min_historical_net_gain": 2,
+      "min_visual": 24
+    },
+    "limits": {
+      "browser_sample": 3,
+      "case_grace_s": 10,
+      "free_disk_mib": 2048,
+      "free_ram_mib": 1536,
+      "pilot_size": 12,
+      "preview_rounds": 2,
+      "review_size": 48,
+      "web_seconds": 60,
+      "workspace_mib": 768
+    },
+    "observer": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452",
+    "sample_salt": "n2s-rsi-families-v1",
+    "version": "dual-3.1",
+    "visual": {
+      "calibration_interval": 6,
+      "calibration_size": 10,
+      "max_disagreement": 0.3,
+      "min_reader_agreement": 0.7,
+      "min_repeat_rate": 0.8,
+      "readers": "ABC"
+    }
+  },
+  "tool": "11eb173dafb9003e5c594dfe7f5675a25e3930b35f1c59a8729d2de2f930f399"
+}

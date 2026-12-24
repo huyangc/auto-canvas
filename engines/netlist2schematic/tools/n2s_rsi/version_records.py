@@ -11,7 +11,7 @@ from n2s_judge.evidence import packed
 from . import model, vision
 from .version_git import public, require, valid
 
-BOUNDARIES = {"init", "start", "close", "rollback", "calibrate"}
+BOUNDARIES = {"init", "start", "close", "rollback", "calibrate", "protocol"}
 FOLDER = model.ENGINE_PATH + "/docs/rsi-history"
 
 
@@ -45,6 +45,12 @@ def measure(trial):
             timing_ratio=screen["timing"]["ratio"],
             web_passed=(screen.get("web") or {}).get("passed"),
         )
+        if trial.get("protocol") == "dual-3.1" and screen.get("web"):
+            web = screen["web"]["results"]
+            out.update(
+                web_passed=bool(web) and "browser_sample_failed" not in screen["reasons"],
+                warnings=screen.get("warnings", []), target=screen.get("target"),
+            )
     elif screen:
         out.update(net_gain=screen["net_gain"], primary_families=screen["primary_families"])
     if "votes" in trial:
@@ -110,6 +116,7 @@ def overview(current, checkout, rows, calibrations, at):
         ]
         labels = {
             "pilot": "试跑完成",
+            "candidate": "保留候补",
             "promoted": "通过",
             "rejected": "未通过",
             "stopped": "中止",
@@ -119,7 +126,7 @@ def overview(current, checkout, rows, calibrations, at):
         for rid, item in list(rows.items())[-20:][::-1]:
             v = item["proposed"]
             axis = "算法" if item["axis"] == "algorithm" else "裁判"
-            scope = "正式" if item["scope"] == "full" else "先导"
+            scope = {"full": "正式", "pilot": "先导", "confirm": "复核"}[item["scope"]]
             result = "已回退" if item.get("reverted") else labels[item.get("outcome")]
             lines.append(
                 f"| [{rid}](rounds/{rid}.json) | {axis} | {scope} | `{v['algorithm'][:10]}` "
@@ -145,6 +152,7 @@ def overview(current, checkout, rows, calibrations, at):
 def snapshots(db, state):
     """Rebuild historical boundaries as they were then, never leaking later votes into a start."""
     current = state.init["initial"]
+    framework = state.init["framework"]
     interval = state.policy["visual"]["calibration_interval"]
     batch, number = [], 1
     rows, checkpoints = {}, 0
@@ -160,7 +168,7 @@ def snapshots(db, state):
             files["study.json"] = {
                 "framework": state.init["framework"],
                 "registration": state.env["registration"],
-                "policy": state.policy["version"],
+                "policy": state.init["env"]["policy"]["version"],
                 "initial": pair(current),
                 "readers": dict(**vision.profile(), seats=list(vision.READERS)),
                 "api_only": state.api_only,
@@ -177,6 +185,11 @@ def snapshots(db, state):
                 files["study.json"]["reserve"] = {
                     k: state.init["reserve"][k] for k in ("original", "extra", "sha256")
                 }
+        elif op == "protocol":
+            subject = "adopt " + d["policy"]["version"]
+            change = (framework, d["framework"], False)
+            framework = d["framework"]
+            files["protocols/" + d["policy"]["version"] + ".json"] = d
         elif op in ("start", "close"):
             trial = state.runs[rid]
             before = trial["before"]
@@ -195,6 +208,11 @@ def snapshots(db, state):
                 "started": trial["started"],
                 "total_cases": len(trial["cases"]),
             }
+            if trial.get("protocol") == "dual-3.1":
+                summary.update(
+                    protocol=trial["protocol"], confirm=trial["meta"].get("confirm"),
+                    target=trial["meta"].get("target", {}).get("name"),
+                )
             if op == "start":
                 subject = f"{rid} {axis} {trial['scope']} proposal"
                 if axis == "algorithm":
@@ -215,7 +233,7 @@ def snapshots(db, state):
                 )
                 if outcome == "promoted":
                     require(
-                        trial["scope"] == "full"
+                        trial["scope"] in {"full", "confirm"}
                         and trial["reader_kind"] in ("AI", "human")
                         and not trial["reasons"]
                         and current == proposed,
@@ -257,12 +275,12 @@ def snapshots(db, state):
                 "before": pair(previous),
                 "after": pair(current),
             }
-        tree = change[1] if change and not change[-1] else pair(current)["algorithm"]
+        tree = change[1] if change and not change[-1] and op != "protocol" else pair(current)["algorithm"]
         files["current.json"] = {
             "event": op,
             "round": rid,
             "created": event["at"],
-            "framework": state.init["framework"],
+            "framework": framework,
             "active": pair(current),
             "checkout": tree,
             "evidence": model.fingerprint(event),

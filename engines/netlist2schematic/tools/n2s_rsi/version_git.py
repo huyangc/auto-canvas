@@ -21,12 +21,16 @@ SOURCE = re.compile(
     re.escape(ENGINE_PATH)
     + r"/(?:(?:(?:netlist2schematic|tests)/(?:[A-Za-z0-9_-]+/)*)?[A-Za-z0-9_-]+\.py|netlist2schematic/source_map\.json)"
 )
+FRAMEWORK = re.compile(
+    re.escape(ENGINE_PATH) + r"/tools/n2s_rsi/"
+    r"(?:(?:tests/)?[A-Za-z0-9_-]+\.py|README\.md|policy\.json|dashboard\.html|skill/n2s-rsi/SKILL\.md)"
+)
 PRIVATE = re.compile(
     rb"sk-(?:proj-)?[a-z0-9_-]{18,}|(?:gh[pousr]_|github_pat_)[a-z0-9_]{20,}"
     rb"|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|(?:https?|ssh)://[^/\s]{1,200}@"
     rb"|(?:api[_-]?key|access[_-]?token|password|secret)\s*['\x22]?\s*[:=]\s*['\x22][^'\x22\r\n]{8,}"
     rb"|[a-z0-9+/]{1024,}={0,2}|(?:image/|application/octet-stream)[a-z0-9.+-]*;base64,[a-z0-9+/]{32,}"
-    rb"|[a-z]:[\\/]users[\\/]|/(?:users|home)/[^/\s]+/|-----BEGIN OPENSSH PRIVATE KEY-----",
+    rb"|[a-z]:[\\/]users[\\/]|/(?:users|home)/[^/\s]+/",
     re.IGNORECASE,
 )
 
@@ -51,14 +55,14 @@ def public(raw):
 DIFF = ("--raw", "-r", "-z", "--no-renames", "--no-abbrev", "--ignore-submodules=none")
 
 
-def edits(fields):
+def edits(fields, allowed=SOURCE):
     require(0 < len(fields) <= 160 and len(fields) % 2 == 0, "empty_or_oversized_revision")
     changes = []
     for info, path in zip(fields[::2], fields[1::2], strict=True):
         before, after, old, new, _ = info.lstrip(b":").split()
         name = path.decode("utf8", "replace")
         require(
-            SOURCE.fullmatch(name)
+            allowed.fullmatch(name)
             and all(
                 part.lower() not in ("output", "data", "cache", "__pycache__", "secrets")
                 for part in name.split("/")
@@ -127,7 +131,7 @@ class Git:
             "unsupported_origin_config",
         )
 
-    def revisions(self, pairs):
+    def revisions(self, pairs, *, framework=False):
         """Audit at most eight distinct proposals per batch, including the original parents."""
         result = {}
         work = list(dict.fromkeys(pairs))
@@ -161,7 +165,7 @@ class Git:
                 start = cursor = cursor + 1
                 while cursor < len(fields) and fields[cursor].startswith(b":"):
                     cursor += 2
-                result[(parent, child)] = edits(fields[start:cursor])
+                result[(parent, child)] = edits(fields[start:cursor], FRAMEWORK if framework else SOURCE)
             require(cursor == len(fields), "unexpected_revision_delta")
             self.scan([result[k] for k in batch])
         return result

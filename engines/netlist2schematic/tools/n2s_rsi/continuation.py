@@ -25,7 +25,7 @@ def initialize(db, data, previous, tip, checkup):
         check(
             trial
             and trial["axis"] == "algorithm"
-            and trial["scope"] == "full"
+            and trial["scope"] in ("full", "confirm")
             and trial["outcome"] == "promoted"
             and rid in state.stack
             and trial["candidate"] == ref
@@ -67,7 +67,9 @@ def initialize(db, data, previous, tip, checkup):
         )
         data["initial"]["algorithm"] = dict(ref, basis="seed")
         files = {"original-check": checkup, "seed/diagnosis": old.read(rid + "/diagnosis")}
-        db.record("init", data, files, stream=cases(old, rid, items, db.home, data["env"]["policy"]))
+        native_id = ref.get("native_basis", rid)
+        data["initial"]["algorithm"].pop("native_basis", None)
+        db.record("init", data, files, stream=cases(old, native_id, items, db.home, data["env"]["policy"]))
 
 
 def cases(old, rid, items, home, policy):
