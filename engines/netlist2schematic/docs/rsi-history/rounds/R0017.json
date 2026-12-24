@@ -1,4 +1,9 @@
 {
+  "after": {
+    "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "f91e971afcfd4bd817a9784a92e65cdeb9d749e6",
@@ -6,15 +11,51 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "confirm": "R0015",
+  "finished": "2026-12-24T04:16:00+00:00",
   "from_pilot": null,
   "hypothesis": "复核 R0015 的原始成品，独立投票，不合并两批票数",
   "id": "R0017",
+  "metrics": {
+    "api": {
+      "attempted": 174,
+      "declined": 0,
+      "input_tokens": 312852,
+      "output_tokens": 164406,
+      "received": 174,
+      "unconfirmed_attempts": 0
+    },
+    "changed": 45,
+    "completed_cases": 602,
+    "errors": 0,
+    "gains": {
+      "B": 15,
+      "review": 30,
+      "tie": 548,
+      "unknown": 9
+    },
+    "kind": "AI",
+    "paired": 602,
+    "target": null,
+    "timing_ratio": 0.9934076800636178,
+    "visual": {
+      "A": 6,
+      "B": 33,
+      "T": 4,
+      "split": 1
+    },
+    "warnings": [],
+    "web_passed": true
+  },
+  "outcome": "inconclusive",
   "proposed": {
     "algorithm": "77f94be53d95b807f65b3c936eb9247e2e883618",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "protocol": "dual-3.1",
+  "reasons": [
+    "reversal_control.A"
+  ],
   "registration": "80ca8b55e852809edc51deb51c7147fce661add3f5bfeede24bfaec15d7a12b4",
   "scope": "confirm",
   "started": "2026-12-24T02:49:03+00:00",
