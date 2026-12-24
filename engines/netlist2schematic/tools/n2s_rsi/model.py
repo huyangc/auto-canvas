@@ -332,6 +332,10 @@ class State:
                         all(d.get(f) == jobs[key][f] for f in ("pixels", "prompt", *reader_profile())),
                         "retry changed the blind request",
                     )
+                check(
+                    all(d.get(k) == v for k, v in reader_profile(r["policy"]).items()),
+                    "reader profile differs from round policy",
+                )
                 jobs[key] = dict(
                     state="pending",
                     attempt=jobs.get(key, {}).get("attempt", 0) + 1,
@@ -516,7 +520,7 @@ class State:
                 k: self.init["continuation"][k] for k in ("tip", "round", "cases", "algorithm")
             } if self.init.get("continuation") else None,
             visual_readers=dict(
-                **reader_profile(),
+                **reader_profile(self.policy),
                 readers=list(READERS),
                 mode="api-only" if self.api_only else "manual",
                 automatic=self.api_only,

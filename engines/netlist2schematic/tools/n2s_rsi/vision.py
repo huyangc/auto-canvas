@@ -22,7 +22,7 @@ from n2s_judge.plates import plate, render
 from . import credentials
 
 MODEL = "gpt-6.3-astra"
-EFFORT = "max"
+EFFORT = "xhigh"
 # The Responses cap includes reasoning tokens, not only the short visible ballot.
 MAX_OUTPUT_TOKENS = 8192
 SYNTHETIC_OUTPUT_TOKENS = 4096
@@ -50,9 +50,11 @@ SCHEMA = {
 READERS = "ABC"
 
 
-def profile():
-    """Bind real review jobs and retries to the same request settings."""
-    return dict(model=MODEL, reasoning_effort=EFFORT, max_output_tokens=MAX_OUTPUT_TOKENS)
+def profile(policy=None):
+    """Trials sealed before effort was recorded always used Max."""
+    effort = EFFORT if policy is None else policy["visual"].get("reasoning_effort", "max")
+    check(effort in ("max", "xhigh"), "unknown visual reasoning effort")
+    return dict(model=MODEL, reasoning_effort=effort, max_output_tokens=MAX_OUTPUT_TOKENS)
 
 
 def payload(image, *, demo=False):

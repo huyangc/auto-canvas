@@ -7,7 +7,8 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-from n2s_rsi.tests.legacy import policy31
+from n2s_judge.release import read
+from n2s_rsi.tests.legacy import policy31, policy32
 from n2s_rsi import model, reading, readers, storage, vision, gates
 
 
@@ -21,7 +22,7 @@ class VisualContracts(unittest.TestCase):
         self.assertRaises(ValueError, vision.payload, b"<svg/>")
         self.assertRaises(ValueError, vision.response, {"status": "incomplete"})
 
-    def test_all_readers_request_astra_max_without_live_calls(self):
+    def test_all_readers_request_astra_xhigh_without_live_calls(self):
         self.assertEqual(vision.READERS, "ABC")
         with patch.object(vision, "send") as send, patch.object(vision, "response"):
             for reader in vision.READERS:
@@ -32,10 +33,16 @@ class VisualContracts(unittest.TestCase):
                         self.assertEqual(path, "/v1/responses")
                         request = json.loads(body)
                         self.assertEqual(request["model"], "gpt-6.3-astra")
-                        self.assertEqual(request["reasoning"], {"effort": "max"})
+                        self.assertEqual(request["reasoning"], {"effort": "xhigh"})
                         self.assertEqual(request["max_output_tokens"], 4096 if demo else 8192)
                         self.assertFalse(request["store"])
             self.assertEqual(send.call_count, 6)
+
+    def test_legacy_max_is_bound_to_the_original_policy(self):
+        for policy in (policy31(), policy32()):
+            trial = dict(policy=policy, review=dict(size=1, controls=0))
+            self.assertEqual(readers.plan(trial)["reasoning_effort"], "max")
+            self.assertNotEqual(vision.profile(policy), vision.profile())
 
     def test_bad_controls_cannot_win_by_majority(self):
         settings = policy31()
@@ -67,7 +74,7 @@ class VisualContracts(unittest.TestCase):
                 "init",
                 dict(
                     study=d,
-                    env=dict(policy=policy31()),
+                    env=dict(policy=read(model.CONFIG)),
                     initial=dict(algorithm={"commit": "a"}, judge=model.judge_ref("r31")),
                 ),
             )
@@ -75,12 +82,12 @@ class VisualContracts(unittest.TestCase):
             state.start(db, "algorithm", "pilot", "one test", {"commit": "b"}, [])
             state.write(db, "screen", summary={"reasons": []})
             trial = state.active
-            questions = {"foo": dict(images=["aaaa", "bbbb"])}
-            bundle = dict(questions=questions, keys=reading.forms(questions, trial["seal"]))
+            questions = {str(i): dict(images=[f"a{i}", f"b{i}"]) for i in range(3)}
+            bundle = dict(questions=questions, keys=reading.forms(questions, trial["seal"], False))
             state.write(
                 db,
                 "review",
-                receipt=dict(size=1, controls=2, sealed=model.fingerprint(bundle)),
+                receipt=dict(size=3, controls=0, sealed=model.fingerprint(bundle)),
                 families=["f"],
                 evidence=dict(panel=bundle),
             )
@@ -116,7 +123,7 @@ class VisualContracts(unittest.TestCase):
             plan = readers.run(db, state, "R0001", 0)
             self.assertEqual(plan["calls"], 9)
             self.assertEqual(plan["model"], "gpt-6.3-astra")
-            self.assertEqual(plan["reasoning_effort"], "max")
+            self.assertEqual(plan["reasoning_effort"], "xhigh")
             self.assertEqual(plan["readers"], list("ABC"))
             self.assertEqual(plan["max_output_tokens"], 8192)
             send.assert_not_called()
@@ -157,7 +164,7 @@ class VisualContracts(unittest.TestCase):
             readers.verify(db, state.active, bundle)
             for job in state.active["api"].values():
                 self.assertEqual(job["model"], "gpt-6.3-astra")
-                self.assertEqual(job["reasoning_effort"], "max")
+                self.assertEqual(job["reasoning_effort"], "xhigh")
             with patch.dict(job, {"reasoning_effort": "low"}):
                 self.assertRaisesRegex(
                     ValueError, "implementation changed", readers.verify, db, state.active, bundle
@@ -177,13 +184,13 @@ class VisualContracts(unittest.TestCase):
             ],
         )
         self.assertEqual(vision.response(raw)[0]["vote"], "L")
-        receipt = vision.response(dict(raw, reasoning={"effort": "max"}))[1]
-        self.assertEqual(receipt["reasoning_effort"], "max")
+        receipt = vision.response(dict(raw, reasoning={"effort": "xhigh"}))[1]
+        self.assertEqual(receipt["reasoning_effort"], "xhigh")
         self.assertRaisesRegex(
             ValueError,
             "unexpected reasoning effort",
             vision.response,
-            dict(raw, reasoning={"effort": "low"}),
+            dict(raw, reasoning={"effort": "max"}),
         )
         self.assertRaisesRegex(
             ValueError, "unexpected visual model", vision.response, dict(raw, model="unexpected")

@@ -197,7 +197,7 @@ def snapshots(db, state):
                 "registration": state.env["registration"],
                 "policy": state.init["env"]["policy"]["version"],
                 "initial": pair(current),
-                "readers": dict(**vision.profile(), seats=list(vision.READERS)),
+                "readers": dict(**vision.profile(state.init["env"]["policy"]), seats=list(vision.READERS)),
                 "api_only": state.api_only,
                 "review_interval": state.policy["judge"]["due_after_rounds"],
                 "error_trigger": state.policy["judge"]["due_after_errors"],
@@ -224,10 +224,13 @@ def snapshots(db, state):
             require(rid in rows and d["review"] in rows, "missing_adoption_history")
             rows[rid] = dict(rows[rid], owner_review=d["review"])
         elif op == "protocol":
-            subject = "adopt " + d["policy"]["version"]
+            name = d["policy"]["version"]
+            if "reasoning_effort" in d["policy"]["visual"]:
+                name += "-" + d["policy"]["visual"]["reasoning_effort"]
+            subject = "adopt " + name
             change = (framework, d["framework"], False)
             framework = d["framework"]
-            files["protocols/" + d["policy"]["version"] + ".json"] = d
+            files["protocols/" + name + ".json"] = d
         elif op in ("start", "close"):
             trial = state.runs[rid]
             before = trial["before"]

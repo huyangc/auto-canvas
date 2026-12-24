@@ -43,6 +43,7 @@
   },
   "visual": {
     "readers": "ABC",
+    "reasoning_effort": "xhigh",
     "calibration_interval": 6,
     "calibration_size": 10,
     "controls": false

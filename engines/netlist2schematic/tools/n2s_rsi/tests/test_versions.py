@@ -10,7 +10,7 @@ from unittest.mock import patch
 from n2s_judge.release import read
 from n2s_rsi import controller, model, protocol, run, solver, storage, version_git
 from n2s_rsi import versioning as v
-from n2s_rsi.tests.legacy import policy31
+from n2s_rsi.tests.legacy import policy32
 from n2s_rsi.version_git import Blocked, Git
 from n2s_rsi.version_records import FOLDER
 
@@ -145,8 +145,8 @@ class GitHistory(unittest.TestCase):
 
     def test_upgrade_only_appends_pinned_protocol_after_backup_and_replay(self):
         # The only remote here is the temporary bare repo created by setUp.
-        prev = policy31()
-        pinned = patch.object(protocol, "DUAL31_OWNER", (self.base, protocol.DUAL31_OWNER[1]))
+        prev = policy32()
+        pinned = patch.object(protocol, "DUAL32", (self.base, protocol.DUAL32[1]))
         pinned.start()
         self.addCleanup(pinned.stop)
         home = self.tmp / "legacy"
@@ -154,7 +154,7 @@ class GitHistory(unittest.TestCase):
         backup = self.tmp / "prior.sqlite"
         with storage.Ledger(home, new=True) as db:
             old = dict(self.state.init, tracking=v.register(home), env=dict(
-                policy=prev, tool=protocol.DUAL31_OWNER[1], registration="0" * 64,
+                policy=prev, tool=protocol.DUAL32[1], registration="0" * 64,
             ))
             db.record("init", old)
             state = model.State(db)
@@ -188,7 +188,8 @@ class GitHistory(unittest.TestCase):
                 state = model.State(db)
                 self.assertEqual(state.framework, revised)
                 self.assertEqual(state.current, old["initial"])
-                self.assertEqual(state.init["env"]["policy"]["version"], "dual-3.1")
+                self.assertEqual(state.init["env"]["policy"], prev)
+                self.assertEqual(state.policy["visual"]["reasoning_effort"], "xhigh")
                 self.assertEqual(state.policy["version"], "dual-3.2")
                 self.assertEqual(len(db.events), 2)
                 with self.assertRaisesRegex(ValueError, "predecessor"):
@@ -199,6 +200,9 @@ class GitHistory(unittest.TestCase):
             self.assertEqual(self.remote.text("rev-parse", synced["head"] + "^1"), first["head"])
             self.assertEqual(self.remote.text("rev-parse", synced["head"] + "^2"), revised)
             self.assertEqual(self.doc("current.json", synced["head"])["framework"], revised)
+            self.assertEqual(self.doc("study.json", synced["head"])["readers"]["reasoning_effort"], "max")
+            record = self.doc("protocols/dual-3.2-xhigh.json", synced["head"])
+            self.assertEqual(record["policy"]["visual"]["reasoning_effort"], "xhigh")
             self.assertEqual(self.remote.text("rev-parse", "main"), self.base)
             self.assertEqual(synced["head"], v.sync(db, state, force_check=True)["head"])
 

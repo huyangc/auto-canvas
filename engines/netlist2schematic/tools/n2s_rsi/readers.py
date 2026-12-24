@@ -111,7 +111,7 @@ def plan(trial):
     panel = trial["review"]
     total = (panel["size"] + panel["controls"]) * len(vision.READERS)
     return dict(
-        **vision.profile(),
+        **vision.profile(trial["policy"]),
         readers=list(vision.READERS),
         calls=total,
         completed=count,
@@ -144,11 +144,12 @@ def verify(db, trial, bundle, *, api_only=False):
     if not trial.get("api"):
         return
     check(set(trial["api"]) <= set(sequence(bundle)), "unexpected API question")
+    expected = vision.profile(trial["policy"])
     calls = set()
     for number, job in trial["api"].items():
         check(
             job["prompt"] == digest(vision.PROMPT.encode())
-            and all(job.get(k) == v for k, v in vision.profile().items()),
+            and all(job.get(k) == v for k, v in expected.items()),
             "reader implementation changed",
         )
         if job["state"] == "received":
@@ -157,7 +158,7 @@ def verify(db, trial, bundle, *, api_only=False):
                 check(
                     re.fullmatch(r"[0-9a-f]{64}", meta["response"])
                     and re.fullmatch(re.escape(vision.MODEL) + r"(-\d{4}-\d{2}-\d{2})?", meta["model"])
-                    and meta["reasoning_effort"] in (None, vision.EFFORT)
+                    and meta["reasoning_effort"] in (None, expected["reasoning_effort"])
                     and all(type(meta[t]) is int and meta[t] >= 0 for t in ("input_tokens", "output_tokens"))
                     and trial["id"] + "/api/" + number in db.objects,
                     "bad visual receipt",
@@ -192,6 +193,7 @@ def run(db, state, rid, limit, *, retry=(), minutes=None, deadline=None):
     verify(db, trial, bundle, api_only=state.api_only)
     if not limit:
         return plan(trial)
+    check(vision.profile(trial["policy"]) == vision.profile(), "use the sealed reader version")
     if state.api_only:
         check(
             Path(state.init["api_home"]) == db.home.resolve(),

@@ -5,7 +5,7 @@ from __future__ import annotations
 from n2s_judge.evidence import check
 from n2s_judge.release import read
 
-from . import model, versioning
+from . import model, versioning, vision
 from .version_git import Git, valid
 
 
@@ -29,6 +29,13 @@ DUAL31_OWNER = (
 POLICY31 = "9d505fd0a5364bb7c94d20f69559fe99df25da5fde9453e80487e1697395fa6f"
 
 
+DUAL32 = (
+    "310cf7d0eba003d3dcfcb5f9f4438dc6b41b9b88",
+    "693ec2c865e179a3650329bfa1b84baa651212b415604278cd0b1c470d342a32",
+)
+POLICY32 = "90d6af1ade3a2bc0867c90254e6ff5a4260a137d8c4754a9c7b05309543ea7a3"
+
+
 def check_transition(state, data, previous):
     check(not state.active and not state.paused and not state.due()
           and state.completed % state.policy["visual"]["calibration_interval"] == 0,
@@ -47,11 +54,18 @@ def check_transition(state, data, previous):
         return
     from . import calibration
 
-    check(model.fingerprint(state.policy) == POLICY31
-          and (state.framework, state.env["tool"]) in (DUAL31, DUAL31_OWNER)
-          and not calibration.due(state), "different predecessor or incomplete calibration")
-    check(new == read(model.CONFIG) and new["version"] == "dual-3.2"
-          and data["tool"] == model.source_id(), "not the registered admission change")
+    prior = (state.framework, state.env["tool"])
+    check(not calibration.due(state), "incomplete calibration")
+    if model.fingerprint(state.policy) == POLICY31:
+        check(prior in (DUAL31, DUAL31_OWNER) and model.fingerprint(new) == POLICY32
+              and (data["framework"], data["tool"]) == DUAL32, "not the original dual-3.2 change")
+        return
+
+    check(prior == DUAL32 and model.fingerprint(state.policy) == POLICY32, "different predecessor")
+    visual = dict(state.policy["visual"], reasoning_effort="xhigh")
+    check(new == dict(state.policy, visual=visual) == read(model.CONFIG)
+          and vision.profile(new) == vision.profile() and data["tool"] == model.source_id(),
+          "only the registered XHigh reader change is allowed")
 
 
 def transition(db, state, framework, tip, backup, seed_history=None):
