@@ -715,7 +715,7 @@
       add(
         head,
         'span',
-        r.date + '  /  ' + (r.state === 'promoted' && !r.adopted ? '已回退' : d.names[r.state]),
+        r.date + '  /  ' + (r.ownerDecision ? d.names[r.state] + (r.adopted ? ' · 人工选用' : ' · 已回退') : r.state === 'promoted' && !r.adopted ? '已回退' : d.names[r.state]),
         's',
       )
       const el = add(card, 'div')

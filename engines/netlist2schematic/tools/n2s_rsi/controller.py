@@ -401,5 +401,8 @@ def verify_all(db, state, *, deep=False, only=None):
                 and packed(labels) == packed(db.read(r["id"] + "/labels")),
                 "votes changed",
             )
+    for rid in state.owner_decisions:
+        check(packed(db.read(rid + "/diagnosis")) == packed(evidence.next_profile(db, state, state.runs[rid])),
+              "owner-selected baseline diagnosis changed")
     return dict(**proof, verified=True, screens_replayed=replays, native_rechecked=verified,
                 seed=seed, reserve=supplement)

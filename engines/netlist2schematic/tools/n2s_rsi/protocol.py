@@ -15,6 +15,13 @@ PREVIOUS_TOOL = "5f3d7ac013fa359b76ecf431745ac8970e34cdbba177eb4ea2345069eecc774
 PREVIOUS_POLICY = "59b222bb6d96eb098eacbd499a06f240072ebc0552c9b47de028f2a942a4a656"
 
 
+# Historical protocol events must still match the controller that registered them.
+DUAL31 = (
+    "b26232aec3d876e032707af7e5fb7198a19ddc66",
+    "11eb173dafb9003e5c594dfe7f5675a25e3930b35f1c59a8729d2de2f930f399",
+)
+
+
 def check_transition(state, data, previous):
     check(not state.active and not state.paused and not state.due()
           and state.completed % state.policy["visual"]["calibration_interval"] == 0,
@@ -31,7 +38,7 @@ def check_transition(state, data, previous):
     check(
         new == read(model.CONFIG) and new["version"] == "dual-3.1" and old == state.policy
         and valid(data["framework"]) and data["framework"] != state.framework
-        and data["tool"] == model.source_id(),
+        and ((data["framework"], data["tool"]) == DUAL31 or data["tool"] == model.source_id()),
         "not a pinned admission-only change",
     )
 

@@ -170,6 +170,7 @@ def description(state, r):
         }
     doc["date"] = r["started"][:10]
     doc["adopted"] = r["id"] in state.stack
+    doc["ownerDecision"] = r["id"] in getattr(state, "owner_decisions", {})
     doc["messages"] = g.findings(doc) if r["phase"] == "closed" else []
     if r["phase"] != "closed":
         return doc

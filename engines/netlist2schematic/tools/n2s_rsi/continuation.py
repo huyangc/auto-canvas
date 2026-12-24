@@ -26,10 +26,9 @@ def initialize(db, data, previous, tip, checkup):
             trial
             and trial["axis"] == "algorithm"
             and trial["scope"] in ("full", "confirm")
-            and trial["outcome"] == "promoted"
+            and ((trial["outcome"] == "promoted" and not trial["reasons"]) or rid in state.owner_decisions)
             and rid in state.stack
             and trial["candidate"] == ref
-            and not trial["reasons"]
             and not trial["screen"]["errors"]
             and trial["before"]["judge"] == data["initial"]["judge"]
             and ref["source"] == solver.engine_id(ref["commit"]),
