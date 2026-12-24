@@ -1,0 +1,23 @@
+{
+  "axis": "algorithm",
+  "before": {
+    "algorithm": "77f94be53d95b807f65b3c936eb9247e2e883618",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "confirm": null,
+  "from_pilot": "R0018",
+  "hypothesis": "把多端信号树分叉点与相邻支线一起改接到同一条直干线。保持器件和固定出线，消除多次折返，不增加线长、折角或交叉。重点检查复杂支路是否更易追踪。",
+  "id": "R0019",
+  "proposed": {
+    "algorithm": "4b8d60d861f3d54ce86fec298744218254c31c5b",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "protocol": "dual-3.2",
+  "registration": "f31128071adcbc4e4a3137499e4e2c1ec939ebfa4ec5be757202b1eaa4a6e9dc",
+  "scope": "full",
+  "started": "2026-12-24T13:25:27+00:00",
+  "target": null,
+  "total_cases": 602
+}
