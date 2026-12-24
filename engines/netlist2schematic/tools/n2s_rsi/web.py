@@ -156,7 +156,7 @@ def check_batch(db, state, r, pick):
     for key, sha in pick:
         try:
             if r:
-                job = db.read(r["id"] + "/cases/" + key)
+                job = db.read(solver.case_key(r, key))
                 source = solver.source(state.study, items[key])
                 files = [solver.decoded(x) for x in job["native"]]
             else:
@@ -209,10 +209,11 @@ def quick(db, state, rid=None):
     if rid:
         r = state.runs[rid]
         check(r["axis"] == "algorithm" and r["phase"] == "closed", "choose a finished algorithm round")
-        rows = [db.read(rid + "/cases/" + k)["row"] for k in r["done"]]
+        rows = [db.read(solver.case_key(r, k))["row"] for k in r["done"]]
     elif getattr(state, "current", {}).get("algorithm", {}).get("basis", "study") != "study":
         # A continued or promoted baseline has its own exact delivered artifacts.
-        r = {"id": state.current["algorithm"]["basis"]}
+        ref = state.current["algorithm"]
+        r = {"id": ref.get("native_basis", ref["basis"])}
         rows = [
             dict(db.read(r["id"] + "/cases/" + k)["row"], same=True) for k in sorted(items)
         ]

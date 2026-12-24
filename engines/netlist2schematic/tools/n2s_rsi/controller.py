@@ -11,7 +11,7 @@ from n2s_judge.evidence import check, digest, packed
 from n2s_judge.release import read
 from n2s_judge.verify import verify as original_verify
 
-from . import evidence, gates, model, reading, solver, storage
+from . import admission, evidence, gates, model, reading, solver, storage
 
 
 def preflight():
@@ -42,9 +42,11 @@ def begin(
     cases=None,
     pairs=None,
     parent=None,
+    target=None,
 ):
     state.check_lane(axis)
     check(not state.active, "resume or close the current round")
+    check(scope in ("full", "pilot"), "use confirm for a sealed experiment")
     from . import versioning
 
     if staged is not None:
@@ -57,6 +59,10 @@ def begin(
     meta = {"framework": solver.checkout_id()}
     if parent:
         meta["from_pilot"] = parent
+    if target:
+        check(axis == "algorithm" and "visual_admission" in state.policy["algorithm"],
+              "a topology target is available only for new algorithm proposals")
+        meta["target"] = admission.target_cases(state.study, target)
     blobs = {}
     prepared = None
     if axis == "algorithm":
@@ -119,6 +125,28 @@ def begin(
     return state.start(db, axis, scope, hypothesis, spec, ids, meta, evidence=blobs)
 
 
+def confirm(db, state, rid):
+    """A fresh, counterbalanced API panel on precisely the retained finished pairs."""
+    from . import versioning
+
+    state.check_lane("algorithm")
+    check(not state.active and state.api_only and rid in admission.waiting(state),
+          "expected a pending candidate on the same research baseline")
+    parent = state.runs[rid]
+    check(solver.checkout_id() == state.framework, "use pinned confirmation framework")
+    check(parent["candidate"]["source"] == solver.engine_id(parent["candidate"]["commit"]),
+          "changed confirmation engine")
+    reading.panel_for(db, parent)
+    new_id = f"R{len(state.runs) + 1:04}"
+    candidate = dict(parent["candidate"], basis=new_id, native_basis=rid)
+    goal = f"复核 {rid} 的原始成品，独立投票，不合并两批票数"
+    versioning.preflight(state, goal, candidate, "algorithm")
+    return state.start(
+        db, "algorithm", "confirm", goal, candidate, parent["cases"],
+        admission.confirmation_meta(parent, state.framework),
+    )
+
+
 def expand(db, state, rid, *, pairs=None):
     check(rid in state.runs, "unknown pilot")
     r = state.runs[rid]
@@ -138,6 +166,7 @@ def expand(db, state, rid, *, pairs=None):
         proposal=c.get("spec"),
         pairs=pairs,
         parent=rid,
+        target=r["meta"].get("target", {}).get("name"),
     )
 
 
@@ -212,6 +241,8 @@ def step(db, state, stop_at=None, max_cases=None, on_change=lambda: None):
         if r["axis"] == "judge":
             summary, panels = evidence.retrospective(state, db, r)
             artifacts["panels"] = panels
+        elif r["scope"] == "confirm":
+            summary = evidence.summary(db, state, r, execute=True)
         else:
             items = model.cohorts(state.study)
             custom = r["cases"] if r["meta"]["custom_cases"] else None
@@ -241,7 +272,7 @@ def step(db, state, stop_at=None, max_cases=None, on_change=lambda: None):
     if r["phase"] == "screened":
         if should_pause():
             return
-        eligible = r["scope"] == "full" and not r["screen"]["reasons"]
+        eligible = r["scope"] in {"full", "confirm"} and not r["screen"]["reasons"]
         if eligible or r["axis"] == "algorithm" and r["scope"] == "pilot":
             reading.prepare(db, state)
     if r["phase"] == "reading":
@@ -273,7 +304,7 @@ def verify_native(db, state, r):
     cfg = model.rule(r["before"]["judge"]["spec"])
     count = 0
     for key in r["done"]:
-        stored = db.read(r["id"] + "/cases/" + key)
+        stored = db.read(solver.case_key(r, key))
         if stored["row"]["status"] != "paired":
             continue
         with TemporaryDirectory(dir=db.home) as folder:
@@ -320,7 +351,7 @@ def verify_all(db, state, *, deep=False, only=None):
                 solver.engine_id(r["candidate"]["commit"]) == r["candidate"]["source"],
                 "candidate changed",
             )
-            if deep:
+            if deep and (only or r["scope"] != "confirm"):
                 verified += verify_native(db, state, r)
         else:
             check(model.judge_ref(r["candidate"]["spec"]) == r["candidate"], "judge changed")
@@ -344,12 +375,16 @@ def verify_all(db, state, *, deep=False, only=None):
             from . import readers
 
             deck = reading.panel_for(db, r)
+            if r["scope"] == "confirm":
+                first = reading.panel_for(db, state.runs[r["meta"]["confirm"]])
+                check(packed(deck["questions"]) == packed(first["questions"]),
+                      "confirmation did not replay the same questions")
             readers.verify(db, r, deck, api_only=state.api_only)
             check(sorted(q["inputs"][0]["family"] for q in deck["questions"].values())
                   == r["families"], "blind panel family registration changed")
             for k, q in deck["questions"].items():
                 if r["axis"] == "algorithm":
-                    item = solver.case_evidence(db.read(r["id"] + "/cases/" + k))
+                    item = solver.case_evidence(db.read(solver.case_key(r, k)))
                     check(all(item[t] == q[t] for t in item), "wrong review case: " + k)
                 check(
                     reading.predict(k, q, evidence.rules(r)) == q["prediction"],
@@ -360,7 +395,7 @@ def verify_all(db, state, *, deep=False, only=None):
                     "changed picture",
                 )
         if "votes" in r:
-            verdict, labels = reading.resolve(db, r, state.policy)
+            verdict, labels = reading.resolve(db, r, r["policy"])
             check(
                 packed(verdict) == packed(r["votes"])
                 and packed(labels) == packed(db.read(r["id"] + "/labels")),

@@ -19,7 +19,7 @@ if __package__ in ("", None):
 
 from n2s_judge.evidence import check, packed
 from n2s_judge.release import read
-from n2s_rsi import controller, dashboard, guidance, model, reading, storage, versioning
+from n2s_rsi import admission, controller, dashboard, guidance, model, reading, storage, versioning
 
 
 def parser():
@@ -28,6 +28,9 @@ def parser():
     )
     cli.add_argument("--home", default=os.getenv("N2S_RSI_HOME"), type=Path, help="独立实验目录")
     s = cli.add_subparsers(dest="command", required=True)
+    upgrade = s.add_parser("upgrade", help="复核旧账本、备份并登记仅对后续生效的算法晋级协议")
+    upgrade.add_argument("--from-tip", required=True, help="升级前已核验的账本标识")
+    upgrade.add_argument("--backup", type=Path, required=True, help="实验库外的新备份文件")
     init = s.add_parser("init", help="登记原始研究和版本")
     init.add_argument("--study", type=Path, required=True)
     init.add_argument("--from-lab", type=Path, help="只读承接上一库最后晋级的算法及其已验收成品")
@@ -65,6 +68,8 @@ def parser():
     source.add_argument("--revision", help="本地生成算法的 Git SHA")
     source.add_argument("--commit-staged", type=Path, help="提交独立算法工作树已暂存的引擎源码与测试")
     start.add_argument("--cases", nargs="+", help="算法试跑的样本，默认分层选择")
+    start.add_argument("--target", choices=admission.TARGETS, help="预先登记结构适用范围，正式轮仍跑全量")
+    s.add_parser("confirm", help="登记一次原图对独立复核，不执行出图").add_argument("round")
     start.add_argument("--proposal", help="独立裁判规则 JSON 或 r30、r31、r32、r33")
     start.add_argument("--pairs", type=Path, help="裁判完整验证的未读图对清单")
     follow = s.add_parser("expand", help="复用已登记的先导提案，转入正式实验")
@@ -197,6 +202,14 @@ def execute(o):
             return [guidance.report(r) for r in state.runs.values()]
         if cmd == "backup":
             return db.backup(o.target.resolve())
+        if cmd == "upgrade":
+            from n2s_rsi import protocol
+
+            receipt = protocol.transition(db, state, controller.preflight(), o.from_tip, o.backup)
+            versioning.sync(db, state)
+            project(db, state)
+            dashboard.snapshot(db, state)
+            return dict(**guidance.status(db, state), backup=receipt)
         if cmd not in ("init", "stop"):
             controller.preflight()
             state.compatible()
@@ -234,7 +247,11 @@ def execute(o):
                 proposal=o.proposal,
                 cases=o.cases,
                 pairs=o.pairs,
+                target=o.target,
             )
+        elif cmd == "confirm":
+            check(not storage.resources(home, state.policy["limits"])["risks"], "insufficient resources")
+            controller.confirm(db, state, o.round)
         elif cmd == "expand":
             check(
                 not storage.resources(home, state.policy["limits"])["risks"],

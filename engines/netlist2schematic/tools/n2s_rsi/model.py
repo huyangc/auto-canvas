@@ -169,6 +169,7 @@ class State:
         check(db.events and db.events[0]["op"] == "init", "initialize first")
         init = db.events[0]["data"]
         self.init = init
+        self.framework = init.get("framework")
         self.api_only = bool(init.get("api_home"))
         self.api_ids = set()
         self.study = Path(init["study"])
@@ -198,11 +199,24 @@ class State:
             "measurement, runtime or policy changed; use the pinned checkout",
         )
         check(self.current["judge"] == judge_ref(self.current["judge"]["spec"]), "judge drift")
+        if self.framework != self.init.get("framework"):
+            from . import solver
+
+            check(self.framework == solver.checkout_id(), "use the registered protocol checkout")
 
     def apply(self, e):
         d = e["data"]
         op = e["op"]
         from . import calibration
+
+        if op == "protocol":
+            from . import protocol
+
+            protocol.check_transition(self, d, e["prev"])
+            self.env = {**self.env, "tool": d["tool"], "policy": d["policy"]}
+            self.policy = self.env["policy"]
+            self.framework = d["framework"]
+            return
 
         if op == "calibrate":
             check(
@@ -232,7 +246,15 @@ class State:
                 "overlapping experiments",
             )
             check(d["axis"] in ("algorithm", "judge"), "unknown lane")
-            self.active = dict(**d, started=e["at"], done=[], phase="work", raters=[], notes=[])
+            from . import admission
+
+            admission.check_registration(self, d)
+            complete = list(d["cases"]) if d["scope"] == "confirm" else []
+            self.active = dict(
+                **d, started=e["at"], done=complete, phase="work", raters=[], notes=[],
+                protocol=self.policy["version"], policy=self.policy,
+                admission=self.policy["algorithm"].get("visual_admission"),
+            )
             self.runs[d["id"]] = self.active
             return
         r = self.active
@@ -258,6 +280,13 @@ class State:
             r.update(phase="screened", screen=d["summary"])
         elif op == "review":
             check(r["phase"] == "screened", "unregistered ballot")
+            from . import admission
+
+            if admission.formal(r):
+                check(not r["screen"]["reasons"], "ineligible algorithm")
+                if r["scope"] == "confirm":
+                    parent = self.runs[r["meta"]["confirm"]]
+                    check(sorted(d["families"]) == parent["families"], "replaced review families")
             check(
                 r["axis"] != "judge" or (r["scope"] == "full" and not r["screen"]["reasons"]),
                 "do not spend confirmation evidence on an ineligible judge",
@@ -339,7 +368,7 @@ class State:
             r.update(phase="decision", votes=d["summary"])
         elif op == "close":
             check(
-                d["outcome"] in {"promoted", "rejected", "inconclusive", "pilot", "stopped"},
+                d["outcome"] in {"promoted", "rejected", "inconclusive", "candidate", "pilot", "stopped"},
                 "invalid result",
             )
             if d["outcome"] != "stopped":
@@ -354,7 +383,7 @@ class State:
             if d["outcome"] == "promoted":
                 check(
                     r["phase"] == "decision"
-                    and r["scope"] == "full"
+                    and r["scope"] in {"full", "confirm"}
                     and r["reader_kind"] != "fixture"
                     and not d["reasons"],
                     "inadmissible promotion",
@@ -368,10 +397,11 @@ class State:
                 else:
                     self.completed += 1
                     self.rounds_since += 1
-                    from .gates import reliable
+            if r["scope"] in ("full", "confirm") and d["outcome"] != "stopped" and r["axis"] == "algorithm":
+                from .gates import fresh_feedback
 
-                    if reliable(r.get("votes", {})):
-                        self.errors_since += r["votes"]["miss"]
+                if fresh_feedback(self, r):
+                    self.errors_since += r["votes"]["miss"]
             self.paused = False
             r.update(
                 phase="closed",
@@ -413,7 +443,7 @@ class State:
     def start(self, db, axis, scope, goal, candidate, cases, meta=None, *, evidence=None):
         self.check_lane(axis)
         check(not self.active, "finish or explicitly stop the active round")
-        check(axis in {"algorithm", "judge"} and scope in {"pilot", "full"}, "invalid trial")
+        check(axis in {"algorithm", "judge"} and scope in {"pilot", "full", "confirm"}, "invalid trial")
         check(candidate != self.current[axis], "unchanged version")
         check(len(cases) == len(set(cases)), "duplicate cases")
         rid = f"R{len(self.runs) + 1:04}"
@@ -429,6 +459,9 @@ class State:
             contract=fingerprint(self.env),
         )
         spec["seal"] = fingerprint(spec)
+        from . import admission
+
+        admission.check_registration(self, spec)
         db.record("start", spec, {rid + "/" + k: v for k, v in (evidence or {}).items()})
         self.apply(db.events[-1])
         return rid

@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from collections import Counter
 
-from . import controller, gates, model, storage
+from . import admission, controller, gates, model, storage
 
 OUTCOMES = {
     "promoted": "研究基线已更新",
     "rejected": "未通过预检",
     "inconclusive": "证据不足",
+    "candidate": "保留候补",
     "stopped": "已中止",
     "pilot": "试跑完成",
 }
@@ -40,6 +41,7 @@ NOTES = {
     "weak_family_evidence": "按电路族统计的收益不足以排除波动",
     "negative_cohort": "有数据集整体退步",
     "negative_size_band": "有器件规模组整体退步",
+    "negative_family_net": "量化裁判按族汇总偏向原版",
     "missing_paired_timing": "缺少完整的同机耗时对照",
     "runtime_regression": "耗时超过预定上限",
     "identity_control": "未通过同图对照",
@@ -104,6 +106,10 @@ def report(r):
     s = r.get("screen", {})
     if s and r["axis"] == "algorithm":
         entry.update(
+            warnings=s.get("warnings", []),
+            target=s.get("target"),
+            confirmation_of=r.get("meta", {}).get("confirm"),
+            protocol=r.get("protocol"),
             replay=r["candidate"]["commit"] == r["before"]["algorithm"]["commit"],
             paired=s["paired"],
             changed=s["changed"],
@@ -117,6 +123,14 @@ def report(r):
         entry.update(net_gain=s["net_gain"], primary_families=s["primary_families"])
     if "votes" in r:
         entry.update(visual=r["votes"]["counts"], source=r["reader_kind"])
+        if r["axis"] == "algorithm":
+            v = r["votes"]
+            clear = v.get("clear", 0)
+            entry["win_rate"] = v["counts"].get("B", 0) / clear if clear else None
+            entry["repeat_checks"] = {
+                name: [stats["stable"], stats["repeats"]]
+                for name, stats in v.get("readers", {}).items() if name in ("A", "B", "C")
+            }
     return entry
 
 
@@ -141,7 +155,11 @@ def findings(entry):
                 "no_visual_majority",
             )
         ]
-    return [reason(k) for k in entry["reasons"]]
+    result = [reason(k) for k in entry["reasons"]]
+    for warning in entry.get("warnings", []):
+        if warning not in entry["reasons"]:
+            result.append("观察项 · " + reason(warning))
+    return result
 
 
 def profile(db, state):
@@ -233,10 +251,10 @@ def advice(db, state):
             if r["axis"] == "judge" and r["scope"] == "full" and r.get("outcome") != "stopped":
                 break
             if (
-                r["scope"] == "full"
+                r["scope"] in ("full", "confirm")
                 and r["axis"] == "algorithm"
                 and r.get("outcome") != "stopped"
-                and gates.reliable(r.get("votes", {}))
+                and gates.fresh_feedback(state, r)
             ):
                 misses.update(r["votes"]["by_direction"]["current"]["mistakes"])
         return dict(
@@ -246,6 +264,14 @@ def advice(db, state):
             triggers=[k for k in ("periodic", "error_trigger") if state.review_clock()[k]],
             mistakes=misses.most_common(8),
             guide="固定成品，先解释误判与弃权，再登记一份新的裁判规则。不要调生成器。",
+        )
+    waiting = admission.waiting(state)
+    if waiting:
+        rid = waiting[0]
+        return dict(
+            phase="idle", lane="algorithm", action="confirm-candidate", candidate=rid,
+            command="confirm " + rid,
+            guide=f"{rid} 保留为候补。对同一批原图重新打乱顺序，另收三份独立答卷，只允许复核一次。",
         )
     algo = [
         r
@@ -294,7 +320,8 @@ def status(db, state, *, brief=False):
         "remote": versioning.status(db, state),
         **state.digest(),
         "tip": db.tip,
-        "framework": state.init["framework"],
+        "framework": state.framework,
+        "pending_confirmations": admission.waiting(state),
         "policy": state.policy["version"],
         "home": str(db.home),
         "next": advice(db, state),
