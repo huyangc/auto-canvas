@@ -1,0 +1,23 @@
+{
+  "axis": "judge",
+  "before": {
+    "algorithm": "4b8d60d861f3d54ce86fec298744218254c31c5b",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "confirm": null,
+  "from_pilot": null,
+  "hypothesis": "检验整体构图与主支路的权衡。历史人工意见中有两例更看重全图均衡与功能区。保持线长、折角、交叉和标注项，将对齐项的四点移给整体组织。另用草图、成品和已交工程师选择检查是否伤及已有判断。",
+  "id": "R0025",
+  "proposed": {
+    "algorithm": "4b8d60d861f3d54ce86fec298744218254c31c5b",
+    "judge": "C02-region-vs-axis",
+    "judge_id": "85354830fd710c36d7e6d9a3b16fb0b818130323e259b1e7dabacf0567555218"
+  },
+  "protocol": "dual-3.2",
+  "registration": "044c063bb08507698dfa8e9cd5924ad035cbf491a6d0e9c47b835f26142df115",
+  "scope": "full",
+  "started": "2026-12-25T06:21:32+00:00",
+  "target": null,
+  "total_cases": 0
+}
