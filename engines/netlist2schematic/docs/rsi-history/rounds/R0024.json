@@ -1,0 +1,23 @@
+{
+  "axis": "algorithm",
+  "before": {
+    "algorithm": "4b8d60d861f3d54ce86fec298744218254c31c5b",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "confirm": null,
+  "from_pilot": "R0023",
+  "hypothesis": "多端信号优先连出笔直主干，在有多个分叉时比较近端和远端先接入。仅当整图真实折角或交叉减少且另一项不增加时改线，避免为小幅省线移动清楚的接点，保留原有器件和供电走廊。",
+  "id": "R0024",
+  "proposed": {
+    "algorithm": "0ac5b751fb21e440aa4c010888d26443d627f04f",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "protocol": "dual-3.2",
+  "registration": "ca797d820af67ca040acf91fd6d23fc13e1b850da5fc3ecb0b271ec8acbab21a",
+  "scope": "full",
+  "started": "2026-12-25T04:49:17+00:00",
+  "target": null,
+  "total_cases": 602
+}

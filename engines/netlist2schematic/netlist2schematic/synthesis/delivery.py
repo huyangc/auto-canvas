@@ -164,6 +164,9 @@ def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, block
             gathered = _gather_branches(c, finished, check, budget, reserve, log)
             if gathered is not None:
                 finished, summary = gathered, None
+            grown = _rebuild_trunks(c, finished, check, budget, reserve, log)
+            if grown is not None:
+                finished, summary = grown, None
         if summary is None and policy != "off":
             # Preserve the validated final channels. A second cleanup might
             # erase an interface slot or repeat a rejected shortcut.
@@ -180,10 +183,26 @@ def _gather_branches(c, current, check, budget, reserve, log):
     """Take a collector only if the complete, presentable drawing survives."""
     if "supply_corridor" in current[5] or budget.remaining(reserve) <= .06:
         return None
-    from .entry_tracks import formal_names, occupied_ports
     from .trace_lanes import refine
 
-    end = perf_counter() + min(.42, budget.remaining(reserve))
+    return _select_tree(c, current, check, budget, reserve, log, refine,
+                        "branch_collectors", "fork-lanes-v1", .42)
+
+
+def _rebuild_trunks(c, current, check, budget, reserve, log):
+    if "supply_corridor" in current[5] or budget.remaining(reserve) <= .06:
+        return None
+    from .control_trees import refine
+
+    return _select_tree(c, current, check, budget, reserve, log, refine,
+                        "trunk_plan", "trace-steps-v2", .38)
+
+
+def _select_tree(c, current, check, budget, reserve, log, refine, field, version, seconds):
+    from .entry_tracks import formal_names, occupied_ports
+
+    stop = "collector_stop" if field == "branch_collectors" else "trunk_stop"
+    end = perf_counter() + min(seconds, budget.remaining(reserve))
     session = None
     nets = []
     try:
@@ -193,7 +212,7 @@ def _gather_branches(c, current, check, budget, reserve, log):
     except FAILURES as exc:
         if exc.diagnostics.get("reason") == "power_connections":
             raise
-        log["collector_stop"] = exc.diagnostics.get("reason", "deadline")
+        log[stop] = exc.diagnostics.get("reason", "deadline")
     if session is None or budget.remaining(reserve) <= .03:
         return None
     names = formal_names(c)
@@ -202,8 +221,8 @@ def _gather_branches(c, current, check, budget, reserve, log):
         return None
     data = deepcopy(current[5])
     data.pop("_candidate_cleanup", None)
-    data["branch_collectors"] = dict(
-        version="fork-lanes-v1", nets=nets, before=current[6][1], after=session[1],
+    data[field] = dict(
+        version=version, nets=nets, before=current[6][1], after=session[1],
         prior=data.pop("route_simplification", None))
     revised = package(c, (*current[1:5], data), session)
     if check:
@@ -211,7 +230,7 @@ def _gather_branches(c, current, check, budget, reserve, log):
         log.setdefault("presentation", []).append(result)
         risk = result.get("assignment") or {}
         if result["status"] != "valid" or risk.get("far") or risk.get("ambiguous"):
-            log["collector_stop"] = "presentation"
+            log[stop] = "presentation"
             return None
     return revised
 
