@@ -1,0 +1,23 @@
+{
+  "axis": "algorithm",
+  "before": {
+    "algorithm": "4b8d60d861f3d54ce86fec298744218254c31c5b",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "confirm": null,
+  "from_pilot": "R0020",
+  "hypothesis": "在已有线路上重建一条信号树，先连接相向或跨距最大的端口，再接近处支线。限制额外长度和交叉，保留其它网与器件，复验供电边界和端口。预计减少绕线与折返。",
+  "id": "R0021",
+  "proposed": {
+    "algorithm": "16f41380c8a891b3a5d10365f786e7e7b2fa227f",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "protocol": "dual-3.2",
+  "registration": "3f123ec7467990dccf6ced1ae6f292641dcff860e785e9e05601cc8ab4c176d5",
+  "scope": "full",
+  "started": "2026-12-25T02:16:26+00:00",
+  "target": null,
+  "total_cases": 602
+}
