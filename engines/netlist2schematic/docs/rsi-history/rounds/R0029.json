@@ -1,0 +1,23 @@
+{
+  "axis": "algorithm",
+  "before": {
+    "algorithm": "4b8d60d861f3d54ce86fec298744218254c31c5b",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "confirm": null,
+  "from_pilot": null,
+  "hypothesis": "在真实支点之间为串联器件选位置。交叉只限定移动范围，优先保住已有的整行器件并利用附近的对齐列。测试引线更均衡时能否保留成组关系，所有分支、晶体管和导线指标保持不动。",
+  "id": "R0029",
+  "proposed": {
+    "algorithm": "91381bf162fdad055bd07973f9c39105111128f3",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "protocol": "dual-3.2",
+  "registration": "7121aa4fef11ca41a2045e326e7b4afa4ff3ca36d6391d6164525b9c5f4f1187",
+  "scope": "pilot",
+  "started": "2026-12-25T08:53:29+00:00",
+  "target": "passive",
+  "total_cases": 28
+}
