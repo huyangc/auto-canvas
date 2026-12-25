@@ -1,4 +1,9 @@
 {
+  "after": {
+    "algorithm": "91381bf162fdad055bd07973f9c39105111128f3",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "91381bf162fdad055bd07973f9c39105111128f3",
@@ -6,15 +11,71 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "confirm": null,
+  "finished": "2026-12-25T11:02:38+00:00",
   "from_pilot": null,
   "hypothesis": "保留同一器件的局部回接和无源模块内部接线，比较从支线末梢重新接入原树和重新选主干两种接法。新接点不挤近供电符号或另一个分叉，优先消除折返和交叉，再按最终支点安排无源器件。",
   "id": "R0032",
+  "metrics": {
+    "api": {
+      "attempted": 48,
+      "declined": 0,
+      "input_tokens": 86304,
+      "output_tokens": 17869,
+      "received": 48,
+      "unconfirmed_attempts": 0
+    },
+    "changed": 16,
+    "completed_cases": 31,
+    "decisive": 15,
+    "errors": 0,
+    "gains": {
+      "A": 1,
+      "B": 15,
+      "tie": 15
+    },
+    "kind": "AI",
+    "paired": 31,
+    "required_share": 0.6,
+    "target": null,
+    "timing": {
+      "baseline": null,
+      "current": {
+        "invalid": 0,
+        "maximum": 31.186999999918044,
+        "mean": 8.741806451561711,
+        "n": 31,
+        "p95": 19.32799999974668,
+        "total": 270.995999998413
+      },
+      "history": null,
+      "mode": "pilot",
+      "n": 0,
+      "proposed": 270.995999998413,
+      "ratio": null,
+      "registered": 31
+    },
+    "timing_ratio": null,
+    "visual": {
+      "A": 2,
+      "B": 13,
+      "T": 1
+    },
+    "warnings": [
+      "browser_sample_failed"
+    ],
+    "web_passed": false,
+    "win_rate": 0.8666666666666667
+  },
+  "outcome": "pilot",
   "proposed": {
     "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "protocol": "dual-3.2",
+  "reasons": [
+    "pilot_no_promotion"
+  ],
   "registration": "ac7846883e5addcfb76d054b6aa17c2ad8acc16199f615b43a3093634049f417",
   "scope": "pilot",
   "started": "2026-12-25T10:48:25+00:00",
