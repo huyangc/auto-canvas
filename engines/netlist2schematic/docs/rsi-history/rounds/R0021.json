@@ -1,4 +1,9 @@
 {
+  "after": {
+    "algorithm": "4b8d60d861f3d54ce86fec298744218254c31c5b",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "4b8d60d861f3d54ce86fec298744218254c31c5b",
@@ -6,15 +11,79 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "confirm": null,
+  "finished": "2026-12-25T03:55:40+00:00",
   "from_pilot": "R0020",
   "hypothesis": "在已有线路上重建一条信号树，先连接相向或跨距最大的端口，再接近处支线。限制额外长度和交叉，保留其它网与器件，复验供电边界和端口。预计减少绕线与折返。",
   "id": "R0021",
+  "metrics": {
+    "api": {
+      "attempted": 144,
+      "declined": 0,
+      "input_tokens": 258912,
+      "output_tokens": 68562,
+      "received": 144,
+      "unconfirmed_attempts": 0
+    },
+    "changed": 62,
+    "completed_cases": 602,
+    "decisive": 44,
+    "errors": 0,
+    "gains": {
+      "A": 3,
+      "B": 58,
+      "tie": 532,
+      "unknown": 9
+    },
+    "kind": "AI",
+    "paired": 602,
+    "required_share": 0.75,
+    "target": null,
+    "timing": {
+      "baseline": 3339.217000004137,
+      "current": {
+        "invalid": 0,
+        "maximum": 47.186999999918044,
+        "mean": 5.774116279063839,
+        "n": 602,
+        "p95": 17.375,
+        "total": 3476.017999996431
+      },
+      "history": {
+        "invalid": 0,
+        "maximum": 43.29700000002049,
+        "mean": 5.546872093030128,
+        "n": 602,
+        "p95": 16.42200000002049,
+        "total": 3339.217000004137
+      },
+      "mode": "full_history",
+      "n": 602,
+      "proposed": 3476.017999996431,
+      "ratio": 1.0409679874030722,
+      "registered": 602
+    },
+    "timing_ratio": 1.0409679874030722,
+    "visual": {
+      "A": 12,
+      "B": 32,
+      "T": 4
+    },
+    "warnings": [
+      "browser_sample_failed"
+    ],
+    "web_passed": false,
+    "win_rate": 0.7272727272727273
+  },
+  "outcome": "inconclusive",
   "proposed": {
     "algorithm": "16f41380c8a891b3a5d10365f786e7e7b2fa227f",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "protocol": "dual-3.2",
+  "reasons": [
+    "low_visual_win_rate"
+  ],
   "registration": "3f123ec7467990dccf6ced1ae6f292641dcff860e785e9e05601cc8ab4c176d5",
   "scope": "full",
   "started": "2026-12-25T02:16:26+00:00",
