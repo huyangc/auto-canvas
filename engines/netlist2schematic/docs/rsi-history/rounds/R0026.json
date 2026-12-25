@@ -1,4 +1,9 @@
 {
+  "after": {
+    "algorithm": "4b8d60d861f3d54ce86fec298744218254c31c5b",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "4b8d60d861f3d54ce86fec298744218254c31c5b",
@@ -6,15 +11,73 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "confirm": null,
+  "finished": "2026-12-25T06:43:40+00:00",
   "from_pilot": null,
   "hypothesis": "把无源件视为两段直引线之间可排布的符号。以最近的引脚、分支、折角和交叉为界，沿原线段均衡间隔，串联件一起排放，保留现有配对和有源骨架。检验线长、折角和交叉不变时，附件是否更易辨认。",
   "id": "R0026",
+  "metrics": {
+    "api": {
+      "attempted": 51,
+      "declined": 0,
+      "input_tokens": 91698,
+      "output_tokens": 13373,
+      "received": 51,
+      "unconfirmed_attempts": 0
+    },
+    "changed": 17,
+    "completed_cases": 20,
+    "decisive": 13,
+    "errors": 0,
+    "gains": {
+      "A": 5,
+      "B": 12,
+      "tie": 3
+    },
+    "kind": "AI",
+    "paired": 20,
+    "required_share": 0.6,
+    "target": null,
+    "timing": {
+      "baseline": null,
+      "current": {
+        "invalid": 0,
+        "maximum": 33.26600000006147,
+        "mean": 8.105349999980536,
+        "n": 20,
+        "p95": 22.656000000191852,
+        "total": 162.1069999996107
+      },
+      "history": null,
+      "mode": "pilot",
+      "n": 0,
+      "proposed": 162.1069999996107,
+      "ratio": null,
+      "registered": 20
+    },
+    "timing_ratio": null,
+    "visual": {
+      "A": 3,
+      "B": 10,
+      "T": 4
+    },
+    "warnings": [
+      "browser_sample_failed"
+    ],
+    "web_passed": false,
+    "win_rate": 0.7692307692307693
+  },
+  "outcome": "pilot",
   "proposed": {
     "algorithm": "33f87da60c0447fe5c5ac5fb425c3220dadebf4b",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "protocol": "dual-3.2",
+  "reasons": [
+    "too_many_adverse_families",
+    "weak_family_evidence",
+    "negative_size_band"
+  ],
   "registration": "134a862810f5bb9b33fe8d87cbc0983f4ff906dacf3048edd649cba5582bdb5a",
   "scope": "pilot",
   "started": "2026-12-25T06:32:59+00:00",
