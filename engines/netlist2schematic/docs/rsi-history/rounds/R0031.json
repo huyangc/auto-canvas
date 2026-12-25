@@ -1,4 +1,9 @@
 {
+  "after": {
+    "algorithm": "91381bf162fdad055bd07973f9c39105111128f3",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "judge",
   "before": {
     "algorithm": "91381bf162fdad055bd07973f9c39105111128f3",
@@ -6,15 +11,25 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "confirm": null,
+  "finished": "2026-12-25T10:37:04+00:00",
   "from_pilot": null,
   "hypothesis": "同一组器件名称错行会干扰相邻器件的归属感。固定图和其他规则，在可配对标注中把相对标注行的一致性份额从百分之十提高到百分之二十五，检验是否更符合读图偏好，且不牺牲原导线判断。",
   "id": "R0031",
+  "metrics": {
+    "completed_cases": 0,
+    "net_gain": 4,
+    "primary_families": 178
+  },
+  "outcome": "rejected",
   "proposed": {
     "algorithm": "91381bf162fdad055bd07973f9c39105111128f3",
     "judge": "C02-identification-rows",
     "judge_id": "37da814414389b25571c6cd9ac6c04c6f4345fd3bfb65b4a8c70cf94fda2639c"
   },
   "protocol": "dual-3.2",
+  "reasons": [
+    "preference_regression.seen-R0019"
+  ],
   "registration": "4530a2eee967fda3b1f533088c1c6b9fa959f5d7d9197473208b0f3844d4b194",
   "scope": "full",
   "started": "2026-12-25T10:36:47+00:00",
