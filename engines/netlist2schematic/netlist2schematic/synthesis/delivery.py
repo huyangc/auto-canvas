@@ -164,6 +164,9 @@ def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, block
             gathered = _gather_branches(c, finished, check, budget, reserve, log)
             if gathered is not None:
                 finished, summary = gathered, None
+            seated = _space_passives(c, finished, check, budget, reserve, log)
+            if seated is not None:
+                finished, summary = seated, None
         if summary is None and policy != "off":
             # Preserve the validated final channels. A second cleanup might
             # erase an interface slot or repeat a rejected shortcut.
@@ -174,6 +177,47 @@ def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, block
         log["polish_seconds"] = round(perf_counter() - start, 5)
         return finished, summary
     return None
+
+
+def _space_passives(c, current, check, budget, reserve, log):
+    """Balance exposed lead lengths without moving any forks or active pins."""
+    if (current[5].get("passive_skeleton") or "supply_corridor" in current[5]
+            or budget.remaining(reserve) <= .06):
+        return None
+    from .entry_tracks import formal_names, occupied_ports
+    from .inline_seats import refine
+
+    end = perf_counter() + min(.20, budget.remaining(reserve))
+    moves = []
+    best = None
+    try:
+        for pl, session, offsets in refine(c, current[1], current[6], end):
+            moves.append(offsets)
+            best = pl, session
+    except FAILURES as exc:
+        if exc.diagnostics.get("reason") == "power_connections":
+            raise
+        log["inline_stop"] = exc.diagnostics.get("reason", "deadline")
+    if not moves or budget.remaining(reserve) <= .03:
+        return None
+    pl, session = best
+    names = formal_names(c)
+    if names and (occupied_ports(c, pl, session[0], names)
+                  - occupied_ports(c, current[1], current[6][0], names)):
+        return None
+    data = deepcopy(current[5])
+    data.pop("_candidate_cleanup", None)
+    data["inline_seats"] = dict(version="inline-v1", moves=moves,
+                                prior=data.pop("route_simplification", None))
+    revised = package(c, (pl, *current[2:5], data), session)
+    if check:
+        result = check(revised)
+        log.setdefault("presentation", []).append(result)
+        risk = result.get("assignment") or {}
+        if result["status"] != "valid" or risk.get("far") or risk.get("ambiguous"):
+            log["inline_stop"] = "presentation"
+            return None
+    return revised
 
 
 def _gather_branches(c, current, check, budget, reserve, log):
