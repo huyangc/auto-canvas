@@ -1,0 +1,23 @@
+{
+  "axis": "judge",
+  "before": {
+    "algorithm": "4b8d60d861f3d54ce86fec298744218254c31c5b",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "confirm": null,
+  "from_pilot": null,
+  "hypothesis": "检验基于真实端口方向和供电边界的可读性证据。对比既有的电轨与端口规则，将供电外绕行的扣分上限由十六降为八，减少把轻微越界当作主结构问题的误判。固定成品，按现行裁判做历史回放及未见族确认。",
+  "id": "R0022",
+  "proposed": {
+    "algorithm": "4b8d60d861f3d54ce86fec298744218254c31c5b",
+    "judge": "ports-c02-bounded",
+    "judge_id": "a6b32784f35e65f99785c7947fec4cf1383aa49de58abf7e2cb770ad394876c9"
+  },
+  "protocol": "dual-3.2",
+  "registration": "91b53aa848b7fab06e173246c46d51e2a2ac5916c956cd44a41c6142d6c7d615",
+  "scope": "full",
+  "started": "2026-12-25T04:00:19+00:00",
+  "target": null,
+  "total_cases": 0
+}
