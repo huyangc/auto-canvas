@@ -1,0 +1,23 @@
+{
+  "axis": "judge",
+  "before": {
+    "algorithm": "4b8d60d861f3d54ce86fec298744218254c31c5b",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "confirm": null,
+  "from_pilot": null,
+  "hypothesis": "固定同一批图，将接入距离的一点权重转给局部块完整性，检验避免把分组拆开的收益是否比贴近端口稳定，同时记录原规则无法直接量出的无源同行错位。",
+  "id": "R0028",
+  "proposed": {
+    "algorithm": "4b8d60d861f3d54ce86fec298744218254c31c5b",
+    "judge": "C02-preserve-groups",
+    "judge_id": "106ffb6f5204376bdfba2742bc994a9234a07cb9e3a378b825f5d7789822f35f"
+  },
+  "protocol": "dual-3.2",
+  "registration": "238c6f71bce9d31088978a5aae7aa8f00cd5d4ce4434fad97154f8d181b59219",
+  "scope": "full",
+  "started": "2026-12-25T08:27:34+00:00",
+  "target": null,
+  "total_cases": 0
+}
