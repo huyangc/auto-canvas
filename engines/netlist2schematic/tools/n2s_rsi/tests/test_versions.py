@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from n2s_judge.release import read
-from n2s_rsi import controller, model, protocol, run, solver, storage, version_git
+from n2s_rsi import controller, guidance, model, protocol, readers, run, solver, storage, version_git, vision
 from n2s_rsi import versioning as v
 from n2s_rsi.tests.legacy import policy32
 from n2s_rsi.version_git import Blocked, Git
@@ -172,6 +172,9 @@ class GitHistory(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "journal changed"):
                 protocol.transition(db, state, revised, "invalid", backup)
             env = dict(old["env"], policy=read(model.CONFIG), tool=model.source_id())
+            historical = patch.object(protocol, "XHIGH", (revised, env["tool"]))
+            historical.start()
+            self.addCleanup(historical.stop)
             with patch.object(model, "environment", return_value=env), \
                     patch.object(protocol, "Git", return_value=self.git), \
                     patch.object(controller, "verify_all") as replay:
@@ -205,6 +208,61 @@ class GitHistory(unittest.TestCase):
             self.assertEqual(record["policy"]["visual"]["reasoning_effort"], "xhigh")
             self.assertEqual(self.remote.text("rev-parse", "main"), self.base)
             self.assertEqual(synced["head"], v.sync(db, state, force_check=True)["head"])
+
+    def test_retry_registration_preserves_paused_panel_and_replays_its_receipts(self):
+        home = self.tmp / "paused"
+        home.mkdir()
+        backup = self.tmp / "before.sqlite"
+        previous = (self.base, protocol.XHIGH[1])
+        with storage.Ledger(home, new=True) as db, patch.object(protocol, "XHIGH", previous):
+            init = dict(self.state.init, tracking=v.register(home), api_home=str(home),
+                        env=dict(self.state.env, tool=previous[1]))
+            db.record("init", init)
+            state = model.State(db)
+            state.start(db, "algorithm", "pilot", "sealed dispatch test", {"commit": self.base}, [])
+            state.write(db, "screen", summary={"reasons": []})
+            state.write(db, "review", receipt={"size": 1, "controls": 0}, families=["sample"])
+            identity = dict(pixels="a" * 64, prompt="b" * 64, **vision.profile())
+            state.write(db, "api_start", number="A001", **identity)
+            state.write(db, "api_received", number="A001",
+                        meta=dict(response="c" * 64, input_tokens=5, output_tokens=10))
+            state.write(db, "api_start", number="B001", **identity)
+            first = v.sync(db, state)
+            self.assertIsNone(first["error"])
+            path = model.ENGINE_PATH + "/tools/n2s_rsi/readers.py"
+            (self.git.root / path).parent.mkdir(parents=True)
+            (self.git.root / path).write_text("# retry controller\n")
+            self.git.run("add", "--", path)
+            self.git.run("commit", "-m", "retry transport", identity=True)
+            revised = self.git.text("rev-parse", "HEAD")
+            with self.assertRaisesRegex(ValueError, "pause the blind panel"):
+                protocol.transition(db, state, revised, db.tip, backup, retry_api=True)
+            controller.suspend(db, state, "api_unknown")
+            self.assertEqual(guidance.advice(db, state)["action"], "check-api-receipts")
+            expected = readers.plan(state.active)
+            seal, tip = state.active["seal"], db.tip
+            env = dict(init["env"], tool=model.source_id())
+            with patch.object(model, "environment", return_value=env), \
+                    patch.object(protocol, "Git", return_value=self.git), \
+                    patch.object(controller, "verify_all") as verify:
+                with self.assertRaisesRegex(ValueError, "transport registration"):
+                    protocol.transition(db, state, revised, tip, backup, self.home, retry_api=True)
+                result = protocol.transition(db, state, revised, tip, backup, retry_api=True)
+                verify.assert_called_once()
+            self.assertEqual(result["tip"], tip)
+            self.assertTrue(backup.exists())
+            state = model.State(db)
+            self.assertTrue(state.paused and state.retry_enabled)
+            self.assertEqual(state.active["seal"], seal)
+            self.assertEqual(readers.plan(state.active), expected)
+            self.assertEqual(guidance.advice(db, state)["action"], "resume")
+            synced = v.sync(db, state)
+            self.assertIsNone(synced["error"])
+            self.assertEqual(self.remote.text("rev-parse", synced["head"] + "^1"), first["head"])
+            self.assertEqual(self.remote.text("rev-parse", synced["head"] + "^2"), revised)
+            record = self.doc("protocols/dual-3.2-xhigh-retry-v1.json", synced["head"])
+            self.assertEqual(record["policy"], init["env"]["policy"])
+            self.assertEqual(record["transport"], model.RETRY_TRANSPORT)
 
     def test_continuation_publishes_exact_accepted_tree_and_no_old_votes(self):
         self.write(CODE, b"accepted = 1\n")

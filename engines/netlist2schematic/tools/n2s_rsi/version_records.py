@@ -203,6 +203,8 @@ def snapshots(db, state):
                 "error_trigger": state.policy["judge"]["due_after_errors"],
                 "human_interval": interval,
             }
+            if state.init.get("transport"):
+                files["study.json"]["transport"] = state.init["transport"]
             if state.init.get("continuation"):
                 previous = state.init["continuation"]
                 files["study.json"]["predecessor"] = {
@@ -227,6 +229,8 @@ def snapshots(db, state):
             name = d["policy"]["version"]
             if "reasoning_effort" in d["policy"]["visual"]:
                 name += "-" + d["policy"]["visual"]["reasoning_effort"]
+            if "transport" in d:
+                name += "-" + d["transport"]
             subject = "adopt " + name
             change = (framework, d["framework"], False)
             framework = d["framework"]

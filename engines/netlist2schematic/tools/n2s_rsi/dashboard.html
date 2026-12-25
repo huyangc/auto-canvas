@@ -664,7 +664,7 @@
           n.missing.join('、') +
           ' 的答卷。' +
           (m.completed || m.unknown.length
-            ? 'API 已收到 ' + m.completed + ' / ' + m.calls + '，待核对 ' + m.unknown.length + ' 次。'
+            ? 'API 已收到 ' + m.completed + ' / ' + m.calls + '，回执未确认 ' + m.unknown.length + ' 题。'
             : (d.visual_readers.automatic ? '自动 API，' : '手动模式，') +
               (p.visual.controls === false ? '三份共 ' : '三份含控制题共 ') + m.calls + ' 次。') +
           (n.api_error || '') + (n.guide || ''),

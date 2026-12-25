@@ -35,17 +35,35 @@ DUAL32 = (
 )
 POLICY32 = "90d6af1ade3a2bc0867c90254e6ff5a4260a137d8c4754a9c7b05309543ea7a3"
 
+XHIGH = (
+    "562e325f8f7a089e45bbae681faca617b39766fe",
+    "8173d603a0a562f2f66c962a8058e615ee69e1037ef82ff1496f3fbecb3263a1",
+)
+POLICY_XHIGH = "17f5026665f799b75a3f89269e51f149c5716da76aa20b441682fc2a4d4470ce"
+
 
 def check_transition(state, data, previous):
-    check(not state.active and not state.paused and not state.due()
-          and state.completed % state.policy["visual"]["calibration_interval"] == 0,
-          "wait for a closed review cycle")
     new = data["policy"]
     check(
         data["from_tip"] == previous and data["contract"] == model.fingerprint(state.env)
         and valid(data["framework"]) and data["framework"] != state.framework,
         "different predecessor or prior contract",
     )
+    prior = (state.framework, state.env["tool"])
+    if "transport" in data:
+        # Only dispatch changes here. A suspended panel retains its original policy,
+        # registration, order, image digests and every prior receipt.
+        trial = state.active
+        check(prior == XHIGH and state.api_only and not state.retry_enabled
+              and data["transport"] == model.RETRY_TRANSPORT
+              and model.fingerprint(new) == POLICY_XHIGH and new == state.policy == read(model.CONFIG)
+              and data["tool"] == model.source_id(), "invalid transport registration")
+        check(not trial or (state.paused and trial["phase"] == "reading"
+                            and trial["policy"] == new), "pause the blind panel first")
+        return
+    check(not state.active and not state.paused and not state.due()
+          and state.completed % state.policy["visual"]["calibration_interval"] == 0,
+          "wait for a closed review cycle")
     if new["version"] == "dual-3.1":
         # Only replay the already sealed transition. Never upgrade to a legacy tool.
         check(state.env["tool"] == PREVIOUS_TOOL and model.fingerprint(state.policy) == PREVIOUS_POLICY
@@ -54,7 +72,6 @@ def check_transition(state, data, previous):
         return
     from . import calibration
 
-    prior = (state.framework, state.env["tool"])
     check(not calibration.due(state), "incomplete calibration")
     if model.fingerprint(state.policy) == POLICY31:
         check(prior in (DUAL31, DUAL31_OWNER) and model.fingerprint(new) == POLICY32
@@ -63,12 +80,12 @@ def check_transition(state, data, previous):
 
     check(prior == DUAL32 and model.fingerprint(state.policy) == POLICY32, "different predecessor")
     visual = dict(state.policy["visual"], reasoning_effort="xhigh")
-    check(new == dict(state.policy, visual=visual) == read(model.CONFIG)
-          and vision.profile(new) == vision.profile() and data["tool"] == model.source_id(),
+    check(new == dict(state.policy, visual=visual) and model.fingerprint(new) == POLICY_XHIGH
+          and vision.profile(new) == vision.profile() and (data["framework"], data["tool"]) == XHIGH,
           "only the registered XHigh reader change is allowed")
 
 
-def transition(db, state, framework, tip, backup, seed_history=None):
+def transition(db, state, framework, tip, backup, seed_history=None, *, retry_api=False):
     """Reproduce the previous verdicts before appending anything. No API or new experiments."""
     from . import controller, runtime
 
@@ -77,6 +94,9 @@ def transition(db, state, framework, tip, backup, seed_history=None):
         from_tip=tip, contract=model.fingerprint(state.env), framework=framework,
         tool=model.source_id(), policy=read(model.CONFIG),
     )
+    if retry_api:
+        check(seed_history is None, "transport registration cannot import evidence")
+        data["transport"] = model.RETRY_TRANSPORT
     check_transition(state, data, db.tip)
     check(model.environment(state.study) == {**state.env, "policy": data["policy"], "tool": data["tool"]},
           "study, registration, runtime or observer drift")

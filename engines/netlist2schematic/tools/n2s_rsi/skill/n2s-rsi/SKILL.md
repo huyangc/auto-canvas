@@ -17,13 +17,13 @@ $rsi = Join-Path $root 'rsi.cmd'
 & $rsi brief
 ```
 
-缺少入口或数据库时先找现有研究目录与备份，不能为恢复任务初始化空库。新机器的搭建步骤和完整规范在 `formal32-xhigh/engines/netlist2schematic/tools/n2s_rsi/README.md`。流转以程序返回的 `next` 为准，不能通过编辑看板、配置、SQLite、历史输出或图对改变判定。
+缺少入口或数据库时先找现有研究目录与备份，不能为恢复任务初始化空库。新机器的搭建步骤和完整规范在 `formal32-retry/engines/netlist2schematic/tools/n2s_rsi/README.md`。流转以程序返回的 `next` 为准，不能通过编辑看板、配置、SQLite、历史输出或图对改变判定。
 
-入口使用 `formal32-xhigh` 与 `research-formal`。`rsi-formal.cmd` 指向同一正式库，`rsi-tracked.cmd` 保留上一阶段的五轮历史与未答问卷。旧版 `rsi-astra.cmd`、`rsi-v2.cmd`、`rsi-v1.cmd` 保留用于核验原记录。只看进度时用 `status` 或 `brief`，本地在线页为 `http://127.0.0.1:4180/`，离线页为 `research-formal/index.html`。用户要求开启时用 `serve`，Windows 后台启动需隐藏窗口。关闭用 `serve --stop`。看板随实验状态发布更新，没有五秒刷新或自动实验任务。
+入口使用 `formal32-retry` 与 `research-formal`。`rsi-formal.cmd` 指向同一正式库，`rsi-tracked.cmd` 保留上一阶段的五轮历史与未答问卷。旧版 `rsi-astra.cmd`、`rsi-v2.cmd`、`rsi-v1.cmd` 保留用于核验原记录。只看进度时用 `status` 或 `brief`，本地在线页为 `http://127.0.0.1:4180/`，离线页为 `research-formal/index.html`。用户要求开启时用 `serve`，Windows 后台启动需隐藏窗口。关闭用 `serve --stop`。看板随实验状态发布更新，没有五秒刷新或自动实验任务。
 
 ## 正式周期
 
-- 确认 `policy=dual-3.2`，`visual_readers.mode=api-only`，`visual_readers.reasoning_effort=xhigh`，人工校准间隔为 6，版本同步已开启。正式库从上一阶段 R0023 晋级版本和 R3.1 起步。以后以 `brief.current` 为准。不要硬编码回初始版本，不将历史五轮、未交问卷或旧投票接在新周期前。
+- 确认 `policy=dual-3.2`，`visual_readers.mode=api-only`，`visual_readers.reasoning_effort=xhigh`，`visual_readers.automatic_retry=unlimited`，人工校准间隔为 6，版本同步已开启。正式库从上一阶段 R0023 晋级版本和 R3.1 起步。以后以 `brief.current` 为准。不要硬编码回初始版本，不将历史五轮、未交问卷或旧投票接在新周期前。
 - 只数 `calibration.algorithm_rounds`。候补复核、先导、暂停、被中止的实验及裁判轮不计。正式算法轮即使被拒或证据不足，结束后也计一轮。第 3、6、9、12… 轮后先完成一次正式裁判复查。累计 5 次可靠误判可提前复查，提前复查不改变后续固定节点。两个条件同时满足只做一次。
 - 第 6、12、18… 轮先复查裁判，复查结束后强制暂停，发阶段报告和真人校准卷。被拒或无结论时沿用原裁判，中止不算完成复查。指令要求做完一阶段时，包含末轮应做的复查，不越过人工节点。明确要求暂停时优先暂停。不要启动定时任务。
 
@@ -37,7 +37,7 @@ $rsi = Join-Path $root 'rsi.cmd'
 
 1. 读 `brief`、`research-formal/memory/experience.md` 和 `research-formal/memory/rejected.md`，确认当前研究算法提交、裁判、时间和剩余空间。以用户最新边界为准。已有实验先完成，不能开展平行替换。
 2. `run` 继续未完成工作。只有用户要求继续且暂停原因已解除时用 `resume`。`--max-cases N` 在电路之间暂停，`--minutes M` 是软上限。临近硬截止时预留一张图的最大时限及复核时间。退出码非零先找原因。`pause` 可由另一个终端请求。停止整轮才用 `stop --reason "具体原因"`。不得因结果不利而中断后重抽。
-3. `design-algorithm` 和 `diagnose-failures` 先用 `& $rsi compare --cases X001 X002` 查看程序实际建议的图号，用浏览器或截图实际读图。每轮一个通用假设。先考虑功能分区、有源骨架、接入关系、导线追踪以及可读的稀疏交叉。只在用户授权的引擎范围内开发，从 `current.algorithm.commit` 开独立工作树与分支，遵守项目 AGENTS.md。不要动 formal32-xhigh、formal32、formal31-owner、formal31、formal、tracked、astra、v2、framework、旧实验、主工作区、网页或算法 A。提交源码及针对性测试，只执行可信本地提交。不能按样例名称、器件号、网名特调或让生成器读取 GT 和历史结果。
+3. `design-algorithm` 和 `diagnose-failures` 先用 `& $rsi compare --cases X001 X002` 查看程序实际建议的图号，用浏览器或截图实际读图。每轮一个通用假设。先考虑功能分区、有源骨架、接入关系、导线追踪以及可读的稀疏交叉。只在用户授权的引擎范围内开发，从 `current.algorithm.commit` 开独立工作树与分支，遵守项目 AGENTS.md。不要动 formal32-retry、formal32-xhigh、formal32、formal31-owner、formal31、formal、tracked、astra、v2、framework、旧实验、主工作区、网页或算法 A。提交源码及针对性测试，只执行可信本地提交。不能按样例名称、器件号、网名特调或让生成器读取 GT 和历史结果。
 4. `design-judge` 先核查错误方向、选择性弃权、工程师历史偏好及判错例。固定图和生成器，写一份全新版本的规则 JSON 到研究目录外，例如 `proposals/`。改一项可解释规则，保留直接对照。不要见到确认集后回头调权重新宣称这批数据独立。R3.3 在导线追踪中计供电边界外附加线长，在整体组织中计有把握的输入输出方向。无证据记未知。同一批历史开发图对改用分差方向后须同时复算两边，不能据此跳过独立验证。后续可用 `{"version":"ports-study-01","base":"r33","trace_max":12}` 这类单项配置，独立登记、复测、确认，不改原标准。
 5. 算法提案先登记试跑，再 `run`。固定复查要求完成正式裁判实验，可先做先导，若已通过则沿用预登记提案扩展。先导未通过时须分析原因，不得仅给旧裁判改名凑数。示例中的提交、假设和文件换成实际值，避免在 CMD 参数中使用 shell 元字符。
    - 从当前算法提交开独立 `rsi-work/<实验名>` 工作树，测试后只暂存明确授权的引擎源码和针对性测试。核对 `git diff --cached`，用 `& $rsi start algorithm --commit-staged $worktree --hypothesis "改动及其可检验预期"` 自动提交。若已有直接基于当前算法的单个提交，改用 `--revision <本地提交>`。
@@ -61,9 +61,11 @@ $rsi = Join-Path $root 'rsi.cmd'
 ## API 盲评和独立确认
 
 - `run` 和 `resume` 在原路径的正式库里会发起计费调用。用户已持续授权此库算法盲评和裁判独立验证，程序不另设累计金额或调用次数上限。只处理当前已封存的图对，不要求每批重新授权。遵守用户后续的暂停、撤销、费用和时间限制。其他研究库不继承授权。普通查询、生成看板、复验、补推不发送图片。
-- A、B、C 由程序分别调用 `gpt-6.3-astra` 及 `reasoning.effort=xhigh`，各自打乱题号与左右次序。原 Max 回执按旧轮次核验，无需重发。只发一对匿名 PNG 和统一问题。算法与裁判独立验证每批均最多 48 族，仅发正题，满卷共 144 次请求，不含已授权补发。不能改提示词、替换模型、替换题目、混入本地子代理或用同一份回答代三票。AI 共识仍可能有共同偏差，单列为代理意见。
+- A、B、C 由程序分别调用 `gpt-6.3-astra` 及 `reasoning.effort=xhigh`，各自打乱题号与左右次序。原 Max 回执按旧轮次核验，无需重发。只发一对匿名 PNG 和统一问题。算法与裁判独立验证每批均最多 48 族，仅发正题，满卷共 144 份回执，实际请求数含重试。不能改提示词、替换模型、替换题目、混入本地子代理或用同一份回答代三票。AI 共识仍可能有共同偏差，单列为代理意见。
 - 判别两类数据。先导及合格的正式算法轮读有变化、可比的成品。正式裁判提案先复测相同历史图对，通过才使用独立留出的新电路族，锁定预测后才发图。记录 `reserve.available` 和 `confirmation_families`。未曝光图对不足、证据不足或裁判独立验证不达标，都保留旧裁判。不要查看未启用的确认题、用已看过的题补数或放宽阈值。
-- 运行前用 `& $rsi credential` 查看是否已配置。程序从系统凭据管理器读取凭据，不得打印、复制或传递密钥。使用 `& $rsi readers --round R编号` 只读核对本批计划、已收和待核对题号。遇到额度、权限、凭据、服务或资源问题，报告暂停原因。解除原因并得到继续指令后再 `resume`。
-- 当 `next.action=check-api-receipts` 时，有个别请求可能已扣费。请先核查，禁止自动重发。仅在确认允许补发对应题号后执行 `& $rsi readers --round R编号 --allow-requests 1 --retry B001`，按真实题号替换，再读 `brief`。已确认票不重发。实际费用以账户账单为准。
+- 运行前用 `& $rsi credential` 查看本机凭据是否已配置，不打印、复制或传递密钥。用 `& $rsi readers --round R编号` 只读核对计划、已收和未确认题号。
+- 原路径正式库已授权持续重试，先导、正式盲评及裁判独立验证共用此规则。断网、超时、回执丢失、限流及 HTTP 失败时让程序在原题上持续重试，不设次数上限，无需逐题请求批准。等待从 5 秒递增至 300 秒，遵守更长的服务端等待要求，额度或权限拒绝时至少等 300 秒。等待中不要并行启动另一份任务，不要用外层循环反复执行命令。
+- 已确认票永不重发。丢失回执的请求可能已经计费，补发仍有计费风险。以 `visual_readers.usage.unconfirmed_attempts` 报告未确认次数。意外退出后按 `brief.next.action` 执行 `run` 或 `resume`，继续未收票题目。保留用户暂停、时间片、资源检查、凭据缺失、证书及回执完整性检查。遇到这些暂停先处理原因。
+- 手动限制请求量时用 `readers --allow-requests N`，该上限不因自动模式扩大。只有未登记持续重试的旧库才按 `check-api-receipts` 逐题核查与授权补发。
 
-完整命令和判定条款见 `formal32-xhigh/engines/netlist2schematic/tools/n2s_rsi/README.md`。每次交付说明算法与裁判版本、正式轮计数、样本和退步、API 回执与未决项、研究分支同步情况及看板路径。
+完整命令和判定条款见 `formal32-retry/engines/netlist2schematic/tools/n2s_rsi/README.md`。每次交付说明算法与裁判版本、正式轮计数、样本和退步、API 回执与未决项、研究分支同步情况及看板路径。
