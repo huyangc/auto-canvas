@@ -1,4 +1,9 @@
 {
+  "after": {
+    "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "judge",
   "before": {
     "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
@@ -6,15 +11,41 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "confirm": null,
+  "finished": "2026-12-25T12:54:45+00:00",
   "from_pilot": null,
   "hypothesis": "同一布局内的改线可能缩短主干却使标注难辨，单靠左右方向无法识别。固定成品和评价覆盖条件，在供电与端口规则中保留外绕证据，将左右方向扣分上限从十八降到九，验证可否改善跨版本判断，并单列本轮仅导线有差异的盲区。",
   "id": "R0034",
+  "metrics": {
+    "api": {
+      "attempted": 108,
+      "declined": 0,
+      "input_tokens": 194184,
+      "output_tokens": 29649,
+      "received": 108,
+      "unconfirmed_attempts": 0
+    },
+    "completed_cases": 0,
+    "kind": "AI",
+    "net_gain": 2,
+    "primary_families": 178,
+    "visual": {
+      "A": 16,
+      "B": 15,
+      "T": 5
+    }
+  },
+  "outcome": "inconclusive",
   "proposed": {
     "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
     "judge": "ports-c02-wire-first",
     "judge_id": "511a6e3a12fa31b14a1344e0f39a55d67af7a9b5ad76fe347ff64c8d478d7a9f"
   },
   "protocol": "dual-3.2",
+  "reasons": [
+    "insufficient_confirmation_agreement",
+    "no_confirmed_gain",
+    "more_mistakes"
+  ],
   "registration": "2111dba1c922f1de2bffd1d9543a05a35d9a86d3a0c237f11a41901c0d43f054",
   "scope": "full",
   "started": "2026-12-25T12:38:55+00:00",
