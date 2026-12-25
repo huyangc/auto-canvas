@@ -1,0 +1,23 @@
+{
+  "axis": "algorithm",
+  "before": {
+    "algorithm": "4b8d60d861f3d54ce86fec298744218254c31c5b",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "confirm": null,
+  "from_pilot": null,
+  "hypothesis": "把无源件视为两段直引线之间可排布的符号。以最近的引脚、分支、折角和交叉为界，沿原线段均衡间隔，串联件一起排放，保留现有配对和有源骨架。检验线长、折角和交叉不变时，附件是否更易辨认。",
+  "id": "R0026",
+  "proposed": {
+    "algorithm": "33f87da60c0447fe5c5ac5fb425c3220dadebf4b",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "protocol": "dual-3.2",
+  "registration": "134a862810f5bb9b33fe8d87cbc0983f4ff906dacf3048edd649cba5582bdb5a",
+  "scope": "pilot",
+  "started": "2026-12-25T06:32:59+00:00",
+  "target": "passive",
+  "total_cases": 20
+}
