@@ -28,7 +28,9 @@ def parser():
     )
     cli.add_argument("--home", default=os.getenv("N2S_RSI_HOME"), type=Path, help="独立实验目录")
     s = cli.add_subparsers(dest="command", required=True)
-    upgrade = s.add_parser("upgrade", help="复核旧账本、备份并登记仅对后续生效的算法晋级协议")
+    upgrade = s.add_parser("upgrade", help="复核旧账本、备份并登记协议或请求重试规则")
+    upgrade.add_argument("--retry-api", action="store_true",
+                         help="授权原 XHigh API 库持续重试未确认请求，可能重复计费")
     upgrade.add_argument("--from-tip", required=True, help="升级前已核验的账本标识")
     upgrade.add_argument("--seed-history", type=Path, help="可选。仅从原始继承账本补齐回退基线的历史耗时")
     upgrade.add_argument("--backup", type=Path, required=True, help="实验库外的新备份文件")
@@ -48,7 +50,7 @@ def parser():
     init.add_argument("--reserve-sha", help="补充库 seal.json 的 SHA-256")
     init.add_argument("--track-origin", action="store_true", help="为本库启用独立的 GitHub 研究分支")
     init.add_argument(
-        "--api-only", action="store_true", help="授权本库在两类盲评时自动调用三份付费视觉 API"
+        "--api-only", action="store_true", help="授权两类盲评自动付费调用，未成功的请求会持续重试，可能重复计费"
     )
     s.add_parser("sync", help="核对并补推本库已登记的研究版本，不运行实验")
     for name, msg in (
@@ -218,7 +220,8 @@ def execute(o):
             if cmd == "adopt":
                 receipt = adoption.transition(db, state, framework, o)
             else:
-                receipt = protocol.transition(db, state, framework, o.from_tip, o.backup, o.seed_history)
+                receipt = protocol.transition(db, state, framework, o.from_tip, o.backup, o.seed_history,
+                                              retry_api=o.retry_api)
             versioning.sync(db, state)
             project(db, state)
             dashboard.snapshot(db, state)

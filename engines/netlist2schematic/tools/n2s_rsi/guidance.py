@@ -223,7 +223,18 @@ def advice(db, state):
             )
             if phase == "reading":
                 act.update(action="run", guide="只发送未完成的脱敏图对，每题三份独立 API 读图。")
-            if api["unknown"]:
+            if state.retry_enabled:
+                if phase == "paused" and active["last_pause"] == "api_invalid_receipt":
+                    act["guide"] = "回执重复或读图身份不符。请先检查回执完整性再恢复。"
+                elif phase == "paused" and active["last_pause"] == "api_connection_config":
+                    act["guide"] = "请先检查代理配置与 TLS 证书。"
+                elif phase in ("reading", "paused"):
+                    act["guide"] = ("恢复后" if phase == "paused" else "运行时") + (
+                        "持续重试未收票的请求，已确认票不会重发。回执丢失时补发可能重复计费。"
+                    )
+                if api["declined"]:
+                    act["api_error"] = active["api"][api["declined"][0]]["error"]
+            elif api["unknown"]:
                 act.update(
                     action="check-api-receipts",
                     guide="有请求尚未确认。请先核查回执和计费，只对明确批准的题号补发。",

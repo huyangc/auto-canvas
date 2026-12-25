@@ -1,12 +1,14 @@
 """Stateless visual readers. Send one blinded pixel pair per Responses request.
 
 There is no previous response, tool, image name, solver identity, score or vote
-in a request. Do not retry ambiguous failures or forward credentials on redirects.
+in a request. One send per call. Only the enrolled panel driver may retry.
 """
 
 from __future__ import annotations
 
 from base64 import b64encode
+from email.utils import parsedate_to_datetime
+from math import ceil
 from pathlib import Path
 import json
 import re
@@ -57,8 +59,13 @@ def profile(policy=None):
     return dict(model=MODEL, reasoning_effort=effort, max_output_tokens=MAX_OUTPUT_TOKENS)
 
 
+class IntegrityError(ValueError):
+    """A local or ballot identity problem that repeating a request cannot fix."""
+
+
 def payload(image, *, demo=False):
-    check(image.startswith(b"\x89PNG\r\n\x1a\n") and len(image) <= 3_000_000, "invalid PNG")
+    if not image.startswith(b"\x89PNG\r\n\x1a\n") or len(image) > 3_000_000:
+        raise IntegrityError("invalid PNG")
     return dict(
         model=MODEL,
         store=False,
@@ -94,10 +101,8 @@ def connect():
     proxy = getproxies().get("https")
     if proxy and not proxy_bypass(HOST):
         origin = urlsplit(proxy)
-        check(
-            origin.scheme == "http" and origin.hostname and not origin.username,
-            "Use a local HTTP CONNECT proxy or a direct TLS connection.",
-        )
+        if origin.scheme != "http" or not origin.hostname or origin.username:
+            raise IntegrityError("Use a local HTTP CONNECT proxy or a direct TLS connection.")
     else:
         origin = None
     ctx = ssl.create_default_context()
@@ -117,7 +122,7 @@ def connect():
             return channel
         except (ssl.SSLCertVerificationError, ssl.CertificateError):
             channel.close()
-            raise ValueError("TLS certificate verification failed. Request not sent.") from None
+            raise IntegrityError("TLS certificate verification failed. Request not sent.") from None
         except (OSError, http.client.HTTPException):
             channel.close()
             if attempt == 3:
@@ -125,8 +130,28 @@ def connect():
             time.sleep(0.35 * (attempt + 1))
 
 
-class Declined(ValueError):
-    """An explicit client rejection. No unattended loop on a quota or key error."""
+class RequestFailure(ValueError):
+    """Only sanitized diagnostics may leave the transport."""
+
+    def __init__(self, message, retry_after=0):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+class Declined(RequestFailure):
+    """The provider explicitly rejected this request."""
+
+
+def retry_after(header):
+    """Support both delay-seconds and HTTP dates. Ignore invalid hints."""
+    if not header:
+        return 0
+    try:
+        if re.fullmatch(r"[0-9]{1,10}", header.strip()):
+            return int(header)
+        return max(0, ceil(parsedate_to_datetime(header).timestamp() - time.time()))
+    except (TypeError, ValueError, OverflowError, OSError):
+        return 0
 
 
 def send(channel, path, data=None):
@@ -149,11 +174,16 @@ def send(channel, path, data=None):
                     code = "request_failed"
             except Exception:
                 code = "request_failed"
-            error = Declined if msg.status in {400, 401, 402, 403, 404, 413, 422, 429} else ValueError
-            raise error(f"Vision API returned HTTP {msg.status} ({code}), no retry")
+            error = Declined if 400 <= msg.status < 500 and msg.status != 408 else RequestFailure
+            delay = retry_after(msg.getheader("Retry-After"))
+            if (error is Declined and msg.status not in (409, 425, 429)) or code in (
+                "insufficient_quota", "billing_hard_limit_reached",
+            ):
+                delay = max(delay, 300)
+            raise error(f"Vision API returned HTTP {msg.status} ({code})", delay)
         return json.loads(body)
-    except (http.client.HTTPException, OSError, json.JSONDecodeError):
-        raise ValueError("Response interrupted, receipt unknown. No automatic retry.") from None
+    except (http.client.HTTPException, OSError, json.JSONDecodeError, UnicodeDecodeError):
+        raise RequestFailure("Response interrupted, receipt unknown.") from None
 
 
 def probe(channel):
@@ -163,15 +193,11 @@ def probe(channel):
 def response(raw):
     check(raw.get("status") == "completed" and not raw.get("error"), "incomplete vision response")
     actual = raw.get("model")
-    check(
-        isinstance(actual, str) and re.fullmatch(re.escape(MODEL) + r"(-\d{4}-\d{2}-\d{2})?", actual),
-        "unexpected visual model; do not pool votes",
-    )
+    if not isinstance(actual, str) or not re.fullmatch(re.escape(MODEL) + r"(-\d{4}-\d{2}-\d{2})?", actual):
+        raise IntegrityError("unexpected visual model; do not pool votes")
     reasoning = raw.get("reasoning") or {}
-    check(
-        isinstance(reasoning, dict) and reasoning.get("effort", EFFORT) == EFFORT,
-        "unexpected reasoning effort; do not pool votes",
-    )
+    if not isinstance(reasoning, dict) or reasoning.get("effort", EFFORT) != EFFORT:
+        raise IntegrityError("unexpected reasoning effort; do not pool votes")
     fields = [c for msg in raw["output"] if msg.get("type") == "message" for c in msg["content"]]
     check(len(fields) == 1 and fields[0]["type"] == "output_text", "missing blind vote")
     item = json.loads(fields[0]["text"])
@@ -198,7 +224,12 @@ def ask(image, *, demo=False, channel=None):
     conn = channel or connect()
     try:
         raw = send(conn, "/v1/responses", packed(payload(image, demo=demo)))
-        return response(raw)
+        try:
+            return response(raw)
+        except IntegrityError:
+            raise
+        except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
+            raise RequestFailure("Incomplete or malformed visual response.") from None
     finally:
         if not channel:
             conn.close()

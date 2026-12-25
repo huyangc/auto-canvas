@@ -57,6 +57,7 @@ class Harness:
                 env=dict(policy=self.policy()),
                 initial=dict(algorithm={"commit": "a"}, judge=model.judge_ref("r31")),
                 api_home=str(self.home),
+                transport=getattr(self, "transport", None),
             ),
         )
         self.state = model.State(self.db)

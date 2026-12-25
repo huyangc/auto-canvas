@@ -18,6 +18,7 @@ ENGINE = HERE.parents[1]
 ROOT = ENGINE.parents[1]
 ENGINE_PATH = "engines/netlist2schematic"
 CONFIG = HERE / "policy.json"
+RETRY_TRANSPORT = "retry-v1"
 PRIMARY = ("pin352", "pin250")
 METRICS = {
     "block": "结构完整性",
@@ -141,6 +142,8 @@ def initialize(
         tracking=tracking,
         api_home=str(db.home.resolve()) if api_only else None,
     )
+    if api_only:
+        data["transport"] = RETRY_TRANSPORT
     check(bool(previous) == bool(tip), "use --from-lab and --from-tip together")
     check(bool(reserve_folder) == bool(reserve_sha), "use --reserve and --reserve-sha together")
     if reserve_folder:
@@ -171,6 +174,7 @@ class State:
         self.init = init
         self.framework = init.get("framework")
         self.api_only = bool(init.get("api_home"))
+        self.retry_enabled = self.api_only and init.get("transport") == RETRY_TRANSPORT
         self.api_ids = set()
         self.study = Path(init["study"])
         self.env = init["env"]
@@ -225,6 +229,8 @@ class State:
             from . import protocol
 
             protocol.check_transition(self, d, e["prev"])
+            if d.get("transport") == RETRY_TRANSPORT:
+                self.retry_enabled = True
             self.env = {**self.env, "tool": d["tool"], "policy": d["policy"]}
             self.policy = self.env["policy"]
             self.framework = d["framework"]
@@ -524,6 +530,7 @@ class State:
                 readers=list(READERS),
                 mode="api-only" if self.api_only else "manual",
                 automatic=self.api_only,
+                automatic_retry="unlimited" if self.retry_enabled else "off",
                 usage=readers.usage(self.runs.values()),
             ),
             calibration=dict(
