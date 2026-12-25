@@ -1,4 +1,9 @@
 {
+  "after": {
+    "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "91381bf162fdad055bd07973f9c39105111128f3",
@@ -6,15 +11,77 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "confirm": null,
+  "finished": "2026-12-25T12:36:50+00:00",
   "from_pilot": "R0032",
   "hypothesis": "保留同一器件的局部回接和无源模块内部接线，比较从支线末梢重新接入原树和重新选主干两种接法。新接点不挤近供电符号或另一个分叉，优先消除折返和交叉，再按最终支点安排无源器件。",
   "id": "R0033",
+  "metrics": {
+    "api": {
+      "attempted": 117,
+      "declined": 0,
+      "input_tokens": 210366,
+      "output_tokens": 43500,
+      "received": 117,
+      "unconfirmed_attempts": 0
+    },
+    "changed": 39,
+    "completed_cases": 602,
+    "decisive": 37,
+    "errors": 0,
+    "gains": {
+      "A": 3,
+      "B": 35,
+      "tie": 555,
+      "unknown": 9
+    },
+    "kind": "AI",
+    "paired": 602,
+    "required_share": 0.75,
+    "target": null,
+    "timing": {
+      "baseline": 3404.3699999963865,
+      "current": {
+        "invalid": 0,
+        "maximum": 45.71900000004098,
+        "mean": 5.70457142857878,
+        "n": 602,
+        "p95": 16.92199999978766,
+        "total": 3434.1520000044256
+      },
+      "history": {
+        "invalid": 0,
+        "maximum": 43.25,
+        "mean": 5.655099667768084,
+        "n": 602,
+        "p95": 16.875,
+        "total": 3404.3699999963865
+      },
+      "mode": "full_history",
+      "n": 602,
+      "proposed": 3434.1520000044256,
+      "ratio": 1.008748167798468,
+      "registered": 602
+    },
+    "timing_ratio": 1.008748167798468,
+    "visual": {
+      "A": 5,
+      "B": 32,
+      "T": 2
+    },
+    "warnings": [
+      "browser_sample_failed"
+    ],
+    "web_passed": false,
+    "win_rate": 0.8648648648648649
+  },
+  "outcome": "promoted",
   "proposed": {
     "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "protocol": "dual-3.2",
+  "reasons": [],
   "registration": "cc8e6c5516fe9b5ae93f16d0590ae88a06994e9fa55bbcc2d09922748983dc63",
   "scope": "full",
   "started": "2026-12-25T11:04:28+00:00",
