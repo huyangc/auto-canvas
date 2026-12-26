@@ -40,6 +40,10 @@ XHIGH = (
     "8173d603a0a562f2f66c962a8058e615ee69e1037ef82ff1496f3fbecb3263a1",
 )
 POLICY_XHIGH = "17f5026665f799b75a3f89269e51f149c5716da76aa20b441682fc2a4d4470ce"
+RETRY = (
+    "f72fd668609aa7ab6065041689ac05fef7fabbe7",
+    "96a67ea93140b1aae2651c4e8f082d51487d227844336b500526261dd5ebb566",
+)
 
 
 def check_transition(state, data, previous):
@@ -57,13 +61,23 @@ def check_transition(state, data, previous):
         check(prior == XHIGH and state.api_only and not state.retry_enabled
               and data["transport"] == model.RETRY_TRANSPORT
               and model.fingerprint(new) == POLICY_XHIGH and new == state.policy == read(model.CONFIG)
-              and data["tool"] == model.source_id(), "invalid transport registration")
+              and "gt_review" not in data
+              and ((data["framework"], data["tool"]) == RETRY or data["tool"] == model.source_id()),
+              "invalid transport registration")
         check(not trial or (state.paused and trial["phase"] == "reading"
                             and trial["policy"] == new), "pause the blind panel first")
         return
     check(not state.active and not state.paused and not state.due()
           and state.completed % state.policy["visual"]["calibration_interval"] == 0,
           "wait for a closed review cycle")
+    if "gt_review" in data:
+        from . import calibration
+
+        check(prior == RETRY and state.retry_enabled and not state.gt_review
+              and data["gt_review"] == model.GT_REVIEW and not calibration.due(state)
+              and model.fingerprint(new) == POLICY_XHIGH and new == state.policy == read(model.CONFIG)
+              and data["tool"] == model.source_id(), "invalid GT review registration")
+        return
     if new["version"] == "dual-3.1":
         # Only replay the already sealed transition. Never upgrade to a legacy tool.
         check(state.env["tool"] == PREVIOUS_TOOL and model.fingerprint(state.policy) == PREVIOUS_POLICY
@@ -85,7 +99,7 @@ def check_transition(state, data, previous):
           "only the registered XHigh reader change is allowed")
 
 
-def transition(db, state, framework, tip, backup, seed_history=None, *, retry_api=False):
+def transition(db, state, framework, tip, backup, seed_history=None, *, retry_api=False, gt_review=False):
     """Reproduce the previous verdicts before appending anything. No API or new experiments."""
     from . import controller, runtime
 
@@ -97,7 +111,14 @@ def transition(db, state, framework, tip, backup, seed_history=None, *, retry_ap
     if retry_api:
         check(seed_history is None, "transport registration cannot import evidence")
         data["transport"] = model.RETRY_TRANSPORT
+    if gt_review:
+        check(not retry_api and seed_history is None, "GT review cannot change transport or evidence")
+        data["gt_review"] = model.GT_REVIEW
     check_transition(state, data, db.tip)
+    if gt_review:
+        from . import gt_index
+
+        gt_index.load()
     check(model.environment(state.study) == {**state.env, "policy": data["policy"], "tool": data["tool"]},
           "study, registration, runtime or observer drift")
     check(state.current["judge"] == model.judge_ref(state.current["judge"]["spec"]), "judge drift")

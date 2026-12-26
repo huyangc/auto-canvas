@@ -29,7 +29,9 @@ def parser():
     cli.add_argument("--home", default=os.getenv("N2S_RSI_HOME"), type=Path, help="独立实验目录")
     s = cli.add_subparsers(dest="command", required=True)
     upgrade = s.add_parser("upgrade", help="复核旧账本、备份并登记协议或请求重试规则")
-    upgrade.add_argument("--retry-api", action="store_true",
+    mode = upgrade.add_mutually_exclusive_group()
+    mode.add_argument("--gt-review", action="store_true", help="为裁判改进登记本地 GT 参考步骤")
+    mode.add_argument("--retry-api", action="store_true",
                          help="授权原 XHigh API 库持续重试未确认请求，可能重复计费")
     upgrade.add_argument("--from-tip", required=True, help="升级前已核验的账本标识")
     upgrade.add_argument("--seed-history", type=Path, help="可选。仅从原始继承账本补齐回退基线的历史耗时")
@@ -44,6 +46,7 @@ def parser():
     adopt.add_argument("--owner-approved", required=True, action="store_true")
     init = s.add_parser("init", help="登记原始研究和版本")
     init.add_argument("--study", type=Path, required=True)
+    init.add_argument("--gt-review", action="store_true", help="登记裁判提案前的本地 GT 研究步骤")
     init.add_argument("--from-lab", type=Path, help="只读承接上一库最后晋级的算法及其已验收成品")
     init.add_argument("--from-tip", help="旧库 status 返回的完整 tip，防止取错起点")
     init.add_argument("--reserve", type=Path, help="已封存、未标注的独立验证补充库")
@@ -83,6 +86,11 @@ def parser():
     s.add_parser("confirm", help="登记一次原图对独立复核，不执行出图").add_argument("round")
     start.add_argument("--proposal", help="独立裁判规则 JSON 或 r30、r31、r32、r33")
     start.add_argument("--pairs", type=Path, help="裁判完整验证的未读图对清单")
+    start.add_argument("--gt-notes", type=Path, help="裁判研究的逐图记录和改进依据")
+    gt = s.add_parser("gt-review", help="按当前评分问题查看少量人工原图，再次执行复用已登记清单")
+    gt.add_argument("--metric", choices=model.METRICS)
+    gt.add_argument("--issue", help="本次复查的一个具体问题")
+    gt.add_argument("--cases", nargs="+", help="一至两个有代表性的评分分歧")
     follow = s.add_parser("expand", help="复用已登记的先导提案，转入正式实验")
     follow.add_argument("round", help="例如 R0003")
     follow.add_argument("--pairs", type=Path, help="可选的全新独立确认集")
@@ -205,6 +213,7 @@ def execute(o):
             model.initialize(
                 db, o.study, framework, tracking=tracking, api_only=o.api_only,
                 previous=o.from_lab, tip=o.from_tip, reserve_folder=o.reserve, reserve_sha=o.reserve_sha,
+                gt_review=o.gt_review,
             )
         state = model.State(db)
         if cmd in ("status", "brief"):
@@ -221,7 +230,7 @@ def execute(o):
                 receipt = adoption.transition(db, state, framework, o)
             else:
                 receipt = protocol.transition(db, state, framework, o.from_tip, o.backup, o.seed_history,
-                                              retry_api=o.retry_api)
+                                              retry_api=o.retry_api, gt_review=o.gt_review)
             versioning.sync(db, state)
             project(db, state)
             dashboard.snapshot(db, state)
@@ -247,6 +256,11 @@ def execute(o):
             return web.quick(db, state, o.round)
         if cmd == "compare":
             return dashboard.compare(db, state, o.round, o.cases)
+        if cmd == "gt-review":
+            from n2s_rsi import gt_review
+
+            check(not storage.resources(home, state.policy["limits"])["risks"], "insufficient resources")
+            return gt_review.prepare(db, state, o.cases, o.metric, o.issue)
         if cmd == "start":
             check(
                 not storage.resources(home, state.policy["limits"])["risks"],
@@ -264,6 +278,7 @@ def execute(o):
                 cases=o.cases,
                 pairs=o.pairs,
                 target=o.target,
+                gt_notes=o.gt_notes,
             )
         elif cmd == "confirm":
             check(not storage.resources(home, state.policy["limits"])["risks"], "insufficient resources")

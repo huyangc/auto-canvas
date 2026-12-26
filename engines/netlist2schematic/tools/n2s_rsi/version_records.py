@@ -205,6 +205,8 @@ def snapshots(db, state):
             }
             if state.init.get("transport"):
                 files["study.json"]["transport"] = state.init["transport"]
+            if state.init.get("gt_review"):
+                files["study.json"]["gt_review"] = state.init["gt_review"]
             if state.init.get("continuation"):
                 previous = state.init["continuation"]
                 files["study.json"]["predecessor"] = {
@@ -231,6 +233,8 @@ def snapshots(db, state):
                 name += "-" + d["policy"]["visual"]["reasoning_effort"]
             if "transport" in d:
                 name += "-" + d["transport"]
+            if "gt_review" in d:
+                name += "-" + d["gt_review"]
             subject = "adopt " + name
             change = (framework, d["framework"], False)
             framework = d["framework"]
@@ -258,6 +262,8 @@ def snapshots(db, state):
                     protocol=trial["protocol"], confirm=trial["meta"].get("confirm"),
                     target=trial["meta"].get("target", {}).get("name"),
                 )
+            if "gt_review" in trial:
+                summary["gt_review"] = trial["gt_review"]
             if op == "start":
                 subject = f"{rid} {axis} {trial['scope']} proposal"
                 if axis == "algorithm":
