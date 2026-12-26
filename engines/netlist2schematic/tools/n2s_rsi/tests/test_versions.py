@@ -264,6 +264,56 @@ class GitHistory(unittest.TestCase):
             self.assertEqual(record["policy"], init["env"]["policy"])
             self.assertEqual(record["transport"], model.RETRY_TRANSPORT)
 
+    def test_gt_upgrade_backs_up_and_publishes_only_the_registration_and_source(self):
+        from n2s_rsi import gt_index
+
+        home = self.tmp / "local-study"
+        home.mkdir()
+        backup = self.tmp / "before-gt.sqlite"
+        old = (self.base, protocol.RETRY[1])
+        with storage.Ledger(home, new=True) as db, patch.object(protocol, "RETRY", old):
+            init = dict(self.state.init, tracking=v.register(home), api_home=str(home),
+                        transport=model.RETRY_TRANSPORT, env=dict(self.state.env, tool=old[1]))
+            db.record("init", init)
+            state = model.State(db)
+            first = v.sync(db, state)
+            self.assertIsNone(first["error"])
+            path = model.ENGINE_PATH + "/tools/n2s_rsi/gt_review.py"
+            (self.git.root / path).parent.mkdir(parents=True)
+            (self.git.root / path).write_text("# offline reference study\n")
+            self.git.run("add", "--", path)
+            self.git.run("commit", "-m", "local reference study", identity=True)
+            revised = self.git.text("rev-parse", "HEAD")
+            env = dict(init["env"], tool=model.source_id())
+            tip = db.tip
+            with patch.object(model, "environment", return_value=env), \
+                    patch.object(protocol, "Git", return_value=self.git), \
+                    patch.object(controller, "verify_all") as verify:
+                with patch.object(gt_index, "load", side_effect=ValueError("missing index")):
+                    with self.assertRaisesRegex(ValueError, "missing index"):
+                        protocol.transition(db, state, revised, tip, backup, gt_review=True)
+                self.assertFalse(backup.exists())
+                self.assertEqual(db.tip, tip)
+                with patch.object(gt_index, "load"):
+                    saved = protocol.transition(db, state, revised, tip, backup, gt_review=True)
+                verify.assert_called_once()
+            self.assertEqual(saved["tip"], tip)
+            self.assertTrue(backup.exists())
+            state = model.State(db)
+            self.assertEqual(state.gt_review, model.GT_REVIEW)
+            self.assertTrue(state.retry_enabled)
+            self.assertEqual(state.current, init["initial"])
+            self.assertEqual(len(state.runs), 0)
+            synced = v.sync(db, state)
+            self.assertIsNone(synced["error"])
+            head = synced["head"]
+            self.assertEqual(self.remote.text("rev-parse", head + "^1"), first["head"])
+            self.assertEqual(self.remote.text("rev-parse", head + "^2"), revised)
+            reg = self.doc("protocols/dual-3.2-xhigh-gt-v1.json", head)
+            self.assertEqual(reg["policy"], init["env"]["policy"])
+            self.assertEqual(reg["gt_review"], model.GT_REVIEW)
+            self.assertEqual(self.remote.text("rev-parse", "main"), self.base)
+
     def test_continuation_publishes_exact_accepted_tree_and_no_old_votes(self):
         self.write(CODE, b"accepted = 1\n")
         self.work.run("commit", "-qm", "accepted", identity=True)

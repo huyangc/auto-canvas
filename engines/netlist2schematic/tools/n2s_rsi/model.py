@@ -19,6 +19,7 @@ ROOT = ENGINE.parents[1]
 ENGINE_PATH = "engines/netlist2schematic"
 CONFIG = HERE / "policy.json"
 RETRY_TRANSPORT = "retry-v1"
+GT_REVIEW = "gt-v1"
 PRIMARY = ("pin352", "pin250")
 METRICS = {
     "block": "结构完整性",
@@ -122,7 +123,7 @@ def environment(study):
 
 def initialize(
     db, study, framework, *, tracking=None, api_only=False, previous=None, tip=None,
-    reserve_folder=None, reserve_sha=None,
+    reserve_folder=None, reserve_sha=None, gt_review=False,
 ):
     from .evidence import priorities
 
@@ -144,6 +145,11 @@ def initialize(
     )
     if api_only:
         data["transport"] = RETRY_TRANSPORT
+    if gt_review:
+        from . import gt_index
+
+        gt_index.load()
+        data["gt_review"] = GT_REVIEW
     check(bool(previous) == bool(tip), "use --from-lab and --from-tip together")
     check(bool(reserve_folder) == bool(reserve_sha), "use --reserve and --reserve-sha together")
     if reserve_folder:
@@ -175,6 +181,8 @@ class State:
         self.framework = init.get("framework")
         self.api_only = bool(init.get("api_home"))
         self.retry_enabled = self.api_only and init.get("transport") == RETRY_TRANSPORT
+        self.gt_review = init.get("gt_review")
+        self.gt_plan = None
         self.api_ids = set()
         self.study = Path(init["study"])
         self.env = init["env"]
@@ -214,6 +222,12 @@ class State:
         op = e["op"]
         from . import calibration
 
+        if op == "gt_reference":
+            from . import gt_review
+
+            gt_review.check_plan(self, d, e["prev"])
+            self.gt_plan = d
+            return
         if op == "adopt":
             from . import adoption
 
@@ -231,6 +245,8 @@ class State:
             protocol.check_transition(self, d, e["prev"])
             if d.get("transport") == RETRY_TRANSPORT:
                 self.retry_enabled = True
+            if "gt_review" in d:
+                self.gt_review = d["gt_review"]
             self.env = {**self.env, "tool": d["tool"], "policy": d["policy"]}
             self.policy = self.env["policy"]
             self.framework = d["framework"]
@@ -251,6 +267,7 @@ class State:
         if op == "rollback":
             check(not self.active and self.stack and self.stack[-1] == d["round"], "rollback order")
             self.current = self.runs[self.stack.pop()]["before"]
+            self.gt_plan = None
             return
         if op == "start":
             self.check_lane(d["axis"])
@@ -267,12 +284,27 @@ class State:
             from . import admission
 
             admission.check_registration(self, d)
+            # Bind the side study via the journal, outside the registration seal.
+            # The seal seeds the three blind permutations and must not depend on GT.
+            reference = None
+            note = e.get("artifacts", {}).get(d["id"] + "/gt-notes")
+            check("gt_review" not in d["meta"], "reserved GT evidence field")
+            if self.gt_review and d["axis"] == "judge":
+                from . import gt_review
+
+                check(self.gt_plan and note, "missing judge GT evidence")
+                reference = gt_review.receipt(self.gt_plan, note)
+            else:
+                check(note is None, "unexpected GT evidence")
+                self.gt_plan = None
             complete = list(d["cases"]) if d["scope"] == "confirm" else []
             self.active = dict(
                 **d, started=e["at"], done=complete, phase="work", raters=[], notes=[],
                 protocol=self.policy["version"], policy=self.policy,
                 admission=self.policy["algorithm"].get("visual_admission"),
             )
+            if reference:
+                self.active["gt_review"] = reference
             self.runs[d["id"]] = self.active
             return
         r = self.active
@@ -416,6 +448,7 @@ class State:
                 if r["axis"] == "judge":
                     self.reviewed_at = self.completed
                     self.errors_since = self.rounds_since = 0
+                    self.gt_plan = None
                 else:
                     self.completed += 1
                     self.rounds_since += 1
@@ -480,6 +513,14 @@ class State:
             meta=meta or {},
             contract=fingerprint(self.env),
         )
+        check("gt_review" not in spec["meta"], "reserved GT evidence field")
+        if self.gt_review and axis == "judge":
+            from . import gt_review
+
+            note = (evidence or {}).get("gt-notes")
+            gt_review.validate(self.gt_plan, note)
+        else:
+            check("gt-notes" not in (evidence or {}), "GT notes are for judge research only")
         spec["seal"] = fingerprint(spec)
         from . import admission
 
@@ -547,6 +588,7 @@ class State:
             reviewed_families=len(self.seen),
             confirmation_families=len(self.spent),
             judge_due=self.due(),
+            gt_review=self.gt_review,
             review_clock=self.review_clock(),
             since_judge={"algorithm_rounds": self.rounds_since, "mistakes": self.errors_since},
         )

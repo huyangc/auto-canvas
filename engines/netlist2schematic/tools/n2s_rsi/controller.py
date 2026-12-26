@@ -43,6 +43,7 @@ def begin(
     pairs=None,
     parent=None,
     target=None,
+    gt_notes=None,
 ):
     state.check_lane(axis)
     check(not state.active, "resume or close the current round")
@@ -64,6 +65,12 @@ def begin(
               "a topology target is available only for new algorithm proposals")
         meta["target"] = admission.target_cases(state.study, target)
     blobs = {}
+    if axis == "judge" and state.gt_review:
+        from . import gt_review
+
+        blobs["gt-notes"] = gt_review.notes(db, state, gt_notes, parent)
+    else:
+        check(not gt_notes, "--gt-notes requires a registered GT judge study")
     prepared = None
     if axis == "algorithm":
         check(
@@ -337,6 +344,10 @@ def verify_all(db, state, *, deep=False, only=None):
 
     supplement = reserve.verify(db.home, state, deep=bool(deep and not only))
     check(original_verify(state.study)["verified"], "original study changed")
+    if state.gt_review:
+        from . import gt_review
+
+        gt_review.audit(db, state)
     verified = 0
     replays = 0
     check(

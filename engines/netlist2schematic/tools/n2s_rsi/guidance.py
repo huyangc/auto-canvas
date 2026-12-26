@@ -107,6 +107,8 @@ def report(r):
         total=len(r["cases"]),
     )
     s = r.get("screen", {})
+    if "gt_review" in r:
+        entry["gt_review"] = r["gt_review"]
     if s and r["axis"] == "algorithm":
         entry.update(
             warnings=s.get("warnings", []),
@@ -266,6 +268,8 @@ def advice(db, state):
             guide="先导结果有支持。用原封存提案登记正式实验，保留原验收条件。",
         )
     if state.due():
+        from . import gt_review
+
         misses = Counter()
         for r in reversed(past):
             if r["axis"] == "judge" and r["scope"] == "full" and r.get("outcome") != "stopped":
@@ -283,7 +287,9 @@ def advice(db, state):
             action="design-judge",
             triggers=[k for k in ("periodic", "error_trigger") if state.review_clock()[k]],
             mistakes=misses.most_common(8),
-            guide="固定成品，先解释误判与弃权，再登记一份新的裁判规则。不要调生成器。",
+            gt_review=gt_review.guide(state) if state.gt_review else None,
+            guide=("分析分歧，选一个问题，用 gt-review 查看人工图并记录证据，再提议裁判规则。"
+                   if state.gt_review else "固定成品，先解释误判与弃权，再登记一份新的裁判规则。不要调生成器。"),
         )
     waiting = admission.waiting(state)
     if waiting:
