@@ -968,3 +968,20 @@ The R0015 generator change derives contact positions from incident pin direction
 | `netlist2schematic/synthesis/delivery.py` | Check the optional proposal after cleanup and retain the existing routed drawing when a gate fails. |
 | `netlist2schematic/synthesis/port_seats.py` | Project eligible terminals onto actual pin axes and evaluate moves against the delivered drawing. |
 | `tests/test_port_seats.py` | Exercise connected strips, paired arms, fixed guides, clearance, deadlines and presentation vetoes. |
+
+## T301 · Branch routing and inline placement
+
+The release carries the accepted R0019, R0030 and R0033 refinements
+from research revisions `4b8d60d8`, `91381bf1` and `1b16b398`.
+They operate on a verified drawing within the existing cleanup budget.
+A rejected refinement leaves the last valid drawing available for delivery.
+
+| Path | Change |
+| --- | --- |
+| `netlist2schematic/synthesis/trace_lanes.py` | Connect related forks along one straight trunk where the resulting network remains legal and easier to follow. |
+| `netlist2schematic/synthesis/inline_seats.py` | Balance leads on straight runs while preserving existing component rows, columns and junctions. |
+| `netlist2schematic/synthesis/control_trees.py` | Preserve short local connections and passive paths when choosing how branches join a multi-terminal net. |
+| `netlist2schematic/synthesis/delivery.py` | Check trunk changes before moving inline components and keep the existing verification and presentation gates. |
+| `tests/test_trace_lanes.py` | Exercise fork rewiring and rejection of unsafe paths. |
+| `tests/test_inline_seats.py` | Check alignment, placement restrictions and movement limits. |
+| `tests/test_control_trees.py` | Check trunk alternatives, protected local connections and full routing validation. |
