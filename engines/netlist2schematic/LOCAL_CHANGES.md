@@ -973,8 +973,17 @@ The R0015 generator change derives contact positions from incident pin direction
 
 The release carries the accepted R0019, R0030 and R0033 refinements
 from research revisions `4b8d60d8`, `91381bf1` and `1b16b398`.
-They operate on a verified drawing within the existing cleanup budget.
-A rejected refinement leaves the last valid drawing available for delivery.
+These optional passes operate on a verified drawing. Branch collection can
+move a junction on a connection between pins of one device. Trunk growth
+protects the local paths it receives after that step. A rejected refinement
+leaves the last valid drawing available for delivery.
+
+Disabling simplification or setting its duration to zero skips all three
+passes. Otherwise, each polish attempt allows up to 0.42, 0.42 and 0.20
+seconds of search for collection, trunk growth and passive placement,
+respectively, subject to the remaining diagram budget. These allowances
+are separate from the time assigned to the route simplifier. Building
+occupancy and checking presentation can run past a local deadline.
 
 | Path | Change |
 | --- | --- |
