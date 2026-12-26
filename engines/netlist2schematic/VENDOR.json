@@ -2923,8 +2923,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "17f7af69b803014e9555d904de7b829834197afbe0a9ada678c64d3407720d27",
-        "task": "T285; T298; T300",
+        "sha256": "b6e89673a1634b7a65e80b29f961c9b1a3b3b0cc9f37468131a3e4849f524ac3",
+        "task": "T285; T298; T300; T301",
         "added": true
       }
     },
@@ -6471,7 +6471,61 @@
         "task": "T300",
         "added": true
       }
+    },
+    "netlist2schematic/synthesis/control_trees.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "e081c67b5ffb0b1134b2bafee674c0c2af4c8b93f42b9bd1d7e98d78decb86b3",
+        "task": "T301",
+        "added": true
+      }
+    },
+    "netlist2schematic/synthesis/inline_seats.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "f951c9bc7bbab0a772a1c66b4a51b90246d62f71a1d09ebf0887edf7be7bf283",
+        "task": "T301",
+        "added": true
+      }
+    },
+    "netlist2schematic/synthesis/trace_lanes.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "fbaba30350077e066c915aa22697ad0ddf650c0f9980073aabe5d381251f7ddc",
+        "task": "T301",
+        "added": true
+      }
+    },
+    "tests/test_control_trees.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "dbbbcd90fe3a9cae38a1f82616dc980db5a6dafadfdd9fe83e0a1464d9e14781",
+        "task": "T301",
+        "added": true
+      }
+    },
+    "tests/test_inline_seats.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "89ca11a3abc3c849e1259f02c0646ff21358c65ceba9afcf4a265c2615000aba",
+        "task": "T301",
+        "added": true
+      }
+    },
+    "tests/test_trace_lanes.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "451dd307dd998520289fbf2bafe251bc0b0059cc64dddb3b14e17b554457a867",
+        "task": "T301",
+        "added": true
+      }
     }
   },
-  "localChangesSha256": "a902625212aa329f72f2b190e91b64269cdb8e9516dc412324b9da7472a555e6"
+  "localChangesSha256": "a0a179814b8cf829fb5d29d99bfb6463f9cb4377b1082c15d803a5db7e4c6564"
 }
