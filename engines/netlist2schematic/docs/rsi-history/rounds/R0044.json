@@ -1,4 +1,9 @@
 {
+  "after": {
+    "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
@@ -6,9 +11,55 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "confirm": null,
+  "finished": "2026-12-27T18:39:23+00:00",
   "from_pilot": null,
   "hypothesis": "以已有主支路和共用供电端为约束，同时安排串联无源模块和双端接点。按正式成品核对原共轨成员，保留同排附件及侧边标注空间，预期减少折返且避免拆散公共电源。",
   "id": "R0044",
+  "metrics": {
+    "changed": 5,
+    "codex": {
+      "received": 15,
+      "threads": 3
+    },
+    "completed_cases": 16,
+    "decisive": 5,
+    "errors": 0,
+    "gains": {
+      "B": 4,
+      "tie": 11,
+      "unknown": 1
+    },
+    "kind": "AI",
+    "paired": 16,
+    "required_share": 0.6,
+    "target": null,
+    "timing": {
+      "baseline": null,
+      "current": {
+        "invalid": 0,
+        "maximum": 32.82799999974668,
+        "mean": 8.826249999954598,
+        "n": 16,
+        "p95": 32.82799999974668,
+        "total": 141.21999999927357
+      },
+      "history": null,
+      "mode": "pilot",
+      "n": 0,
+      "proposed": 141.21999999927357,
+      "ratio": null,
+      "registered": 16
+    },
+    "timing_ratio": null,
+    "visual": {
+      "A": 1,
+      "B": 4
+    },
+    "warnings": [],
+    "web_passed": true,
+    "win_rate": 0.8
+  },
+  "outcome": "pilot",
   "proposed": {
     "algorithm": "08614e39718139c40453e17cca3c6837c4ce5171",
     "judge": "R3.1",
@@ -16,6 +67,9 @@
   },
   "protocol": "dual-3.2",
   "reader_mode": "codex-subagent",
+  "reasons": [
+    "too_few_changed_families"
+  ],
   "registration": "22cb19efed186b1630631a4eb2b664224a1e6b5f15f7a77a3492d09087470a04",
   "scope": "pilot",
   "started": "2026-12-27T18:33:10+00:00",
