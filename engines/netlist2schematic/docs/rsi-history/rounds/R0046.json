@@ -1,4 +1,9 @@
 {
+  "after": {
+    "algorithm": "08614e39718139c40453e17cca3c6837c4ce5171",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "08614e39718139c40453e17cca3c6837c4ce5171",
@@ -6,9 +11,56 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "confirm": null,
+  "finished": "2026-12-27T20:41:45+00:00",
   "from_pilot": null,
   "hypothesis": "将控制端接入方向与信号树的接点共同选择。固定导通引脚，保留已有对应支路，尝试从控制端另一侧接入或沿保留的两段干线改接，检验能否减少折返和交叉，同时保住共享供电。",
   "id": "R0046",
+  "metrics": {
+    "changed": 14,
+    "codex": {
+      "received": 42,
+      "threads": 6
+    },
+    "completed_cases": 20,
+    "decisive": 14,
+    "errors": 0,
+    "gains": {
+      "A": 1,
+      "B": 13,
+      "tie": 6
+    },
+    "kind": "AI",
+    "paired": 20,
+    "required_share": 0.6,
+    "target": null,
+    "timing": {
+      "baseline": null,
+      "current": {
+        "invalid": 0,
+        "maximum": 52.20299999974668,
+        "mean": 13.831199999898672,
+        "n": 20,
+        "p95": 43.875,
+        "total": 276.62399999797344
+      },
+      "history": null,
+      "mode": "pilot",
+      "n": 0,
+      "proposed": 276.62399999797344,
+      "ratio": null,
+      "registered": 20
+    },
+    "timing_ratio": null,
+    "visual": {
+      "B": 14
+    },
+    "warnings": [
+      "browser_sample_failed"
+    ],
+    "web_passed": false,
+    "win_rate": 1.0
+  },
+  "outcome": "pilot",
   "proposed": {
     "algorithm": "6387c509c4097edae59acff137fb18ff1bd32e32",
     "judge": "R3.1",
@@ -16,6 +68,9 @@
   },
   "protocol": "dual-3.2",
   "reader_mode": "codex-subagent",
+  "reasons": [
+    "pilot_no_promotion"
+  ],
   "registration": "5dd3d23b83377ff2e60b7bcd160804759da45534ab9374ea01cab60a7ca9370c",
   "scope": "pilot",
   "started": "2026-12-27T20:27:39+00:00",
