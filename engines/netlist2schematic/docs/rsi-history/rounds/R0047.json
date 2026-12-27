@@ -1,0 +1,24 @@
+{
+  "axis": "algorithm",
+  "before": {
+    "algorithm": "08614e39718139c40453e17cca3c6837c4ce5171",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "confirm": null,
+  "from_pilot": "R0046",
+  "hypothesis": "将控制端接入方向与信号树的接点共同选择。固定导通引脚，保留已有对应支路，尝试从控制端另一侧接入或沿保留的两段干线改接，检验能否减少折返和交叉，同时保住共享供电。",
+  "id": "R0047",
+  "proposed": {
+    "algorithm": "6387c509c4097edae59acff137fb18ff1bd32e32",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "protocol": "dual-3.2",
+  "reader_mode": "codex-subagent",
+  "registration": "364234977e5a6a5b553135343b61dd23065a307dbd89bdf9d95b8df3edb46608",
+  "scope": "full",
+  "started": "2026-12-27T20:42:40+00:00",
+  "target": null,
+  "total_cases": 602
+}

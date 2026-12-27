@@ -174,6 +174,9 @@ def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, block
             seated = _space_passives(c, finished, check, budget, reserve, log)
             if seated is not None:
                 finished, summary = seated, None
+            connected = _exchange(c, finished, check, budget, reserve, log)
+            if connected is not None:
+                finished, summary = connected, None
         if summary is None and policy != "off":
             # Preserve the validated final channels. A second cleanup might
             # erase an interface slot or repeat a rejected shortcut.
@@ -184,6 +187,53 @@ def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, block
         log["polish_seconds"] = round(perf_counter() - start, 5)
         return finished, summary
     return None
+
+
+def _exchange(c, current, check, budget, reserve, log):
+    """Find an access side and join retained branches at a cheaper pair of taps."""
+    if ("supply_corridor" in current[5] or budget.remaining(reserve) <= .06
+            or not c.options or not current[6][1]["bends"]):
+        return None
+    from . import control_contacts, tree_exchange
+    from .entry_tracks import formal_names, occupied_ports
+
+    start = perf_counter()
+    end = start + min(.48, budget.remaining(reserve))
+    pl, session = current[1], current[6]
+    controls, nets = [], []
+    if not current[5].get("passive_skeleton"):
+        try:
+            for alternative in control_contacts.refine(c, pl, session, min(end, start+.22)):
+                pl, session, controls = alternative
+        except FAILURES as exc:
+            if exc.diagnostics.get("reason") == "power_connections":
+                raise
+            log["contact_search_stop"] = exc.diagnostics.get("reason", "deadline")
+    try:
+        for n, session in tree_exchange.refine(c, pl, session, end):
+            nets.append(n)
+    except FAILURES as exc:
+        if exc.diagnostics.get("reason") == "power_connections":
+            raise
+        log["link_search_stop"] = exc.diagnostics.get("reason", "deadline")
+    if not (controls or nets) or budget.remaining(reserve) <= .03:
+        return None
+    before, after = current[6][1], session[1]
+    if after["wirelength"] > before["wirelength"] + min(36, .025*before["wirelength"]):
+        return None
+    names = formal_names(c)
+    if names and (occupied_ports(c, pl, session[0], names)
+                  - occupied_ports(c, current[1], current[6][0], names)):
+        return None
+    data = deepcopy(current[5])
+    data.pop("_candidate_cleanup", None)
+    data["branch_access"] = dict(
+        version="retained-trees-v1", controls=controls, nets=nets,
+        before=before, after=after, prior=data.pop("route_simplification", None))
+    result = package(c, (pl, *current[2:5], data), session)
+    if check and not _can_publish(current, result, check, True, log, "exchange_stop"):
+        return None
+    return result
 
 
 def _space_passives(c, current, check, budget, reserve, log, *, span=False):
@@ -221,20 +271,25 @@ def _space_passives(c, current, check, budget, reserve, log, *, span=False):
     data.pop("_candidate_cleanup", None)
     data[field] = dict(version=version, moves=moves, prior=data.pop("route_simplification", None))
     revised = package(c, (pl, *current[2:5], data), session)
-    if check:
-        detailed = getattr(check, "with_supplies", None) if span else None
-        result = (detailed or check)(revised)
-        log.setdefault("presentation", []).append(result)
-        risk = result.get("assignment") or {}
-        if result["status"] != "valid" or risk.get("far") or risk.get("ambiguous"):
-            log[reason] = "presentation"
-            return None
-        if detailed:
-            previous = detailed(current)
-            if (previous["status"] != "valid" or not _retains_rails(previous, result)):
-                log[reason] = "shared_supply"
-                return None
+    if check and not _can_publish(current, revised, check, span, log, reason):
+        return None
     return revised
+
+
+def _can_publish(current, revised, check, preserve, log, reason):
+    detailed = getattr(check, "with_supplies", None) if preserve else None
+    result = (detailed or check)(revised)
+    log.setdefault("presentation", []).append(result)
+    risk = result.get("assignment") or {}
+    if result["status"] != "valid" or risk.get("far") or risk.get("ambiguous"):
+        log[reason] = "presentation"
+        return False
+    if detailed:
+        previous = detailed(current)
+        if previous["status"] != "valid" or not _retains_rails(previous, result):
+            log[reason] = "shared_supply"
+            return False
+    return True
 
 
 def _retains_rails(before, after):
