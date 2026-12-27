@@ -1,4 +1,9 @@
 {
+  "after": {
+    "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "judge",
   "before": {
     "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
@@ -6,6 +11,7 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "confirm": null,
+  "finished": "2026-12-27T06:22:33+00:00",
   "from_pilot": null,
   "gt_review": {
     "count": 5,
@@ -15,12 +21,21 @@
   },
   "hypothesis": "保留标注识别内部比例，把少量导线权重转给标注清晰度，检验整图收紧后器件和端口归属变模糊的判断能否更准确。",
   "id": "R0040",
+  "metrics": {
+    "completed_cases": 0,
+    "net_gain": -2,
+    "primary_families": 178
+  },
+  "outcome": "rejected",
   "proposed": {
     "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
     "judge": "C03-owner-clarity",
     "judge_id": "70401f815969e15760346b6c000f9c878a37dcdad110953be6a797d6ff87001b"
   },
   "protocol": "dual-3.2",
+  "reasons": [
+    "development_gain_too_small"
+  ],
   "registration": "a180a9b277d6d619d22b047834d9228b53ad934e195ebb7f5a5f21fbd75bd5fe",
   "scope": "full",
   "started": "2026-12-27T06:20:34+00:00",
