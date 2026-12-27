@@ -23,7 +23,8 @@ SOURCE = re.compile(
 )
 FRAMEWORK = re.compile(
     re.escape(ENGINE_PATH) + r"/tools/n2s_rsi/"
-    r"(?:(?:tests/)?[A-Za-z0-9_-]+\.py|README\.md|policy\.json|dashboard\.html|skill/n2s-rsi/SKILL\.md)"
+    r"(?:(?:tests/)?[A-Za-z0-9_-]+\.py|README\.md|policy\.json|dashboard\.html"
+    r"|skill/n2s-rsi/(?:SKILL\.md|agents/openai\.yaml))"
 )
 PRIVATE = re.compile(
     rb"sk-(?:proj-)?[a-z0-9_-]{18,}|(?:gh[pousr]_|github_pat_)[a-z0-9_]{20,}"

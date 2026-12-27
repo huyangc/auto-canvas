@@ -314,6 +314,58 @@ class GitHistory(unittest.TestCase):
             self.assertEqual(reg["gt_review"], model.GT_REVIEW)
             self.assertEqual(self.remote.text("rev-parse", "main"), self.base)
 
+    def test_codex_registration_backs_up_then_publishes_only_the_protocol(self):
+        root = model.ENGINE_PATH + "/tools/n2s_rsi/skill/n2s-rsi/agents/"
+        self.assertTrue(version_git.FRAMEWORK.fullmatch(root + "openai.yaml"))
+        for other in ("private.yaml", "openai.yaml.bak", "../openai.yaml"):
+            self.assertFalse(version_git.FRAMEWORK.fullmatch(root + other))
+        home = self.tmp / "isolated-lab"
+        home.mkdir()
+        backup = self.tmp / "pre-codex.sqlite"
+        old = (self.base, protocol.GT[1])
+        with storage.Ledger(home, new=True) as db, patch.object(protocol, "GT", old):
+            init = dict(self.state.init, tracking=v.register(home), api_home=str(home),
+                        transport=model.RETRY_TRANSPORT, gt_review=model.GT_REVIEW,
+                        env=dict(self.state.env, tool=old[1]))
+            db.record("init", init)
+            state = model.State(db)
+            first = v.sync(db, state)
+            self.assertIsNone(first["error"])
+            path = model.ENGINE_PATH + "/tools/n2s_rsi/codex_readers.py"
+            (self.git.root / path).parent.mkdir(parents=True)
+            (self.git.root / path).write_text("# isolated seats\n")
+            self.git.run("add", "--", path)
+            self.git.run("commit", "-m", "reader handoff", identity=True)
+            revision = self.git.text("rev-parse", "HEAD")
+            env = dict(init["env"], tool=model.source_id())
+            tip = db.tip
+            with patch.object(model, "environment", return_value=env), \
+                    patch.object(protocol, "Git", return_value=self.git), \
+                    patch.object(controller, "verify_all") as verify:
+                with patch.object(controller, "verify_all", side_effect=ValueError("failed replay")):
+                    with self.assertRaisesRegex(ValueError, "failed replay"):
+                        protocol.transition(db, state, revision, tip, backup, codex=True)
+                    self.assertEqual(db.tip, tip)
+                    self.assertFalse(backup.exists())
+                saved = protocol.transition(db, state, revision, tip, backup, codex=True)
+                verify.assert_called_once()
+            self.assertTrue(backup.is_file())
+            self.assertEqual(saved["tip"], tip)
+            state = model.State(db)
+            self.assertEqual(state.digest()["visual_readers"]["mode"], "codex-subagent")
+            self.assertEqual(state.current, init["initial"])
+            self.assertFalse(state.runs)
+            synced = v.sync(db, state)
+            self.assertIsNone(synced["error"])
+            head = synced["head"]
+            self.assertEqual(self.remote.text("rev-parse", head + "^1"), first["head"])
+            self.assertEqual(self.remote.text("rev-parse", head + "^2"), revision)
+            reg = self.doc("protocols/dual-3.2-xhigh-codex-v1.json", head)
+            self.assertEqual(reg["policy"], init["env"]["policy"])
+            self.assertEqual(reg["transport"], model.CODEX_TRANSPORT)
+            self.assertNotIn("session", json.dumps(reg))
+            self.assertEqual(self.remote.text("rev-parse", "main"), self.base)
+
     def test_continuation_publishes_exact_accepted_tree_and_no_old_votes(self):
         self.write(CODE, b"accepted = 1\n")
         self.work.run("commit", "-qm", "accepted", identity=True)

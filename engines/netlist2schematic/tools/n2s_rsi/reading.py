@@ -232,9 +232,14 @@ def checked_answer(bundle, data):
 
 
 def submit(db, state, data, kind, reader, *, automated=False):
+    from . import codex_readers
+
     trial = state.active
     check(trial and trial["phase"] == "reading" and not state.paused, "not accepting ballots")
-    if state.api_only:
+    if codex_readers.native(trial):
+        check(automated and state.api_only and kind == "AI" and trial.get("codex")
+              and not trial.get("api"), "only the registered native Codex panel may submit")
+    elif state.api_only:
         check(automated and kind == "AI" and trial.get("api"), "use the registered API panel")
     check(kind in ("human", "AI", "fixture"), "identify reader type")
     check(kind != "fixture" or trial["scope"] == "pilot", "fixtures are permitted only in pilots")
@@ -244,18 +249,25 @@ def submit(db, state, data, kind, reader, *, automated=False):
     bundle = panel_for(db, trial)
     checked_answer(bundle, data)
     who = data["reader"]
+    if codex_readers.native(trial):
+        check(reader == codex_readers.reader_id(trial, who)
+              and data == codex_readers.assemble(db, trial, bundle, who), "different Codex reply")
     for prior in trial["raters"]:
         past = db.read(trial["id"] + "/answer-" + prior)
         check(past["reader_id"].casefold() != reader.casefold(), "distinct readers required")
         check(past["kind"] == kind, "do not pool human and AI evidence")
     record = dict(kind=kind, reader_id=reader, reply=data)
-    channel = "api" if automated else "external"
+    channel = trial.get("reader_mode", "api") if automated else "external"
     state.write(db, "reader", form=who, kind=kind, channel=channel, evidence={"answer-" + who: record})
 
 
 def resolve(db, trial, policy):
     check(set(trial["raters"]) == set(READERS), "three ballots required")
     bundle = panel_for(db, trial)
+    if trial.get("reader_mode") == "codex-subagent":
+        from . import codex_readers
+
+        codex_readers.verify(db, trial, bundle)
     kind = trial["reader_kind"]
     configs = evidence.rules(trial)
     with TemporaryDirectory(dir=db.home) as folder:

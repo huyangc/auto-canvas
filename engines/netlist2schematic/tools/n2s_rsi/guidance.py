@@ -107,6 +107,8 @@ def report(r):
         total=len(r["cases"]),
     )
     s = r.get("screen", {})
+    if r.get("reader_mode"):
+        entry["reader_mode"] = r["reader_mode"]
     if "gt_review" in r:
         entry["gt_review"] = r["gt_review"]
     if s and r["axis"] == "algorithm":
@@ -197,7 +199,20 @@ def advice(db, state):
             act.update(action="resume", reason=active["last_pause"])
         elif phase == "pending":
             act.update(action="wait-for-checkpoint")
-        elif phase == "reading" and len(active["raters"]) < 3:
+        if active["phase"] == "reading" and active.get("reader_mode") == "codex-subagent":
+            from . import codex_readers
+
+            plan = codex_readers.plan(active)
+            act.update(codex=plan, pairs=active["review"]["size"],
+                       purpose="independent-validation" if active["axis"] == "judge" else "algorithm-review")
+            if phase == "reading" and plan["remaining"]:
+                if active.get("codex_wave"):
+                    act.update(action="codex-wait", guide="等待独立子 Agent 交卷后执行 run 收票。不要重复派发。")
+                else:
+                    act.update(action="codex-dispatch", command="codex-dispatch --round " + active["id"],
+                               guide="使用 n2s-rsi 技能按返回参数派发独立 Codex 子 Agent，禁止主会话代答。")
+            return act
+        if phase == "reading" and len(active["raters"]) < 3:
             from .readers import plan
 
             act["api"] = plan(active)

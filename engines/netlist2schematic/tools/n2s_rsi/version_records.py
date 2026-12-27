@@ -65,6 +65,10 @@ def measure(trial):
         from .readers import usage
 
         out["api"] = usage([trial])
+    if trial.get("codex"):
+        from .codex_readers import usage
+
+        out["codex"] = usage([trial])
     return out
 
 
@@ -198,7 +202,7 @@ def snapshots(db, state):
                 "policy": state.init["env"]["policy"]["version"],
                 "initial": pair(current),
                 "readers": dict(**vision.profile(state.init["env"]["policy"]), seats=list(vision.READERS)),
-                "api_only": state.api_only,
+                "api_only": state.api_only and state.init.get("transport") != model.CODEX_TRANSPORT,
                 "review_interval": state.policy["judge"]["due_after_rounds"],
                 "error_trigger": state.policy["judge"]["due_after_errors"],
                 "human_interval": interval,
@@ -264,6 +268,8 @@ def snapshots(db, state):
                 )
             if "gt_review" in trial:
                 summary["gt_review"] = trial["gt_review"]
+            if "reader_mode" in trial:
+                summary["reader_mode"] = trial["reader_mode"]
             if op == "start":
                 subject = f"{rid} {axis} {trial['scope']} proposal"
                 if axis == "algorithm":

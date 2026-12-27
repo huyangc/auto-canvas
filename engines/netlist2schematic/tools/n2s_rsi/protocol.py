@@ -44,6 +44,10 @@ RETRY = (
     "f72fd668609aa7ab6065041689ac05fef7fabbe7",
     "96a67ea93140b1aae2651c4e8f082d51487d227844336b500526261dd5ebb566",
 )
+GT = (
+    "b29de20ee6e453026438025cee2ddffe323724ea",
+    "8821f3eedfd58d29929c245212907ccfaa0d47a3844ea9c9c74380aa2d58d3f0",
+)
 
 
 def check_transition(state, data, previous):
@@ -54,6 +58,17 @@ def check_transition(state, data, previous):
         "different predecessor or prior contract",
     )
     prior = (state.framework, state.env["tool"])
+    if data.get("transport") == model.CODEX_TRANSPORT:
+        from . import calibration
+
+        # Reader transport only. Never alter the six-round or judge clocks, or an open study.
+        check(prior == GT and state.gt_review == model.GT_REVIEW and state.api_only
+              and state.retry_enabled and not state.codex_enabled
+              and not state.active and not state.paused and not state.due() and not state.gt_plan
+              and not calibration.due(state) and "gt_review" not in data
+              and model.fingerprint(new) == POLICY_XHIGH and new == state.policy == read(model.CONFIG)
+              and data["tool"] == model.source_id(), "invalid Codex reader transition")
+        return
     if "transport" in data:
         # Only dispatch changes here. A suspended panel retains its original policy,
         # registration, order, image digests and every prior receipt.
@@ -76,7 +91,8 @@ def check_transition(state, data, previous):
         check(prior == RETRY and state.retry_enabled and not state.gt_review
               and data["gt_review"] == model.GT_REVIEW and not calibration.due(state)
               and model.fingerprint(new) == POLICY_XHIGH and new == state.policy == read(model.CONFIG)
-              and data["tool"] == model.source_id(), "invalid GT review registration")
+              and ((data["framework"], data["tool"]) == GT or data["tool"] == model.source_id()),
+              "invalid GT review registration")
         return
     if new["version"] == "dual-3.1":
         # Only replay the already sealed transition. Never upgrade to a legacy tool.
@@ -99,7 +115,8 @@ def check_transition(state, data, previous):
           "only the registered XHigh reader change is allowed")
 
 
-def transition(db, state, framework, tip, backup, seed_history=None, *, retry_api=False, gt_review=False):
+def transition(db, state, framework, tip, backup, seed_history=None, *,
+               retry_api=False, gt_review=False, codex=False):
     """Reproduce the previous verdicts before appending anything. No API or new experiments."""
     from . import controller, runtime
 
@@ -114,6 +131,10 @@ def transition(db, state, framework, tip, backup, seed_history=None, *, retry_ap
     if gt_review:
         check(not retry_api and seed_history is None, "GT review cannot change transport or evidence")
         data["gt_review"] = model.GT_REVIEW
+    if codex:
+        check(not retry_api and not gt_review and seed_history is None,
+              "Codex registration cannot import evidence or change other policies")
+        data["transport"] = model.CODEX_TRANSPORT
     check_transition(state, data, db.tip)
     if gt_review:
         from . import gt_index

@@ -20,6 +20,8 @@ ENGINE_PATH = "engines/netlist2schematic"
 CONFIG = HERE / "policy.json"
 RETRY_TRANSPORT = "retry-v1"
 GT_REVIEW = "gt-v1"
+CODEX_TRANSPORT = "codex-v1"
+CODEX = "codex-subagent"
 PRIMARY = ("pin352", "pin250")
 METRICS = {
     "block": "结构完整性",
@@ -123,11 +125,12 @@ def environment(study):
 
 def initialize(
     db, study, framework, *, tracking=None, api_only=False, previous=None, tip=None,
-    reserve_folder=None, reserve_sha=None, gt_review=False,
+    reserve_folder=None, reserve_sha=None, gt_review=False, codex=False,
 ):
     from .evidence import priorities
 
     check(not db.events, "lab exists")
+    check(not (api_only and codex), "choose a single default reader")
     study = study.resolve(strict=True)
     env = environment(study)
     checkup_result = verify(study)
@@ -141,10 +144,12 @@ def initialize(
         initial=initial,
         framework=framework,
         tracking=tracking,
-        api_home=str(db.home.resolve()) if api_only else None,
+        api_home=str(db.home.resolve()) if api_only or codex else None,
     )
     if api_only:
         data["transport"] = RETRY_TRANSPORT
+    if codex:
+        data["transport"] = CODEX_TRANSPORT
     if gt_review:
         from . import gt_index
 
@@ -179,8 +184,13 @@ class State:
         init = db.events[0]["data"]
         self.init = init
         self.framework = init.get("framework")
+        # api_home/api_only are legacy ledger names for an enrolled, non-manual panel.
         self.api_only = bool(init.get("api_home"))
-        self.retry_enabled = self.api_only and init.get("transport") == RETRY_TRANSPORT
+        self.codex_enabled = init.get("transport") == CODEX_TRANSPORT
+        check(not self.codex_enabled or self.api_only, "unregistered Codex lab")
+        self.retry_enabled = self.api_only and init.get("transport") in (RETRY_TRANSPORT, CODEX_TRANSPORT)
+        self.codex_threads = {}
+        self.codex_tickets = set()
         self.gt_review = init.get("gt_review")
         self.gt_plan = None
         self.api_ids = set()
@@ -245,6 +255,8 @@ class State:
             protocol.check_transition(self, d, e["prev"])
             if d.get("transport") == RETRY_TRANSPORT:
                 self.retry_enabled = True
+            if d.get("transport") == CODEX_TRANSPORT:
+                self.codex_enabled = True
             if "gt_review" in d:
                 self.gt_review = d["gt_review"]
             self.env = {**self.env, "tool": d["tool"], "policy": d["policy"]}
@@ -271,6 +283,7 @@ class State:
             return
         if op == "start":
             self.check_lane(d["axis"])
+            self.check_mode(d)
             check(
                 d["seal"] == fingerprint({k: v for k, v in d.items() if k != "seal"})
                 and d["contract"] == fingerprint(self.env),
@@ -353,7 +366,13 @@ class State:
                 )
                 self.spent.update(d["families"])
             self.seen.update(d["families"])
+        elif op in ("codex_issue", "codex_received", "codex_retire"):
+            from . import codex_readers
+
+            check(self.codex_enabled, "unregistered Codex event")
+            codex_readers.apply(self, r, op, d)
         elif op in ("api_start", "api_received", "api_declined"):
+            check(r.get("reader_mode", "api") == "api" and not r.get("codex"), "not an API panel")
             check(r["phase"] == "reading" and (r.get("api") or not r["raters"]), "invalid read stage")
             key = d["number"]
             check(key[0] in READERS and key[1:].isdigit(), "bad form number")
@@ -396,15 +415,22 @@ class State:
             check(r["phase"] == "reading" and d["form"] not in r["raters"], "invalid ballot")
             if self.api_only:
                 total = r["review"]["size"] + r["review"]["controls"]
+                channel = r.get("reader_mode", "api")
+                if channel == CODEX:
+                    from . import codex_readers
+
+                    check(not r.get("codex_wave") and not codex_readers.pending(r),
+                          "complete all Codex assignments before sealing")
+                jobs = r.get("codex" if channel == CODEX else "api", {})
                 check(
                     d["kind"] == "AI"
-                    and d.get("channel") == "api"
+                    and d.get("channel") == channel
                     and total > 0
                     and all(
-                        r.get("api", {}).get(f"{d['form']}{i:03}", {}).get("state") == "received"
+                        jobs.get(f"{d['form']}{i:03}", {}).get("state") == "received"
                         for i in range(1, total + 1)
                     ),
-                    "only complete API ballots are allowed in this lab",
+                    "only complete API ballots or registered Codex ballots are allowed in this lab",
                 )
             check(
                 d["form"] in tuple(READERS)
@@ -495,7 +521,18 @@ class State:
         if self.policy["judge"].get("fixed_checkpoints") and self.due():
             check(axis == "judge", "finish the scheduled judge review first")
 
-    def start(self, db, axis, scope, goal, candidate, cases, meta=None, *, evidence=None):
+    def check_mode(self, spec):
+        if not self.codex_enabled:
+            check("reader_mode" not in spec, "reader switch needs a registered Codex lab")
+            return
+        mode = spec.get("reader_mode")
+        check(mode in (CODEX, "api"), "unregistered reader mode")
+        parent = spec["meta"].get("from_pilot") or spec["meta"].get("confirm")
+        if parent:
+            check(parent in self.runs and self.runs[parent].get("reader_mode", "api") == mode,
+                  "keep one reader mode across this proposal; API requires explicit --reader-mode api")
+
+    def start(self, db, axis, scope, goal, candidate, cases, meta=None, *, evidence=None, reader_mode=None):
         self.check_lane(axis)
         check(not self.active, "finish or explicitly stop the active round")
         check(axis in {"algorithm", "judge"} and scope in {"pilot", "full", "confirm"}, "invalid trial")
@@ -513,6 +550,9 @@ class State:
             meta=meta or {},
             contract=fingerprint(self.env),
         )
+        if self.codex_enabled or reader_mode is not None:
+            spec["reader_mode"] = reader_mode if reader_mode is not None else CODEX
+        self.check_mode(spec)
         check("gt_review" not in spec["meta"], "reserved GT evidence field")
         if self.gt_review and axis == "judge":
             from . import gt_review
@@ -532,6 +572,10 @@ class State:
     def write(self, db, action, *, evidence=None, **values):
         check(self.active is not None, "no active round")
         key = self.active["id"]
+        if action == "codex_received":
+            name = "codex/" + values["number"]
+            check(evidence and set(evidence) == {name} and fingerprint(evidence[name]) == values["answer"],
+                  "missing or changed Codex receipt")
         # Reject illegal transitions before any durable write, including on retries.
         from copy import copy, deepcopy
 
@@ -539,6 +583,10 @@ class State:
         test.active = deepcopy(self.active)
         test.seen = self.seen.copy()
         test.api_ids = self.api_ids.copy()
+        if action == "codex_received":
+            test.codex_threads = self.codex_threads.copy()
+        if action == "codex_issue":
+            test.codex_tickets = self.codex_tickets.copy()
         test.spent = self.spent.copy()
         test.stack = self.stack.copy()
         test.apply(dict(op=action, at="preview", data=dict(round=key, **values)))
@@ -566,14 +614,7 @@ class State:
             predecessor={
                 k: self.init["continuation"][k] for k in ("tip", "round", "cases", "algorithm")
             } if self.init.get("continuation") else None,
-            visual_readers=dict(
-                **reader_profile(self.policy),
-                readers=list(READERS),
-                mode="api-only" if self.api_only else "manual",
-                automatic=self.api_only,
-                automatic_retry="unlimited" if self.retry_enabled else "off",
-                usage=readers.usage(self.runs.values()),
-            ),
+            visual_readers=readers.status(self),
             calibration=dict(
                 algorithm_rounds=len(calibration.history(self)),
                 interval=calibration.interval(self),

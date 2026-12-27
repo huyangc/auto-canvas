@@ -44,6 +44,7 @@ def begin(
     parent=None,
     target=None,
     gt_notes=None,
+    reader_mode=None,
 ):
     state.check_lane(axis)
     check(not state.active, "resume or close the current round")
@@ -60,6 +61,8 @@ def begin(
     meta = {"framework": solver.checkout_id()}
     if parent:
         meta["from_pilot"] = parent
+    if state.codex_enabled or reader_mode is not None:
+        state.check_mode(dict(meta=meta, reader_mode=reader_mode or model.CODEX))
     if target:
         check(axis == "algorithm" and "visual_admission" in state.policy["algorithm"],
               "a topology target is available only for new algorithm proposals")
@@ -129,11 +132,12 @@ def begin(
     versioning.preflight(state, hypothesis, spec, axis)
     if prepared:
         prepared.finish(rid)
-    return state.start(db, axis, scope, hypothesis, spec, ids, meta, evidence=blobs)
+    return state.start(db, axis, scope, hypothesis, spec, ids, meta, evidence=blobs,
+                       reader_mode=reader_mode)
 
 
-def confirm(db, state, rid):
-    """A fresh, counterbalanced API panel on precisely the retained finished pairs."""
+def confirm(db, state, rid, *, reader_mode=None):
+    """A fresh, counterbalanced panel on precisely the retained finished pairs."""
     from . import versioning
 
     state.check_lane("algorithm")
@@ -150,11 +154,11 @@ def confirm(db, state, rid):
     versioning.preflight(state, goal, candidate, "algorithm")
     return state.start(
         db, "algorithm", "confirm", goal, candidate, parent["cases"],
-        admission.confirmation_meta(parent, state.framework),
+        admission.confirmation_meta(parent, state.framework), reader_mode=reader_mode,
     )
 
 
-def expand(db, state, rid, *, pairs=None):
+def expand(db, state, rid, *, pairs=None, reader_mode=None):
     check(rid in state.runs, "unknown pilot")
     r = state.runs[rid]
     check(
@@ -173,6 +177,7 @@ def expand(db, state, rid, *, pairs=None):
         proposal=c.get("spec"),
         pairs=pairs,
         parent=rid,
+        reader_mode=reader_mode,
         target=r["meta"].get("target", {}).get("name"),
     )
 
