@@ -1,4 +1,9 @@
 {
+  "after": {
+    "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
@@ -6,9 +11,56 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "confirm": null,
+  "finished": "2026-12-27T16:31:59+00:00",
   "from_pilot": null,
   "hypothesis": "用跨接支路的实际两端与保留导线确定可移动接点，在同一段上排布无源串链，并沿供电方向安置末端串链。保持有源器件位置和无关分支，减少反馈折返与长引线，重新验证连接、几何和标注。",
   "id": "R0041",
+  "metrics": {
+    "changed": 9,
+    "codex": {
+      "received": 27,
+      "threads": 3
+    },
+    "completed_cases": 16,
+    "decisive": 9,
+    "errors": 0,
+    "gains": {
+      "A": 2,
+      "B": 6,
+      "tie": 7,
+      "unknown": 1
+    },
+    "kind": "AI",
+    "paired": 16,
+    "required_share": 0.6,
+    "target": null,
+    "timing": {
+      "baseline": null,
+      "current": {
+        "invalid": 0,
+        "maximum": 33.20300000021234,
+        "mean": 8.794999999983702,
+        "n": 16,
+        "p95": 33.20300000021234,
+        "total": 140.71999999973923
+      },
+      "history": null,
+      "mode": "pilot",
+      "n": 0,
+      "proposed": 140.71999999973923,
+      "ratio": null,
+      "registered": 16
+    },
+    "timing_ratio": null,
+    "visual": {
+      "A": 3,
+      "B": 6
+    },
+    "warnings": [],
+    "web_passed": true,
+    "win_rate": 0.6666666666666666
+  },
+  "outcome": "pilot",
   "proposed": {
     "algorithm": "dbf03c06f2b5f78ec66e45876b48107bf6770f14",
     "judge": "R3.1",
@@ -16,6 +68,12 @@
   },
   "protocol": "dual-3.2",
   "reader_mode": "codex-subagent",
+  "reasons": [
+    "too_few_changed_families",
+    "too_many_adverse_families",
+    "weak_family_evidence",
+    "negative_size_band"
+  ],
   "registration": "abe37102ef70e71e9a8ee88f6c23a4365b11b440328368ce0caf35d8ca264cd0",
   "scope": "pilot",
   "started": "2026-12-27T16:22:59+00:00",
