@@ -1,4 +1,9 @@
 {
+  "after": {
+    "algorithm": "6387c509c4097edae59acff137fb18ff1bd32e32",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "judge",
   "before": {
     "algorithm": "6387c509c4097edae59acff137fb18ff1bd32e32",
@@ -6,6 +11,7 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "confirm": null,
+  "finished": "2026-12-27T22:21:06+00:00",
   "from_pilot": null,
   "gt_review": {
     "count": 5,
@@ -15,6 +21,12 @@
   },
   "hypothesis": "只改导线追踪和整体组织的相对比重，检验兼顾邻近干扰和接入端口的空间能否减少只因省了几处折角就高估拥挤画面的情况。",
   "id": "R0048",
+  "metrics": {
+    "completed_cases": 0,
+    "net_gain": 0,
+    "primary_families": 178
+  },
+  "outcome": "rejected",
   "proposed": {
     "algorithm": "6387c509c4097edae59acff137fb18ff1bd32e32",
     "judge": "C03-port-space",
@@ -22,6 +34,10 @@
   },
   "protocol": "dual-3.2",
   "reader_mode": "codex-subagent",
+  "reasons": [
+    "development_gain_too_small",
+    "preference_regression.sketch"
+  ],
   "registration": "da07ea4b59c0436812816feb8305892c2aae5d14b3e6a18eab3051698dcd3211",
   "scope": "full",
   "started": "2026-12-27T22:19:13+00:00",
