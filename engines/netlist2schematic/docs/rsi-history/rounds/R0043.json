@@ -1,4 +1,9 @@
 {
+  "after": {
+    "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "judge",
   "before": {
     "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
@@ -6,6 +11,7 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "confirm": null,
+  "finished": "2026-12-27T18:22:59+00:00",
   "from_pilot": null,
   "gt_review": {
     "count": 5,
@@ -15,6 +21,22 @@
   },
   "hypothesis": "将附件接入的两点权重移给整体组织，检验单支路压紧与公共层次和分组关系冲突时，能否更准确地区分清晰的整图。",
   "id": "R0043",
+  "metrics": {
+    "codex": {
+      "received": 144,
+      "threads": 15
+    },
+    "completed_cases": 0,
+    "kind": "AI",
+    "net_gain": 2,
+    "primary_families": 178,
+    "visual": {
+      "A": 27,
+      "B": 13,
+      "T": 8
+    }
+  },
+  "outcome": "inconclusive",
   "proposed": {
     "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
     "judge": "C03-branch-context",
@@ -22,6 +44,10 @@
   },
   "protocol": "dual-3.2",
   "reader_mode": "codex-subagent",
+  "reasons": [
+    "insufficient_confirmation_agreement",
+    "no_confirmed_gain"
+  ],
   "registration": "d5b433f812dbe36e4f0d439e6e494168a1fece9dda4ac95f1a19c2c1f7c7aa20",
   "scope": "full",
   "started": "2026-12-27T18:01:03+00:00",
