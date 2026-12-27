@@ -1,4 +1,9 @@
 {
+  "after": {
+    "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
@@ -6,15 +11,70 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "confirm": null,
+  "finished": "2026-12-27T03:02:23+00:00",
   "from_pilot": null,
   "hypothesis": "固定导通端坐标后重选栅极与基极的接入侧，依据各端是否直接取自对侧支路区分输入与单侧回接。对多点控制尝试从新接入端构树，检验能否同时减轻折返和控制线交叠，保留已组织的主列。",
   "id": "R0035",
+  "metrics": {
+    "api": {
+      "attempted": 33,
+      "declined": 0,
+      "input_tokens": 59334,
+      "output_tokens": 13918,
+      "received": 33,
+      "unconfirmed_attempts": 0
+    },
+    "changed": 11,
+    "completed_cases": 17,
+    "decisive": 10,
+    "errors": 0,
+    "gains": {
+      "A": 2,
+      "B": 8,
+      "tie": 7
+    },
+    "kind": "AI",
+    "paired": 17,
+    "required_share": 0.6,
+    "target": null,
+    "timing": {
+      "baseline": null,
+      "current": {
+        "invalid": 0,
+        "maximum": 34.17199999978766,
+        "mean": 12.124823529492406,
+        "n": 17,
+        "p95": 34.17199999978766,
+        "total": 206.1220000013709
+      },
+      "history": null,
+      "mode": "pilot",
+      "n": 0,
+      "proposed": 206.1220000013709,
+      "ratio": null,
+      "registered": 17
+    },
+    "timing_ratio": null,
+    "visual": {
+      "A": 3,
+      "B": 7,
+      "T": 1
+    },
+    "warnings": [],
+    "web_passed": true,
+    "win_rate": 0.7
+  },
+  "outcome": "pilot",
   "proposed": {
     "algorithm": "a638d3e66cd535f6d7a5b287049b3066df53ed25",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "protocol": "dual-3.2",
+  "reasons": [
+    "too_few_changed_families",
+    "too_many_adverse_families"
+  ],
   "registration": "6269c1ba6392edf5b5454acaa5e4d51adf570ae6d9e9c4bb41d130741e586964",
   "scope": "pilot",
   "started": "2026-12-27T02:51:51+00:00",
