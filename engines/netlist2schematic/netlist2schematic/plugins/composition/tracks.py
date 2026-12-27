@@ -245,7 +245,7 @@ class Tracks:
                 return list(itertools.pairwise(path))
             target = parent[target]
 
-    def route(self, order, deadline, *, seeds=None):
+    def route(self, order, deadline, *, seeds=None, root=None):
         complete = {
             net: canonical_topology(lines, self.scene.all_pins[net], deadline=deadline)
             for net, lines in (seeds or {}).items()
@@ -255,6 +255,8 @@ class Tracks:
             pins = sorted(self.scene.pins[net], key=lambda p: p.point)
             # Prioritize shared vertical signal spines over control stubs.
             pins = sorted(pins, key=lambda p: -sum(other.point[0] == p.point[0] for other in pins))
+            if root is not None:
+                pins.sort(key=lambda p: p.point != root)
             tree = [pins.pop(0).stub]
             if pins:
                 masks = self.masks(net, complete)
