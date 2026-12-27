@@ -1,4 +1,9 @@
 {
+  "after": {
+    "algorithm": "08614e39718139c40453e17cca3c6837c4ce5171",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
@@ -6,9 +11,71 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "confirm": null,
+  "finished": "2026-12-27T20:06:03+00:00",
   "from_pilot": "R0044",
   "hypothesis": "以已有主支路和共用供电端为约束，同时安排串联无源模块和双端接点。按正式成品核对原共轨成员，保留同排附件及侧边标注空间，预期减少折返且避免拆散公共电源。",
   "id": "R0045",
+  "metrics": {
+    "changed": 25,
+    "codex": {
+      "received": 75,
+      "threads": 9
+    },
+    "completed_cases": 602,
+    "decisive": 23,
+    "errors": 0,
+    "gains": {
+      "A": 2,
+      "B": 22,
+      "tie": 569,
+      "unknown": 9
+    },
+    "kind": "AI",
+    "paired": 602,
+    "required_share": 0.75,
+    "target": {
+      "affected": 24,
+      "families": 460,
+      "name": "passive",
+      "outside": 1
+    },
+    "timing": {
+      "baseline": 3434.1520000044256,
+      "current": {
+        "invalid": 0,
+        "maximum": 47.2339999997057,
+        "mean": 5.763755813955741,
+        "n": 602,
+        "p95": 17.875,
+        "total": 3469.781000001356
+      },
+      "history": {
+        "invalid": 0,
+        "maximum": 45.71900000004098,
+        "mean": 5.70457142857878,
+        "n": 602,
+        "p95": 16.92199999978766,
+        "total": 3434.1520000044256
+      },
+      "mode": "full_history",
+      "n": 602,
+      "proposed": 3469.781000001356,
+      "ratio": 1.010374904779079,
+      "registered": 602
+    },
+    "timing_ratio": 1.010374904779079,
+    "visual": {
+      "A": 3,
+      "B": 20,
+      "T": 2
+    },
+    "warnings": [
+      "browser_sample_failed"
+    ],
+    "web_passed": false,
+    "win_rate": 0.8695652173913043
+  },
+  "outcome": "promoted",
   "proposed": {
     "algorithm": "08614e39718139c40453e17cca3c6837c4ce5171",
     "judge": "R3.1",
@@ -16,6 +83,7 @@
   },
   "protocol": "dual-3.2",
   "reader_mode": "codex-subagent",
+  "reasons": [],
   "registration": "f9da7ba57492a6126f9342413a83901af7f5c56278c8a3129bc4d6d5951ae891",
   "scope": "full",
   "started": "2026-12-27T18:39:53+00:00",
