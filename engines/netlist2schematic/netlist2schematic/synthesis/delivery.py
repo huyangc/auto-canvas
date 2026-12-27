@@ -167,7 +167,10 @@ def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, block
             grown = _rebuild_trunks(c, finished, check, budget, reserve, log)
             if grown is not None:
                 finished, summary = grown, None
-            # Seating measures the final pin-to-fork intervals.
+            # Resolve the hosts first. In-line spacing needs the final forks.
+            linked = _space_passives(c, finished, check, budget, reserve, log, span=True)
+            if linked is not None:
+                finished, summary = linked, None
             seated = _space_passives(c, finished, check, budget, reserve, log)
             if seated is not None:
                 finished, summary = seated, None
@@ -183,15 +186,20 @@ def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, block
     return None
 
 
-def _space_passives(c, current, check, budget, reserve, log):
-    """Balance exposed lead lengths without moving any forks or active pins."""
+def _space_passives(c, current, check, budget, reserve, log, *, span=False):
+    """Publish only validated accessory geometry with readable port labels."""
     if (current[5].get("passive_skeleton") or "supply_corridor" in current[5]
             or budget.remaining(reserve) <= .06):
         return None
     from .entry_tracks import formal_names, occupied_ports
-    from .inline_seats import refine
+    if span:
+        from .bridge_spans import refine
+        field, version, reason = "bridge_spans", "host-spans-v1", "span_stop"
+    else:
+        from .inline_seats import refine
+        field, version, reason = "inline_seats", "tier-preserving-v2", "inline_stop"
 
-    end = perf_counter() + min(.20, budget.remaining(reserve))
+    end = perf_counter() + min(.25 if span else .20, budget.remaining(reserve))
     moves = []
     best = None
     try:
@@ -201,7 +209,7 @@ def _space_passives(c, current, check, budget, reserve, log):
     except FAILURES as exc:
         if exc.diagnostics.get("reason") == "power_connections":
             raise
-        log["inline_stop"] = exc.diagnostics.get("reason", "deadline")
+        log[reason] = exc.diagnostics.get("reason", "deadline")
     if not moves or budget.remaining(reserve) <= .03:
         return None
     pl, session = best
@@ -211,15 +219,14 @@ def _space_passives(c, current, check, budget, reserve, log):
         return None
     data = deepcopy(current[5])
     data.pop("_candidate_cleanup", None)
-    data["inline_seats"] = dict(version="tier-preserving-v2", moves=moves,
-                                prior=data.pop("route_simplification", None))
+    data[field] = dict(version=version, moves=moves, prior=data.pop("route_simplification", None))
     revised = package(c, (pl, *current[2:5], data), session)
     if check:
         result = check(revised)
         log.setdefault("presentation", []).append(result)
         risk = result.get("assignment") or {}
         if result["status"] != "valid" or risk.get("far") or risk.get("ambiguous"):
-            log["inline_stop"] = "presentation"
+            log[reason] = "presentation"
             return None
     return revised
 
