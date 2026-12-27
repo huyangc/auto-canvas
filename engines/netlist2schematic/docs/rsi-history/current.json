@@ -5,9 +5,9 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "checkout": "1b16b398d0be034866ddcbbcf400386d62633280",
-  "created": "2026-12-27T04:32:49+00:00",
-  "event": "start",
-  "evidence": "46bb265bad0c6cae8b9030a691f4f3201d7fe7aef0b6cf6ab1ab4055707c4954",
+  "created": "2026-12-27T04:33:05+00:00",
+  "event": "close",
+  "evidence": "79d60bea8cf20f624de312422e7dddd0c69acfd298045df7af2b6f96c5483ef9",
   "framework": "b29de20ee6e453026438025cee2ddffe323724ea",
   "round": "R0037"
 }

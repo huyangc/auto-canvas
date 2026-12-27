@@ -1,4 +1,9 @@
 {
+  "after": {
+    "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "judge",
   "before": {
     "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
@@ -6,6 +11,7 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "confirm": null,
+  "finished": "2026-12-27T04:33:05+00:00",
   "from_pilot": null,
   "gt_review": {
     "count": 5,
@@ -15,12 +21,22 @@
   },
   "hypothesis": "在对齐项内提高跨层对应的相对权重，减少尾端局部居中掩盖两侧引脚错位和输出支路折返的误判。",
   "id": "R0037",
+  "metrics": {
+    "completed_cases": 0,
+    "net_gain": -4,
+    "primary_families": 178
+  },
+  "outcome": "rejected",
   "proposed": {
     "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
     "judge": "C03-stack-axis",
     "judge_id": "e299f81a97dce92a02498913194a93198b875a270773c0d1da5a472a80838dcd"
   },
   "protocol": "dual-3.2",
+  "reasons": [
+    "development_gain_too_small",
+    "preference_regression.field"
+  ],
   "registration": "d7844877cdab52d4a7d63add93715199ee3e60244568621787cd2bc4272aacd3",
   "scope": "full",
   "started": "2026-12-27T04:32:49+00:00",
