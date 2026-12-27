@@ -1,4 +1,9 @@
 {
+  "after": {
+    "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
@@ -6,15 +11,77 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "confirm": null,
+  "finished": "2026-12-27T04:26:50+00:00",
   "from_pilot": "R0035",
   "hypothesis": "固定导通端坐标后重选栅极与基极的接入侧，依据各端是否直接取自对侧支路区分输入与单侧回接。对多点控制尝试从新接入端构树，检验能否同时减轻折返和控制线交叠，保留已组织的主列。",
   "id": "R0036",
+  "metrics": {
+    "api": {
+      "attempted": 90,
+      "declined": 0,
+      "input_tokens": 161820,
+      "output_tokens": 35958,
+      "received": 90,
+      "unconfirmed_attempts": 0
+    },
+    "changed": 30,
+    "completed_cases": 602,
+    "decisive": 24,
+    "errors": 0,
+    "gains": {
+      "A": 6,
+      "B": 20,
+      "tie": 567,
+      "unknown": 9
+    },
+    "kind": "AI",
+    "paired": 602,
+    "required_share": 0.75,
+    "target": null,
+    "timing": {
+      "baseline": 3434.1520000044256,
+      "current": {
+        "invalid": 0,
+        "maximum": 45.936999999918044,
+        "mean": 5.752196013294717,
+        "n": 602,
+        "p95": 18.311999999918044,
+        "total": 3462.82200000342
+      },
+      "history": {
+        "invalid": 0,
+        "maximum": 45.71900000004098,
+        "mean": 5.70457142857878,
+        "n": 602,
+        "p95": 16.92199999978766,
+        "total": 3434.1520000044256
+      },
+      "mode": "full_history",
+      "n": 602,
+      "proposed": 3462.82200000342,
+      "ratio": 1.008348494766381,
+      "registered": 602
+    },
+    "timing_ratio": 1.008348494766381,
+    "visual": {
+      "A": 7,
+      "B": 17,
+      "T": 6
+    },
+    "warnings": [],
+    "web_passed": true,
+    "win_rate": 0.7083333333333334
+  },
+  "outcome": "inconclusive",
   "proposed": {
     "algorithm": "a638d3e66cd535f6d7a5b287049b3066df53ed25",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "protocol": "dual-3.2",
+  "reasons": [
+    "low_visual_win_rate"
+  ],
   "registration": "72054ca74ff1f2053f0d266387e0604b11712e00a63cc68cc588478f4192a32a",
   "scope": "full",
   "started": "2026-12-27T03:04:44+00:00",
