@@ -1,4 +1,9 @@
 {
+  "after": {
+    "algorithm": "6387c509c4097edae59acff137fb18ff1bd32e32",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "08614e39718139c40453e17cca3c6837c4ce5171",
@@ -6,9 +11,66 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "confirm": null,
+  "finished": "2026-12-27T22:14:04+00:00",
   "from_pilot": "R0046",
   "hypothesis": "将控制端接入方向与信号树的接点共同选择。固定导通引脚，保留已有对应支路，尝试从控制端另一侧接入或沿保留的两段干线改接，检验能否减少折返和交叉，同时保住共享供电。",
   "id": "R0047",
+  "metrics": {
+    "changed": 39,
+    "codex": {
+      "received": 117,
+      "threads": 12
+    },
+    "completed_cases": 602,
+    "decisive": 36,
+    "errors": 0,
+    "gains": {
+      "A": 3,
+      "B": 36,
+      "tie": 554,
+      "unknown": 9
+    },
+    "kind": "AI",
+    "paired": 602,
+    "required_share": 0.75,
+    "target": null,
+    "timing": {
+      "baseline": 3469.781000001356,
+      "current": {
+        "invalid": 0,
+        "maximum": 49.75,
+        "mean": 5.901144518275618,
+        "n": 602,
+        "p95": 18.109000000171363,
+        "total": 3552.4890000019222
+      },
+      "history": {
+        "invalid": 0,
+        "maximum": 47.2339999997057,
+        "mean": 5.763755813955741,
+        "n": 602,
+        "p95": 17.875,
+        "total": 3469.781000001356
+      },
+      "mode": "full_history",
+      "n": 602,
+      "proposed": 3552.4890000019222,
+      "ratio": 1.0238366628904054,
+      "registered": 602
+    },
+    "timing_ratio": 1.0238366628904054,
+    "visual": {
+      "B": 36,
+      "T": 2,
+      "split": 1
+    },
+    "warnings": [
+      "browser_sample_failed"
+    ],
+    "web_passed": false,
+    "win_rate": 1.0
+  },
+  "outcome": "promoted",
   "proposed": {
     "algorithm": "6387c509c4097edae59acff137fb18ff1bd32e32",
     "judge": "R3.1",
@@ -16,6 +78,7 @@
   },
   "protocol": "dual-3.2",
   "reader_mode": "codex-subagent",
+  "reasons": [],
   "registration": "364234977e5a6a5b553135343b61dd23065a307dbd89bdf9d95b8df3edb46608",
   "scope": "full",
   "started": "2026-12-27T20:42:40+00:00",
