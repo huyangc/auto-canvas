@@ -1,4 +1,9 @@
 {
+  "after": {
+    "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
@@ -6,15 +11,68 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "confirm": null,
+  "finished": "2026-12-27T04:48:40+00:00",
   "from_pilot": null,
   "hypothesis": "围绕贯通多个层级的真实导通列联合收紧间距并调整相邻支路，保护已成对的控制端、原有尾轴与接入空间，降低主干绕行和横向追踪负担。",
   "id": "R0038",
+  "metrics": {
+    "api": {
+      "attempted": 33,
+      "declined": 0,
+      "input_tokens": 59334,
+      "output_tokens": 14268,
+      "received": 33,
+      "unconfirmed_attempts": 0
+    },
+    "changed": 11,
+    "completed_cases": 20,
+    "decisive": 11,
+    "errors": 0,
+    "gains": {
+      "A": 2,
+      "B": 9,
+      "tie": 9
+    },
+    "kind": "AI",
+    "paired": 20,
+    "required_share": 0.6,
+    "target": null,
+    "timing": {
+      "baseline": null,
+      "current": {
+        "invalid": 0,
+        "maximum": 25.438000000081956,
+        "mean": 10.471149999974296,
+        "n": 20,
+        "p95": 21.484999999869615,
+        "total": 209.4229999994859
+      },
+      "history": null,
+      "mode": "pilot",
+      "n": 0,
+      "proposed": 209.4229999994859,
+      "ratio": null,
+      "registered": 20
+    },
+    "timing_ratio": null,
+    "visual": {
+      "A": 3,
+      "B": 8
+    },
+    "warnings": [],
+    "web_passed": true,
+    "win_rate": 0.7272727272727273
+  },
+  "outcome": "pilot",
   "proposed": {
     "algorithm": "0615caaec68976b56e51c8b800c9a9a9462941d8",
     "judge": "R3.1",
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "protocol": "dual-3.2",
+  "reasons": [
+    "too_few_changed_families"
+  ],
   "registration": "31446943030fe4864b4b84b6c57be78878a0666cbe175a5348cad56bbb418ee0",
   "scope": "pilot",
   "started": "2026-12-27T04:37:47+00:00",
