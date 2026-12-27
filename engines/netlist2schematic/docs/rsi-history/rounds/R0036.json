@@ -1,0 +1,23 @@
+{
+  "axis": "algorithm",
+  "before": {
+    "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "confirm": null,
+  "from_pilot": "R0035",
+  "hypothesis": "固定导通端坐标后重选栅极与基极的接入侧，依据各端是否直接取自对侧支路区分输入与单侧回接。对多点控制尝试从新接入端构树，检验能否同时减轻折返和控制线交叠，保留已组织的主列。",
+  "id": "R0036",
+  "proposed": {
+    "algorithm": "a638d3e66cd535f6d7a5b287049b3066df53ed25",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "protocol": "dual-3.2",
+  "registration": "72054ca74ff1f2053f0d266387e0604b11712e00a63cc68cc588478f4192a32a",
+  "scope": "full",
+  "started": "2026-12-27T03:04:44+00:00",
+  "target": null,
+  "total_cases": 602
+}
