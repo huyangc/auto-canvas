@@ -1,0 +1,24 @@
+{
+  "axis": "algorithm",
+  "before": {
+    "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "confirm": null,
+  "from_pilot": null,
+  "hypothesis": "以已有主支路和共用供电端为约束，同时安排串联无源模块和双端接点。按正式成品核对原共轨成员，保留同排附件及侧边标注空间，预期减少折返且避免拆散公共电源。",
+  "id": "R0044",
+  "proposed": {
+    "algorithm": "08614e39718139c40453e17cca3c6837c4ce5171",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "protocol": "dual-3.2",
+  "reader_mode": "codex-subagent",
+  "registration": "22cb19efed186b1630631a4eb2b664224a1e6b5f15f7a77a3492d09087470a04",
+  "scope": "pilot",
+  "started": "2026-12-27T18:33:10+00:00",
+  "target": "passive",
+  "total_cases": 16
+}
