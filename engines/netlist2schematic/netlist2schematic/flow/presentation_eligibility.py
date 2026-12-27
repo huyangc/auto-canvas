@@ -60,7 +60,7 @@ def checker(source, cell, par, seed, budget, power_rails, source_hash):
 
     source = Path(source).resolve()
 
-    def check(row, *, corridor=False, rejected_slots=None):
+    def check(row, *, corridor=False, rejected_slots=None, supplies=False):
         started = perf_counter()
         # Normal candidate evaluation retains the existing admission guard.
         # Optional work after selection must also bound the entire exporter.
@@ -104,6 +104,12 @@ def checker(source, cell, par, seed, budget, power_rails, source_hash):
                     outcome = dict(status='failed', reason=str(error))
                 else:
                     outcome = dict(status='valid')
+                    if supplies and not corridor:
+                        # A local branch can save wire but split a shared supply
+                        # when its new pin or caption blocks the common track.
+                        # Report actual groups from the final exporter on request.
+                        outcome['shared'] = [group['ports'] for group in
+                                             manifest['power_snapshot']['view']['groups']]
                     if row[8] == '4' and row[5].get('passive_layout_policy') == 'port-sections':
                         from netlist2schematic.plugins.composition.compaction import label_risk
                         outcome['assignment'] = label_risk(
@@ -117,5 +123,6 @@ def checker(source, cell, par, seed, budget, power_rails, source_hash):
         return outcome
 
     check.for_corridor = lambda row: check(row, corridor=True)
+    check.with_supplies = lambda row: check(row, supplies=True)
     check.with_conflicts = lambda row, slots: check(row, rejected_slots=slots)
     return check
