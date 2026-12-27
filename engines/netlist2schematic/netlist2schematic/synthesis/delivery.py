@@ -177,6 +177,9 @@ def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, block
             connected = _exchange(c, finished, check, budget, reserve, log)
             if connected is not None:
                 finished, summary = connected, None
+            aligned = _level_contacts(c, finished, check, budget, reserve, log)
+            if aligned is not None:
+                finished, summary = aligned, None
         if summary is None and policy != "off":
             # Preserve the validated final channels. A second cleanup might
             # erase an interface slot or repeat a rejected shortcut.
@@ -236,12 +239,21 @@ def _exchange(c, current, check, budget, reserve, log):
     return result
 
 
+def _level_contacts(c, current, check, budget, reserve, log):
+    """Move an orthogonal contact only with its entire set of constraints."""
+    if (current[5].get("passive_skeleton") or "supply_corridor" in current[5]
+            or budget.remaining(reserve) <= .06):
+        return None
+    from .contact_alignment import refine
+    return _relocate(c, current, check, budget, reserve, log, refine, "contact_alignment",
+                     "joint-displacement-v1", "alignment_stop", .26, True)
+
+
 def _space_passives(c, current, check, budget, reserve, log, *, span=False):
     """Publish only validated accessory geometry with readable port labels."""
     if (current[5].get("passive_skeleton") or "supply_corridor" in current[5]
             or budget.remaining(reserve) <= .06):
         return None
-    from .entry_tracks import formal_names, occupied_ports
     if span:
         from .bridge_spans import refine
         field, version, reason = "bridge_spans", "shared-branch-spans-v2", "span_stop"
@@ -249,7 +261,14 @@ def _space_passives(c, current, check, budget, reserve, log, *, span=False):
         from .inline_seats import refine
         field, version, reason = "inline_seats", "tier-preserving-v2", "inline_stop"
 
-    end = perf_counter() + min(.25 if span else .20, budget.remaining(reserve))
+    return _relocate(c, current, check, budget, reserve, log, refine, field, version, reason,
+                     .25 if span else .20, span)
+
+
+def _relocate(c, current, check, budget, reserve, log, refine, field, version, reason,
+              seconds, preserve):
+    from .entry_tracks import formal_names, occupied_ports
+    end = perf_counter() + min(seconds, budget.remaining(reserve))
     moves = []
     best = None
     try:
@@ -271,7 +290,7 @@ def _space_passives(c, current, check, budget, reserve, log, *, span=False):
     data.pop("_candidate_cleanup", None)
     data[field] = dict(version=version, moves=moves, prior=data.pop("route_simplification", None))
     revised = package(c, (pl, *current[2:5], data), session)
-    if check and not _can_publish(current, revised, check, span, log, reason):
+    if check and not _can_publish(current, revised, check, preserve, log, reason):
         return None
     return revised
 
