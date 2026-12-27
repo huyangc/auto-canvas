@@ -156,7 +156,8 @@ def waiting(state):
         if r["axis"] == "algorithm" and r["scope"] == "full"
         and r.get("outcome") in ("candidate", "inconclusive") and r["before"] == state.current
         and used[r["id"]] < cfg["confirmation_limit"] and not r["screen"]["reasons"]
-        and r.get("reader_kind") == "AI" and r.get("api") and "votes" in r and "review" in r
+        and r.get("reader_kind") == "AI" and (r.get("api") or r.get("codex"))
+        and "votes" in r and "review" in r
         and recheckable(r["reasons"])
     ]
 
@@ -200,7 +201,7 @@ def decision(trial):
         # Two separate positive panels can outweigh a numerical conflict. Neither
         # the first panel's wins nor its controls are votes in the second panel.
         reasons = [r for r in reasons if r not in CONFLICT and r != "visual_algorithm_conflict"]
-    elif trial["reader_kind"] == "AI" and trial.get("api") and recheckable(reasons):
+    elif trial["reader_kind"] == "AI" and (trial.get("api") or trial.get("codex")) and recheckable(reasons):
         return "candidate", reasons
     if reasons:
         return "inconclusive", reasons

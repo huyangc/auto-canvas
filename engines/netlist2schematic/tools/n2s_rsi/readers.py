@@ -1,4 +1,4 @@
-"""Sealed pixel-only API panels. Each chargeable call has a durable start and receipt."""
+"""Sealed pixel-only panels. Paid requests are isolated from native Codex assignments."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from n2s_judge.evidence import check, digest
 from n2s_judge.plates import plate, render
 from n2s_judge.release import parse
 from . import reading, storage, vision
-from .model import fingerprint
+from .model import CODEX, fingerprint
 
 
 def sheet(html, start=1, rows=2, output=None):
@@ -107,7 +107,30 @@ def usage(trials):
     )
 
 
+def status(state):
+    from . import codex_readers
+
+    profile = vision.profile(state.policy)
+    mode = "api-only" if state.api_only else "manual"
+    extra = {}
+    if state.codex_enabled:
+        mode = (state.active or {}).get("reader_mode", CODEX)
+        extra.update(default=CODEX, codex=codex_readers.usage(state.runs.values()))
+        if mode == CODEX:
+            profile.pop("max_output_tokens")
+            extra.update(dispatch="codex-skill", model_source="requested")
+    return dict(
+        **profile, readers=list(vision.READERS), mode=mode, automatic=state.api_only,
+        automatic_retry="unlimited" if state.retry_enabled and mode != CODEX else "off",
+        usage=usage(state.runs.values()), **extra,
+    )
+
+
 def plan(trial):
+    from . import codex_readers
+
+    if codex_readers.native(trial):
+        return codex_readers.plan(trial)
     submitted = trial.get("api", {})
     count = sum(x["state"] == "received" for x in submitted.values())
     panel = trial["review"]
@@ -134,8 +157,8 @@ def assemble(db, trial, bundle, who):
 
 
 def verify(db, trial, bundle, *, api_only=False):
-    if api_only and trial["raters"]:
-        check(trial.get("api"), "missing API receipts")
+    from . import codex_readers
+
     if api_only:
         panel = trial["review"]
         check(
@@ -143,6 +166,12 @@ def verify(db, trial, bundle, *, api_only=False):
             and panel["size"] + panel["controls"] == len(bundle["keys"]["A"]),
             "incorrect API panel size",
         )
+    if codex_readers.native(trial):
+        check(api_only, "unregistered Codex ballots")
+        return codex_readers.verify(db, trial, bundle)
+    check(not any(k in trial for k in ("codex", "codex_issues", "codex_wave")), "mixed panel")
+    if api_only and trial["raters"]:
+        check(trial.get("api"), "missing API receipts")
     if not trial.get("api"):
         return
     check(set(trial["api"]) <= set(sequence(bundle)), "unexpected API question")
@@ -189,9 +218,17 @@ def wait_for_retry(number, failures, reason, minimum, pause):
     return False
 
 
+def require_api(state):
+    if state.codex_enabled:
+        check(state.active and state.active.get("reader_mode") == "api"
+              and not state.active.get("codex_issues"), "paid API disabled on this trial")
+
+
 def collect(db, state, number, image, *, persistent, pause):
     """Retry only one sealed slot. A successful vote is durable before the next pause."""
     from . import controller
+
+    require_api(state)
 
     failures = state.active.get("api", {}).get(number, {}).get("attempt", 0)
     identity = dict(pixels=digest(image), prompt=digest(vision.PROMPT.encode()), **vision.profile())
@@ -254,6 +291,10 @@ def run(db, state, rid, limit, *, retry=(), minutes=None, deadline=None):
         trial and trial["id"] == rid and trial["phase"] == "reading",
         "expected the active blind round with this ID",
     )
+    if trial.get("reader_mode") == CODEX:
+        check(limit == 0 and not retry and minutes is None, "paid API disabled on this trial")
+        return plan(trial)
+    require_api(state)
     check(not trial["raters"] or trial.get("api"), "manual readers already used")
     # Explicit readers --allow-requests N remains a hard cap, even in an enrolled lab.
     persistent = limit is None and state.retry_enabled
@@ -335,6 +376,11 @@ def automatic(db, state, deadline):
     trial = state.active
     if not state.api_only or not trial or state.paused or trial["phase"] != "reading":
         return
+    if trial.get("reader_mode") == CODEX:
+        from . import codex_readers
+
+        return codex_readers.automatic(db, state, deadline)
+    require_api(state)
     if not state.retry_enabled and plan(trial)["unknown"]:
         # Includes a hard kill between api_start and committing the response.
         controller.suspend(db, state, "api_unknown")

@@ -522,7 +522,12 @@
       stats = d.resources
     if (d.visual_readers.automatic) {
       const u = d.visual_readers.usage
-      add($('system'), 'span', '双环 API · 已收 ' + u.received + ' 份回执 · 已确认使用 ' +
+      if (d.visual_readers.codex) {
+        const native = d.visual_readers.codex
+        add($('system'), 'span', '当前盲评 · ' + (d.visual_readers.mode === 'api' ? '付费 API' : 'Codex 子 Agent') +
+          ' · Codex 累计 ' + native.received + ' 票 / ' + native.threads + ' 个独立会话', 'pill')
+      }
+      add($('system'), 'span', 'API 历史累计 · 已收 ' + u.received + ' 份回执 · 已确认使用 ' +
         (u.input_tokens + u.output_tokens).toLocaleString('zh-CN') + ' tokens', 'pill')
     }
     if (d.reserve) {
@@ -655,7 +660,11 @@
         (n.cases || n.missing || []).join('   ') ||
         [n.next_case, n.reason].filter(Boolean).join(' '),
     )
-    if (n.api) {
+    if (n.codex) {
+      const m = n.codex
+      txt('prompt', n.pairs + ' 对图 · Codex 子 Agent 已收 ' + m.completed + ' / ' + m.calls +
+        ' 票 · 未收 ' + m.remaining + ' 票。' + (n.guide || '按封存进度续评。'))
+    } else if (n.api) {
       const m = n.api
       txt(
         'prompt',
