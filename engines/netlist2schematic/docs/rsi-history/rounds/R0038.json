@@ -1,0 +1,23 @@
+{
+  "axis": "algorithm",
+  "before": {
+    "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "confirm": null,
+  "from_pilot": null,
+  "hypothesis": "围绕贯通多个层级的真实导通列联合收紧间距并调整相邻支路，保护已成对的控制端、原有尾轴与接入空间，降低主干绕行和横向追踪负担。",
+  "id": "R0038",
+  "proposed": {
+    "algorithm": "0615caaec68976b56e51c8b800c9a9a9462941d8",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "protocol": "dual-3.2",
+  "registration": "31446943030fe4864b4b84b6c57be78878a0666cbe175a5348cad56bbb418ee0",
+  "scope": "pilot",
+  "started": "2026-12-27T04:37:47+00:00",
+  "target": null,
+  "total_cases": 20
+}
