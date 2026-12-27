@@ -1,0 +1,24 @@
+{
+  "axis": "algorithm",
+  "before": {
+    "algorithm": "1b16b398d0be034866ddcbbcf400386d62633280",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "confirm": null,
+  "from_pilot": "R0041",
+  "hypothesis": "用跨接支路的实际两端与保留导线确定可移动接点，在同一段上排布无源串链，并沿供电方向安置末端串链。保持有源器件位置和无关分支，减少反馈折返与长引线，重新验证连接、几何和标注。",
+  "id": "R0042",
+  "proposed": {
+    "algorithm": "dbf03c06f2b5f78ec66e45876b48107bf6770f14",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "protocol": "dual-3.2",
+  "reader_mode": "codex-subagent",
+  "registration": "a66c82f05a1ef062aee29bf68302b42a871dfc3d0021bb20b803ec274d9c898e",
+  "scope": "full",
+  "started": "2026-12-27T16:32:19+00:00",
+  "target": "passive",
+  "total_cases": 602
+}
