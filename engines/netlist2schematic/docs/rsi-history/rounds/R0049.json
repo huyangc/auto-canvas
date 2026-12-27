@@ -1,4 +1,9 @@
 {
+  "after": {
+    "algorithm": "6387c509c4097edae59acff137fb18ff1bd32e32",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "6387c509c4097edae59acff137fb18ff1bd32e32",
@@ -6,9 +11,56 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "confirm": null,
+  "finished": "2026-12-27T23:03:21+00:00",
   "from_pilot": null,
   "hypothesis": "以短折线为约束求解目标，把直连的器件、分支和导线轴作为同一移动单元，邻列只在间隙不足时随动。保持真实引脚列、尾源和负载中轴、公共轨及出线间隔，复验后只接受线长交叉不增且折角减少的布局。",
   "id": "R0049",
+  "metrics": {
+    "changed": 13,
+    "codex": {
+      "received": 39,
+      "threads": 6
+    },
+    "completed_cases": 20,
+    "decisive": 13,
+    "errors": 0,
+    "gains": {
+      "B": 13,
+      "tie": 7
+    },
+    "kind": "AI",
+    "paired": 20,
+    "required_share": 0.6,
+    "target": null,
+    "timing": {
+      "baseline": null,
+      "current": {
+        "invalid": 0,
+        "maximum": 21.765999999828637,
+        "mean": 8.189849999942817,
+        "n": 20,
+        "p95": 13.686999999918044,
+        "total": 163.79699999885634
+      },
+      "history": null,
+      "mode": "pilot",
+      "n": 0,
+      "proposed": 163.79699999885634,
+      "ratio": null,
+      "registered": 20
+    },
+    "timing_ratio": null,
+    "visual": {
+      "A": 1,
+      "B": 12
+    },
+    "warnings": [
+      "browser_sample_failed"
+    ],
+    "web_passed": false,
+    "win_rate": 0.9230769230769231
+  },
+  "outcome": "pilot",
   "proposed": {
     "algorithm": "d448104b135d1bca63179720b9be6bc6cb692cda",
     "judge": "R3.1",
@@ -16,6 +68,9 @@
   },
   "protocol": "dual-3.2",
   "reader_mode": "codex-subagent",
+  "reasons": [
+    "pilot_no_promotion"
+  ],
   "registration": "c1cc59998f284106262eeafc53ac5a0a9485869b13763540b2055e0f15ac66df",
   "scope": "pilot",
   "started": "2026-12-27T22:50:19+00:00",
