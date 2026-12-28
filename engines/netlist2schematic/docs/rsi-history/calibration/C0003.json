@@ -1,0 +1,382 @@
+{
+  "active": {
+    "algorithm": "d448104b135d1bca63179720b9be6bc6cb692cda",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "after": "R0050",
+  "human": "pending",
+  "name": "C0003",
+  "rounds": [
+    {
+      "id": "R0036",
+      "metrics": {
+        "api": {
+          "attempted": 90,
+          "declined": 0,
+          "input_tokens": 161820,
+          "output_tokens": 35958,
+          "received": 90,
+          "unconfirmed_attempts": 0
+        },
+        "changed": 30,
+        "completed_cases": 602,
+        "decisive": 24,
+        "errors": 0,
+        "gains": {
+          "A": 6,
+          "B": 20,
+          "tie": 567,
+          "unknown": 9
+        },
+        "kind": "AI",
+        "paired": 602,
+        "required_share": 0.75,
+        "target": null,
+        "timing": {
+          "baseline": 3434.1520000044256,
+          "current": {
+            "invalid": 0,
+            "maximum": 45.936999999918044,
+            "mean": 5.752196013294717,
+            "n": 602,
+            "p95": 18.311999999918044,
+            "total": 3462.82200000342
+          },
+          "history": {
+            "invalid": 0,
+            "maximum": 45.71900000004098,
+            "mean": 5.70457142857878,
+            "n": 602,
+            "p95": 16.92199999978766,
+            "total": 3434.1520000044256
+          },
+          "mode": "full_history",
+          "n": 602,
+          "proposed": 3462.82200000342,
+          "ratio": 1.008348494766381,
+          "registered": 602
+        },
+        "timing_ratio": 1.008348494766381,
+        "visual": {
+          "A": 7,
+          "B": 17,
+          "T": 6
+        },
+        "warnings": [],
+        "web_passed": true,
+        "win_rate": 0.7083333333333334
+      },
+      "outcome": "inconclusive"
+    },
+    {
+      "id": "R0039",
+      "metrics": {
+        "api": {
+          "attempted": 132,
+          "declined": 0,
+          "input_tokens": 237336,
+          "output_tokens": 45576,
+          "received": 132,
+          "unconfirmed_attempts": 0
+        },
+        "changed": 44,
+        "completed_cases": 602,
+        "decisive": 41,
+        "errors": 0,
+        "gains": {
+          "A": 5,
+          "B": 37,
+          "tie": 551,
+          "unknown": 9
+        },
+        "kind": "AI",
+        "paired": 602,
+        "required_share": 0.75,
+        "target": null,
+        "timing": {
+          "baseline": 3434.1520000044256,
+          "current": {
+            "invalid": 0,
+            "maximum": 46.07800000021234,
+            "mean": 5.78365282392581,
+            "n": 602,
+            "p95": 17.375,
+            "total": 3481.759000003338
+          },
+          "history": {
+            "invalid": 0,
+            "maximum": 45.71900000004098,
+            "mean": 5.70457142857878,
+            "n": 602,
+            "p95": 16.92199999978766,
+            "total": 3434.1520000044256
+          },
+          "mode": "full_history",
+          "n": 602,
+          "proposed": 3481.759000003338,
+          "ratio": 1.013862810964352,
+          "registered": 602
+        },
+        "timing_ratio": 1.013862810964352,
+        "visual": {
+          "A": 14,
+          "B": 27,
+          "T": 3
+        },
+        "warnings": [
+          "browser_sample_failed"
+        ],
+        "web_passed": false,
+        "win_rate": 0.6585365853658537
+      },
+      "outcome": "inconclusive"
+    },
+    {
+      "id": "R0042",
+      "metrics": {
+        "changed": 35,
+        "codex": {
+          "received": 105,
+          "threads": 12
+        },
+        "completed_cases": 602,
+        "decisive": 33,
+        "errors": 0,
+        "gains": {
+          "A": 6,
+          "B": 28,
+          "tie": 559,
+          "unknown": 9
+        },
+        "kind": "AI",
+        "paired": 602,
+        "required_share": 0.75,
+        "target": {
+          "affected": 33,
+          "families": 460,
+          "name": "passive",
+          "outside": 2
+        },
+        "timing": {
+          "baseline": 3434.1520000044256,
+          "current": {
+            "invalid": 0,
+            "maximum": 48.5,
+            "mean": 5.746353820599059,
+            "n": 602,
+            "p95": 17.359000000171363,
+            "total": 3459.3050000006333
+          },
+          "history": {
+            "invalid": 0,
+            "maximum": 45.71900000004098,
+            "mean": 5.70457142857878,
+            "n": 602,
+            "p95": 16.92199999978766,
+            "total": 3434.1520000044256
+          },
+          "mode": "full_history",
+          "n": 602,
+          "proposed": 3459.3050000006333,
+          "ratio": 1.007324370032595,
+          "registered": 602
+        },
+        "timing_ratio": 1.007324370032595,
+        "visual": {
+          "A": 9,
+          "B": 24,
+          "T": 2
+        },
+        "warnings": [
+          "browser_sample_failed"
+        ],
+        "web_passed": false,
+        "win_rate": 0.7272727272727273
+      },
+      "outcome": "inconclusive"
+    },
+    {
+      "id": "R0045",
+      "metrics": {
+        "changed": 25,
+        "codex": {
+          "received": 75,
+          "threads": 9
+        },
+        "completed_cases": 602,
+        "decisive": 23,
+        "errors": 0,
+        "gains": {
+          "A": 2,
+          "B": 22,
+          "tie": 569,
+          "unknown": 9
+        },
+        "kind": "AI",
+        "paired": 602,
+        "required_share": 0.75,
+        "target": {
+          "affected": 24,
+          "families": 460,
+          "name": "passive",
+          "outside": 1
+        },
+        "timing": {
+          "baseline": 3434.1520000044256,
+          "current": {
+            "invalid": 0,
+            "maximum": 47.2339999997057,
+            "mean": 5.763755813955741,
+            "n": 602,
+            "p95": 17.875,
+            "total": 3469.781000001356
+          },
+          "history": {
+            "invalid": 0,
+            "maximum": 45.71900000004098,
+            "mean": 5.70457142857878,
+            "n": 602,
+            "p95": 16.92199999978766,
+            "total": 3434.1520000044256
+          },
+          "mode": "full_history",
+          "n": 602,
+          "proposed": 3469.781000001356,
+          "ratio": 1.010374904779079,
+          "registered": 602
+        },
+        "timing_ratio": 1.010374904779079,
+        "visual": {
+          "A": 3,
+          "B": 20,
+          "T": 2
+        },
+        "warnings": [
+          "browser_sample_failed"
+        ],
+        "web_passed": false,
+        "win_rate": 0.8695652173913043
+      },
+      "outcome": "promoted"
+    },
+    {
+      "id": "R0047",
+      "metrics": {
+        "changed": 39,
+        "codex": {
+          "received": 117,
+          "threads": 12
+        },
+        "completed_cases": 602,
+        "decisive": 36,
+        "errors": 0,
+        "gains": {
+          "A": 3,
+          "B": 36,
+          "tie": 554,
+          "unknown": 9
+        },
+        "kind": "AI",
+        "paired": 602,
+        "required_share": 0.75,
+        "target": null,
+        "timing": {
+          "baseline": 3469.781000001356,
+          "current": {
+            "invalid": 0,
+            "maximum": 49.75,
+            "mean": 5.901144518275618,
+            "n": 602,
+            "p95": 18.109000000171363,
+            "total": 3552.4890000019222
+          },
+          "history": {
+            "invalid": 0,
+            "maximum": 47.2339999997057,
+            "mean": 5.763755813955741,
+            "n": 602,
+            "p95": 17.875,
+            "total": 3469.781000001356
+          },
+          "mode": "full_history",
+          "n": 602,
+          "proposed": 3552.4890000019222,
+          "ratio": 1.0238366628904054,
+          "registered": 602
+        },
+        "timing_ratio": 1.0238366628904054,
+        "visual": {
+          "B": 36,
+          "T": 2,
+          "split": 1
+        },
+        "warnings": [
+          "browser_sample_failed"
+        ],
+        "web_passed": false,
+        "win_rate": 1.0
+      },
+      "outcome": "promoted"
+    },
+    {
+      "id": "R0050",
+      "metrics": {
+        "changed": 78,
+        "codex": {
+          "received": 144,
+          "threads": 17
+        },
+        "completed_cases": 602,
+        "decisive": 46,
+        "errors": 0,
+        "gains": {
+          "A": 11,
+          "B": 67,
+          "tie": 515,
+          "unknown": 9
+        },
+        "kind": "AI",
+        "paired": 602,
+        "required_share": 0.75,
+        "target": null,
+        "timing": {
+          "baseline": 3552.4890000019222,
+          "current": {
+            "invalid": 0,
+            "maximum": 52.125,
+            "mean": 6.037544850499038,
+            "n": 602,
+            "p95": 19.07799999974668,
+            "total": 3634.602000000421
+          },
+          "history": {
+            "invalid": 0,
+            "maximum": 49.75,
+            "mean": 5.901144518275618,
+            "n": 602,
+            "p95": 18.109000000171363,
+            "total": 3552.4890000019222
+          },
+          "mode": "full_history",
+          "n": 602,
+          "proposed": 3634.602000000421,
+          "ratio": 1.0231142165390108,
+          "registered": 602
+        },
+        "timing_ratio": 1.0231142165390108,
+        "visual": {
+          "A": 8,
+          "B": 38,
+          "T": 2
+        },
+        "warnings": [
+          "browser_sample_failed"
+        ],
+        "web_passed": false,
+        "win_rate": 0.8260869565217391
+      },
+      "outcome": "promoted"
+    }
+  ]
+}
