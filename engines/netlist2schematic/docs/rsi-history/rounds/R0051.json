@@ -1,0 +1,30 @@
+{
+  "axis": "judge",
+  "before": {
+    "algorithm": "d448104b135d1bca63179720b9be6bc6cb692cda",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "confirm": null,
+  "from_pilot": null,
+  "gt_review": {
+    "count": 5,
+    "notes": "cd4b850d2adb518a46ea0962b9932731c507a3280b9f11713fac3c205de1da89",
+    "plan": "60ba9768ebb43cf9a07784c9ef37d660ddb78a34aa32f3df191c7331042d3ab5",
+    "version": "gt-v1"
+  },
+  "hypothesis": "检验接地附件沿原支路让位、主信号变直时，降低接入距离所在维度的影响并等量提高追踪项比重，是否能减少对清晰直通连接的误罚而不损害其他附件与结构的判读。",
+  "id": "R0051",
+  "proposed": {
+    "algorithm": "d448104b135d1bca63179720b9be6bc6cb692cda",
+    "judge": "C03-through-contact",
+    "judge_id": "bd7c35567c1b07c23f694e72683be155e84f4a07e7b12f7d664081496d9844f7"
+  },
+  "protocol": "dual-3.2",
+  "reader_mode": "codex-subagent",
+  "registration": "560906b89c3dba70c9b765f32629366776ae0a132e860693c0a0ddf54200ca45",
+  "scope": "full",
+  "started": "2026-12-28T01:25:55+00:00",
+  "target": null,
+  "total_cases": 0
+}
