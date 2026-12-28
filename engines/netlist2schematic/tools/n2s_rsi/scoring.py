@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+import math
 import re
 
 from n2s_judge import experiments, judge, replay
@@ -114,7 +115,28 @@ def eligible(a, b, axis, cfg=None):
     )
 
 
-def paired(x, y, cfg, *, equivalent=False):
+def _signed(row, prefix=""):
+    """Apply the decision contract only after the frozen judge has checked comparability."""
+    delta = row.get(prefix + "delta")
+    if delta is None or row.get(prefix + "decision") == "unknown":
+        return
+    check(math.isfinite(delta), "non-finite judge delta")
+    direction = "B" if delta > 0 else "A" if delta < 0 else "tie"
+    why = prefix + "why" if prefix else "reasons"
+    if row[prefix + "decision"] != direction:
+        row[prefix + "advisories"] = row[why]
+        row[why] = []
+    row[prefix + "direction"] = row[prefix + "decision"] = direction
+
+
+def paired(x, y, cfg, *, equivalent=False, policy=None):
+    result = _compare(x, y, cfg, equivalent=equivalent)
+    if (policy or {}).get("comparison") == "signed_delta":
+        _signed(result)
+    return result
+
+
+def _compare(x, y, cfg, *, equivalent):
     if "conventions" not in cfg:
         return experiments.paired(x, y, cfg, equivalent=equivalent)
     # If one image lacks a comparable boundary or I/O evidence neither should
@@ -133,10 +155,10 @@ def paired(x, y, cfg, *, equivalent=False):
     return {**d, "unavailable_conventions": missing}
 
 
-def report(a, b):
+def report(a, b, *, policy=None):
     cfg = proposal()
     l, r = (card(t, cfg) for t in (a, b))
-    comp = paired(l, r, cfg)
+    comp = paired(l, r, cfg, policy=policy)
 
     def thin(q):
         return dict(
@@ -156,7 +178,7 @@ def report(a, b):
     )
 
 
-def coded(section, row, views, configs):
+def coded(section, row, views, configs, *, policy=None):
     usual = {k: t for k, t in configs.items() if "conventions" not in t}
     scored = replay.coded(section, row, views, usual)
     for name, cfg in configs.items():
@@ -172,4 +194,7 @@ def coded(section, row, views, configs):
         scored[name + "_delta"] = d.get("delta")
         scored[name + "_why"] = d["reasons"]
         scored[name + "_missing"] = d["unavailable_conventions"]
+    if (policy or {}).get("comparison") == "signed_delta":
+        for name in configs:
+            _signed(scored, name + "_")
     return scored
