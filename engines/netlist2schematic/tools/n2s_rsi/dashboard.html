@@ -729,6 +729,15 @@
       )
       const el = add(card, 'div')
       add(el, 'p', r.goal, 'what')
+        if (r.focus) line(el, '研究方向 · ' + r.focus + '（不影响抽样和验收）')
+        if (r.controls)
+          line(el, '公式独立检查通过 ' + Object.keys(r.controls).length + ' 项。仅验证响应方向，不计入盲评。')
+        if (r.paired_confirmation) {
+          const c = r.paired_confirmation
+          line(el, '独立盲评共同可判 ' + c.common + ' 题。答对 ' + c.baseline + ' → ' +
+            c.proposed + '，净纠正 ' + signed(c.net_corrected) +
+            (c.wilson95 ? '，新裁判正确率的 95% 区间为 ' + c.wilson95.map(pct).join(' 至 ') : '') + '。')
+        }
       if (r.confirmation_of)
         line(el, '沿用 ' + r.confirmation_of + ' 的原成品及配对计时。仅统计本次重新盲评的票数。')
       if (r.target)
@@ -958,8 +967,11 @@
         j.min_historical_net_gain +
         '，再用未参与修改的电路族确认。确认集至少 ' +
         j.min_visual +
-        ' 题意见明确，已作答题的一致率至少 ' +
-        pct(j.min_decision_agreement) +
+          ' 题意见明确，' +
+          (j.protocol === 'paired-4.0'
+            ? '共同可判至少 ' + j.min_common + ' 题，净纠正至少 ' + j.min_paired_gain +
+              ' 题，正确率 95% 区间下界高于 ' + pct(j.common_lower_bound)
+            : '已作答题的一致率至少 ' + pct(j.min_decision_agreement)) +
         '，作答覆盖至少 ' +
         pct(j.min_decision_coverage) +
         '。',
@@ -968,7 +980,7 @@
       con,
       (p.visual.controls === false ? '两条循环均不考核 AI 读图稳定性。' :
         '两条循环都需要三份独立读图意见，检查同图、左右交换和弃权偏差。') +
-        'AI 读图属于代理证据，不能当作工程师实测。完整条件以冻结的 policy.json 为准。',
+          'AI 读图属于代理证据，不能当作工程师实测。每轮的条件按登记时封存的规则复验。',
     )
     txt('receipt', d.policy + '　·　框架 ' + d.study_id + '　·　记录 ' + d.tip.slice(0, 16))
   </script>

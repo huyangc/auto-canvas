@@ -48,6 +48,10 @@ GT = (
     "b29de20ee6e453026438025cee2ddffe323724ea",
     "8821f3eedfd58d29929c245212907ccfaa0d47a3844ea9c9c74380aa2d58d3f0",
 )
+CODEX = (
+    "7ac1e9054a8dff6a8e813b2fc3c8c028d9a3d36c",
+    "d14f3db4856b8f596f874c78ee458d02cae54209989f776f6e0d9e74f9abd19c",
+)
 
 
 def check_transition(state, data, previous):
@@ -58,6 +62,17 @@ def check_transition(state, data, previous):
         "different predecessor or prior contract",
     )
     prior = (state.framework, state.env["tool"])
+    if "judge_protocol" in data:
+        from . import calibration
+
+        check(prior == CODEX and state.gt_review == model.GT_REVIEW and state.codex_enabled
+              and not state.active and not state.paused and not state.gt_plan and not state.due()
+              and not calibration.due(state) and "transport" not in data and "gt_review" not in data
+              and model.fingerprint(state.policy) == POLICY_XHIGH
+              and data["judge_protocol"] == model.JUDGE_PROTOCOL
+              and new == model.source_policy() and data["tool"] == model.source_id(),
+              "invalid paired judge registration")
+        return
     if data.get("transport") == model.CODEX_TRANSPORT:
         from . import calibration
 
@@ -67,7 +82,8 @@ def check_transition(state, data, previous):
               and not state.active and not state.paused and not state.due() and not state.gt_plan
               and not calibration.due(state) and "gt_review" not in data
               and model.fingerprint(new) == POLICY_XHIGH and new == state.policy == read(model.CONFIG)
-              and data["tool"] == model.source_id(), "invalid Codex reader transition")
+              and ((data["framework"], data["tool"]) == CODEX or data["tool"] == model.source_id()),
+              "invalid Codex reader transition")
         return
     if "transport" in data:
         # Only dispatch changes here. A suspended panel retains its original policy,
@@ -116,7 +132,7 @@ def check_transition(state, data, previous):
 
 
 def transition(db, state, framework, tip, backup, seed_history=None, *,
-               retry_api=False, gt_review=False, codex=False):
+               retry_api=False, gt_review=False, codex=False, judge_source=False):
     """Reproduce the previous verdicts before appending anything. No API or new experiments."""
     from . import controller, runtime
 
@@ -125,6 +141,10 @@ def transition(db, state, framework, tip, backup, seed_history=None, *,
         from_tip=tip, contract=model.fingerprint(state.env), framework=framework,
         tool=model.source_id(), policy=read(model.CONFIG),
     )
+    if judge_source:
+        check(not (retry_api or gt_review or codex) and seed_history is None,
+              "judge registration cannot import evidence or change readers")
+        data.update(judge_protocol=model.JUDGE_PROTOCOL, policy=model.source_policy())
     if retry_api:
         check(seed_history is None, "transport registration cannot import evidence")
         data["transport"] = model.RETRY_TRANSPORT

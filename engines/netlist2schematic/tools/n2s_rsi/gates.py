@@ -11,6 +11,7 @@ from n2s_judge.delivery import DIRECT
 from n2s_judge.evidence import check
 
 from . import admission, runtime
+from .model import JUDGE_PROTOCOL
 
 
 def reliable(votes):
@@ -109,6 +110,20 @@ def study_slice(rows):
             if x[after] in DIRECT and x["target"] in DIRECT and x["target"] != x[after]
         ],
     )
+
+
+def paired_evidence(rows):
+    """Agreement on the very same decisive families. A and B have no intrinsic rank."""
+    left, right = "current_judge_decision", "proposed_decision"
+    common = [q for q in rows if q["target"] in DIRECT and q[left] in DIRECT and q[right] in DIRECT]
+    n = len(common)
+    base = sum(q[left] == q["target"] for q in common)
+    proposed = sum(q[right] == q["target"] for q in common)
+    corrected = sum(q[left] != q["target"] == q[right] for q in common)
+    lost = sum(q[left] == q["target"] != q[right] for q in common)
+    return dict(common=n, baseline=base, proposed=proposed, net_corrected=corrected - lost,
+                change=(proposed - base) / n if n else None, wilson95=interval(proposed, n),
+                paired_exact_p=replay.sign(corrected, lost), direction_audit="descriptive_only")
 
 
 def judge_screen(panels, policy):
@@ -297,7 +312,15 @@ def review_stats(rows, receipt, kind, axis, policy, *, scope="full"):
         new = stats["proposed"]
         if clear < p["min_visual"] or stats["common"] < p["min_common"]:
             notes.append("small_blind_sample")
-        if (new["agreement"] or 0) < p["min_decision_agreement"]:
+        paired = p.get("protocol") == JUDGE_PROTOCOL
+        if paired:
+            evidence = paired_evidence(rows)
+            disclosure["paired_confirmation"] = evidence
+            if evidence["net_corrected"] < p["min_paired_gain"]:
+                notes.append("insufficient_paired_gain")
+            if not evidence["wilson95"] or evidence["wilson95"][0] <= p["common_lower_bound"]:
+                notes.append("weak_common_agreement")
+        elif (new["agreement"] or 0) < p["min_decision_agreement"]:
             notes.append("insufficient_confirmation_agreement")
         if (new["coverage"] or 0) < p["min_decision_coverage"] or stats["coverage_change"] < -p[
             "max_coverage_drop"
@@ -307,7 +330,7 @@ def review_stats(rows, receipt, kind, axis, policy, *, scope="full"):
             notes.append("no_confirmed_gain")
         if stats["extra_forced"] > 0 or stats["extra_errors"] > 0:
             notes.append("more_mistakes")
-        if any(
+        if not paired and any(
             x in checks["challenger"]["flags"]
             for x in (
                 "call_sign_reversed",

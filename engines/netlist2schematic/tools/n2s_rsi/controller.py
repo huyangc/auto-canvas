@@ -43,6 +43,7 @@ def begin(
     pairs=None,
     parent=None,
     target=None,
+    focus=None,
     gt_notes=None,
     reader_mode=None,
 ):
@@ -61,6 +62,9 @@ def begin(
     meta = {"framework": solver.checkout_id()}
     if parent:
         meta["from_pilot"] = parent
+    if focus is not None:
+        check(axis == "algorithm" and focus in model.METRICS, "focus describes algorithm work only")
+        meta["focus"] = focus
     if state.codex_enabled or reader_mode is not None:
         state.check_mode(dict(meta=meta, reader_mode=reader_mode or model.CODEX))
     if target:
@@ -91,13 +95,15 @@ def begin(
         check(axis == "judge" and proposal and not (revision or cases), "judge requires --proposal")
         check(not pairs or scope == "full", "external confirmation pairs require a full trial")
         ids = []
-        if type(proposal) is not dict and proposal not in ("r30", "r31", "r32", "r33"):
-            p = Path(proposal)
-            check(p.is_file() and p.stat().st_size <= 32768, "pass a small JSON proposal")
-            proposal = read(p)
-            check(type(proposal) is dict, "expected rule patch")
+        from . import judge_lab, rubric
+
+        proposal = judge_lab.load(proposal)
         spec = model.judge_ref(proposal)
         rule = model.rule(proposal)
+        if rule.get("schema") == rubric.SCHEMA:
+            check(state.policy["judge"].get("protocol") == model.JUDGE_PROTOCOL,
+                  "register the source judge protocol first")
+            judge_lab.controls(rule)
         check(
             not model.same_policy(rule, model.rule(state.current["judge"]["spec"])),
             "same rule under another name",
@@ -179,6 +185,7 @@ def expand(db, state, rid, *, pairs=None, reader_mode=None):
         parent=rid,
         reader_mode=reader_mode,
         target=r["meta"].get("target", {}).get("name"),
+        focus=r["meta"].get("focus"),
     )
 
 
@@ -308,6 +315,11 @@ def step(db, state, stop_at=None, max_cases=None, on_change=lambda: None):
     blobs = {}
     if verdict == "promoted" and r["axis"] == "algorithm":
         blobs["diagnosis"] = evidence.next_profile(db, state, r)
+    if (verdict == "promoted" and r["axis"] == "judge"
+            and r["policy"]["judge"].get("protocol") == model.JUDGE_PROTOCOL):
+        from . import judge_lab
+
+        blobs["diagnosis"] = judge_lab.reassess(db, state, r["candidate"])
     state.write(db, "close", outcome=verdict, reasons=reasons, evidence=blobs)
 
 
@@ -330,7 +342,8 @@ def verify_native(db, state, r):
             )
             if not stored["row"]["same"]:
                 check(
-                    packed(solver.case_evidence(stored)) == packed(solver.proof_pair(a, b)),
+                    packed(solver.case_evidence(stored)) == packed(solver.proof_pair(
+                        a, b, legacy="protocol" not in r["policy"]["judge"])),
                     "review differs from actual output on " + key,
                 )
             count += 1

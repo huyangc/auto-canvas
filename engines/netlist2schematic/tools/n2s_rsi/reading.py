@@ -43,7 +43,23 @@ def select(pairs, salt, limit):
 
 
 def predict(key, pair, configs, *, policy=None):
-    return scoring.coded("new", dict(id=key, target=""), pair["inputs"], configs, policy=policy)
+    def score(views):
+        return scoring.coded("new", dict(id=key, target=""), views, configs, policy=policy)
+
+    views = pair["inputs"]
+    result = score(views)
+    if any(cfg.get("schema") == scoring.rubric.SCHEMA for cfg in configs.values()):
+        reverse = score(views[::-1])
+        identical = [score([o, o]) for o in views]
+        for name in configs:
+            decision, delta = name + "_decision", name + "_delta"
+            swapped = {"A": "B", "B": "A"}.get(result[decision], result[decision])
+            check(reverse[decision] == swapped
+                  and reverse[delta] == (None if result[delta] is None else -result[delta]),
+                  "judge is sensitive to anonymous side assignment")
+            check(all(q[decision] not in delivery.DIRECT and q[delta] in (0, None) for q in identical),
+                  "identical drawings acquired a winner")
+    return result
 
 
 def _algorithm_form(entries, who, seed, config):
