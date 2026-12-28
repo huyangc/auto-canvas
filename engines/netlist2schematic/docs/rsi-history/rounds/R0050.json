@@ -1,4 +1,9 @@
 {
+  "after": {
+    "algorithm": "d448104b135d1bca63179720b9be6bc6cb692cda",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
   "axis": "algorithm",
   "before": {
     "algorithm": "6387c509c4097edae59acff137fb18ff1bd32e32",
@@ -6,9 +11,66 @@
     "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
   },
   "confirm": null,
+  "finished": "2026-12-28T01:22:08+00:00",
   "from_pilot": "R0049",
   "hypothesis": "以短折线为约束求解目标，把直连的器件、分支和导线轴作为同一移动单元，邻列只在间隙不足时随动。保持真实引脚列、尾源和负载中轴、公共轨及出线间隔，复验后只接受线长交叉不增且折角减少的布局。",
   "id": "R0050",
+  "metrics": {
+    "changed": 78,
+    "codex": {
+      "received": 144,
+      "threads": 17
+    },
+    "completed_cases": 602,
+    "decisive": 46,
+    "errors": 0,
+    "gains": {
+      "A": 11,
+      "B": 67,
+      "tie": 515,
+      "unknown": 9
+    },
+    "kind": "AI",
+    "paired": 602,
+    "required_share": 0.75,
+    "target": null,
+    "timing": {
+      "baseline": 3552.4890000019222,
+      "current": {
+        "invalid": 0,
+        "maximum": 52.125,
+        "mean": 6.037544850499038,
+        "n": 602,
+        "p95": 19.07799999974668,
+        "total": 3634.602000000421
+      },
+      "history": {
+        "invalid": 0,
+        "maximum": 49.75,
+        "mean": 5.901144518275618,
+        "n": 602,
+        "p95": 18.109000000171363,
+        "total": 3552.4890000019222
+      },
+      "mode": "full_history",
+      "n": 602,
+      "proposed": 3634.602000000421,
+      "ratio": 1.0231142165390108,
+      "registered": 602
+    },
+    "timing_ratio": 1.0231142165390108,
+    "visual": {
+      "A": 8,
+      "B": 38,
+      "T": 2
+    },
+    "warnings": [
+      "browser_sample_failed"
+    ],
+    "web_passed": false,
+    "win_rate": 0.8260869565217391
+  },
+  "outcome": "promoted",
   "proposed": {
     "algorithm": "d448104b135d1bca63179720b9be6bc6cb692cda",
     "judge": "R3.1",
@@ -16,6 +78,7 @@
   },
   "protocol": "dual-3.2",
   "reader_mode": "codex-subagent",
+  "reasons": [],
   "registration": "1e0cf8c93fcab4addee100197610aa2f966c9130a7b5bd2b5a41335954fc804b",
   "scope": "full",
   "started": "2026-12-27T23:04:03+00:00",
