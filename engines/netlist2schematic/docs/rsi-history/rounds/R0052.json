@@ -1,0 +1,31 @@
+{
+  "axis": "judge",
+  "before": {
+    "algorithm": "d448104b135d1bca63179720b9be6bc6cb692cda",
+    "judge": "R3.1",
+    "judge_id": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452"
+  },
+  "confirm": null,
+  "from_pilot": null,
+  "gt_review": {
+    "count": 5,
+    "notes": "e47b4cf5dea2344b05e59b4d59e478ffb9cec00eab225ab50c13a70418708534",
+    "plan": "2a0b9b64e696c6ab90e123ff8fcf50fabd4305caca17ae19e7d32b6796b7ff42",
+    "version": "gt-v1"
+  },
+  "hypothesis": "分开度量器件布局、导线追踪与展示，检验真实端口的局部轴、供电边界和高置信输入输出方向能否改善对同一电路两幅成品的排序",
+  "id": "R0052",
+  "judge_protocol": "paired-4.0",
+  "proposed": {
+    "algorithm": "d448104b135d1bca63179720b9be6bc6cb692cda",
+    "judge": "R4.0-relational",
+    "judge_id": "c12031cc1135623c1e683f0c33927105098c275a662c3f6298c771a8acde1390"
+  },
+  "protocol": "dual-3.2",
+  "reader_mode": "codex-subagent",
+  "registration": "2a4d19e3d1fae4c41e3cdfbae74f2fed8ad37f76d6359c83868e0ca1113f3db2",
+  "scope": "full",
+  "started": "2026-12-28T10:17:02+00:00",
+  "target": null,
+  "total_cases": 0
+}

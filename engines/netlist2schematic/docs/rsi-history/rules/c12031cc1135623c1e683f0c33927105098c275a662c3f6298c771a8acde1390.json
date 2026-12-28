@@ -1,0 +1,39 @@
+{
+  "resolved": {
+    "budget": {
+      "layout": 60,
+      "presentation": 10,
+      "routing": 30
+    },
+    "direction": {
+      "schema": "power-ports-2",
+      "support": {
+        "amplifier": 0.932416,
+        "input_chain": 0.774232,
+        "pair_one": 0.891827,
+        "single": 0.858214
+      },
+      "training": "9cbc4eb0f6135748771df647dfc62562e3af7bb317ccb0715c4b4c3787f3cd9d"
+    },
+    "id": "c12031cc1135623c1e683f0c33927105098c275a662c3f6298c771a8acde1390",
+    "observer": "drawing-measurements-1",
+    "parent": "a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452",
+    "schema": "readability-source-v1",
+    "source": "@layout(10, 'block')\ndef integrity():\n    interruption = mean(intrusion, coupled_out, gate_in)\n    return mean(block, 100 - clip(45 * interruption))\n\n@layout(12, 'order')\ndef backbone():\n    precedence = 100 - clip(100 * mean(uphill, tier_inversion))\n    stacked = 100 - clip(12 * mean(through_offset, axis_error))\n    return mean(order, precedence, stacked)\n\n@layout(10, 'axis')\ndef symmetry():\n    common_source = 100 - clip(45 * hub_offset)\n    shared_tail = 100 - clip(50 * tail)\n    return mean(alignment, common_source, shared_tail)\n\n@layout(10, 'organization')\ndef neighborhood():\n    return mean(organization, 100 - clip(12 * unrelated))\n\n@layout(10, 'access')\ndef attachments():\n    direction = 100 - clip(85 * mean(reverse, wrong_side))\n    paired = 100 - clip(24 * mean(lead, passive_tail, orbit))\n    distance = 100 - clip(4 * contacts)\n    return mean(direction, paired, distance, 100 - (100 - attachment) * 0.25)\n\n@layout(8, 'organization')\ndef input_to_output():\n    return flow\n\n@routing(15, 'trace')\ndef tracking():\n    return trace\n\n@routing(8, 'trace')\ndef supply_boundary():\n    return 100 - clip(mean(25 * corridor, 25 * excess_h, 10 * outside_peak))\n\n@routing(7, 'trace')\ndef navigation():\n    return 100 - clip(130 * crossings + 25 * first(crowded, 0) + 45 * turns + 5 * first(detour, 0))\n\n@presentation(5, 'label')\ndef annotation():\n    return mean(label, 100 - clip(25 * name_rows))\n\n@presentation(5, 'organization')\ndef whitespace_balance():\n    return mean(100 - clip(8 * (gap - 2.8)), 100 - clip(12 * (balance - 0.15)))\n",
+    "version": "R4.0-relational",
+    "weights": {
+      "access": 10,
+      "axis": 10,
+      "block": 10,
+      "label": 5,
+      "order": 12,
+      "organization": 23,
+      "trace": 30
+    }
+  },
+  "spec": {
+    "base": "readability-source-v1",
+    "source": "@layout(10, 'block')\ndef integrity():\n    interruption = mean(intrusion, coupled_out, gate_in)\n    return mean(block, 100 - clip(45 * interruption))\n\n@layout(12, 'order')\ndef backbone():\n    precedence = 100 - clip(100 * mean(uphill, tier_inversion))\n    stacked = 100 - clip(12 * mean(through_offset, axis_error))\n    return mean(order, precedence, stacked)\n\n@layout(10, 'axis')\ndef symmetry():\n    common_source = 100 - clip(45 * hub_offset)\n    shared_tail = 100 - clip(50 * tail)\n    return mean(alignment, common_source, shared_tail)\n\n@layout(10, 'organization')\ndef neighborhood():\n    return mean(organization, 100 - clip(12 * unrelated))\n\n@layout(10, 'access')\ndef attachments():\n    direction = 100 - clip(85 * mean(reverse, wrong_side))\n    paired = 100 - clip(24 * mean(lead, passive_tail, orbit))\n    distance = 100 - clip(4 * contacts)\n    return mean(direction, paired, distance, 100 - (100 - attachment) * 0.25)\n\n@layout(8, 'organization')\ndef input_to_output():\n    return flow\n\n@routing(15, 'trace')\ndef tracking():\n    return trace\n\n@routing(8, 'trace')\ndef supply_boundary():\n    return 100 - clip(mean(25 * corridor, 25 * excess_h, 10 * outside_peak))\n\n@routing(7, 'trace')\ndef navigation():\n    return 100 - clip(130 * crossings + 25 * first(crowded, 0) + 45 * turns + 5 * first(detour, 0))\n\n@presentation(5, 'label')\ndef annotation():\n    return mean(label, 100 - clip(25 * name_rows))\n\n@presentation(5, 'organization')\ndef whitespace_balance():\n    return mean(100 - clip(8 * (gap - 2.8)), 100 - clip(12 * (balance - 0.15)))\n",
+    "version": "R4.0-relational"
+  }
+}
