@@ -994,3 +994,23 @@ occupancy and checking presentation can run past a local deadline.
 | `tests/test_trace_lanes.py` | Exercise fork rewiring and rejection of unsafe paths. |
 | `tests/test_inline_seats.py` | Check alignment, placement restrictions and movement limits. |
 | `tests/test_control_trees.py` | Check trunk alternatives, protected local connections and full routing validation. |
+
+## T310 · R0050 drawing refinements
+
+The three accepted stages use the generator changes from R0045 (`08614e39`),
+R0047 (`6387c509`) and R0050 (`d448104b`). The product keeps its existing
+resource checks, initial draft checks and final verification reserve.
+
+- `netlist2schematic/synthesis/bridge_spans.py` places series components
+  between their actual contacts before the existing inline spacing pass.
+- `synthesis/control_contacts.py` and `synthesis/tree_exchange.py` choose
+  control access and connection points without discarding the retained branches.
+- `synthesis/contact_alignment.py` moves related terminals and wire segments
+  together to remove short jogs.
+- `synthesis/delivery.py` and `flow/presentation_eligibility.py` check the
+  new drafts against the exported supply groups and label constraints.
+  Disabling simplification skips these refinements. Search allowances are
+  0.25, 0.48 and 0.26 seconds per polish attempt, bounded by the remaining
+  drawing budget. Validation and export can take additional time.
+- Regression coverage lives in `tests/test_bridge_spans.py`,
+  `tests/test_tree_exchange.py` and `tests/test_contact_alignment.py`.
