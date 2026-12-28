@@ -18,6 +18,10 @@ ENGINE = HERE.parents[1]
 ROOT = ENGINE.parents[1]
 ENGINE_PATH = "engines/netlist2schematic"
 CONFIG = HERE / "policy.json"
+RETRY_TRANSPORT = "retry-v1"
+GT_REVIEW = "gt-v1"
+CODEX_TRANSPORT = "codex-v1"
+CODEX = "codex-subagent"
 PRIMARY = ("pin352", "pin250")
 METRICS = {
     "block": "结构完整性",
@@ -121,11 +125,12 @@ def environment(study):
 
 def initialize(
     db, study, framework, *, tracking=None, api_only=False, previous=None, tip=None,
-    reserve_folder=None, reserve_sha=None,
+    reserve_folder=None, reserve_sha=None, gt_review=False, codex=False,
 ):
     from .evidence import priorities
 
     check(not db.events, "lab exists")
+    check(not (api_only and codex), "choose a single default reader")
     study = study.resolve(strict=True)
     env = environment(study)
     checkup_result = verify(study)
@@ -139,8 +144,17 @@ def initialize(
         initial=initial,
         framework=framework,
         tracking=tracking,
-        api_home=str(db.home.resolve()) if api_only else None,
+        api_home=str(db.home.resolve()) if api_only or codex else None,
     )
+    if api_only:
+        data["transport"] = RETRY_TRANSPORT
+    if codex:
+        data["transport"] = CODEX_TRANSPORT
+    if gt_review:
+        from . import gt_index
+
+        gt_index.load()
+        data["gt_review"] = GT_REVIEW
     check(bool(previous) == bool(tip), "use --from-lab and --from-tip together")
     check(bool(reserve_folder) == bool(reserve_sha), "use --reserve and --reserve-sha together")
     if reserve_folder:
@@ -169,7 +183,16 @@ class State:
         check(db.events and db.events[0]["op"] == "init", "initialize first")
         init = db.events[0]["data"]
         self.init = init
+        self.framework = init.get("framework")
+        # api_home/api_only are legacy ledger names for an enrolled, non-manual panel.
         self.api_only = bool(init.get("api_home"))
+        self.codex_enabled = init.get("transport") == CODEX_TRANSPORT
+        check(not self.codex_enabled or self.api_only, "unregistered Codex lab")
+        self.retry_enabled = self.api_only and init.get("transport") in (RETRY_TRANSPORT, CODEX_TRANSPORT)
+        self.codex_threads = {}
+        self.codex_tickets = set()
+        self.gt_review = init.get("gt_review")
+        self.gt_plan = None
         self.api_ids = set()
         self.study = Path(init["study"])
         self.env = init["env"]
@@ -177,6 +200,7 @@ class State:
         self.current = init["initial"]
         self.runs = {}
         self.stack = []
+        self.owner_decisions = {}
         origin = init.get("continuation", {})
         self.seen = set(origin.get("seen", ()))
         self.spent = set(origin.get("spent", ()))
@@ -198,11 +222,47 @@ class State:
             "measurement, runtime or policy changed; use the pinned checkout",
         )
         check(self.current["judge"] == judge_ref(self.current["judge"]["spec"]), "judge drift")
+        if self.framework != self.init.get("framework"):
+            from . import solver
+
+            check(self.framework == solver.checkout_id(), "use the registered protocol checkout")
 
     def apply(self, e):
         d = e["data"]
         op = e["op"]
         from . import calibration
+
+        if op == "gt_reference":
+            from . import gt_review
+
+            gt_review.check_plan(self, d, e["prev"])
+            self.gt_plan = d
+            return
+        if op == "adopt":
+            from . import adoption
+
+            trial = adoption.validate(self, d, e["prev"])
+            self.env = {**self.env, "tool": d["tool"]}
+            self.framework = d["framework"]
+            self.current = {**self.current, "algorithm": trial["candidate"]}
+            self.owner_decisions[trial["id"]] = {"review": d["review"], "release": d["release"]}
+            self.stack.append(trial["id"])
+            return
+
+        if op == "protocol":
+            from . import protocol
+
+            protocol.check_transition(self, d, e["prev"])
+            if d.get("transport") == RETRY_TRANSPORT:
+                self.retry_enabled = True
+            if d.get("transport") == CODEX_TRANSPORT:
+                self.codex_enabled = True
+            if "gt_review" in d:
+                self.gt_review = d["gt_review"]
+            self.env = {**self.env, "tool": d["tool"], "policy": d["policy"]}
+            self.policy = self.env["policy"]
+            self.framework = d["framework"]
+            return
 
         if op == "calibrate":
             check(
@@ -219,9 +279,11 @@ class State:
         if op == "rollback":
             check(not self.active and self.stack and self.stack[-1] == d["round"], "rollback order")
             self.current = self.runs[self.stack.pop()]["before"]
+            self.gt_plan = None
             return
         if op == "start":
             self.check_lane(d["axis"])
+            self.check_mode(d)
             check(
                 d["seal"] == fingerprint({k: v for k, v in d.items() if k != "seal"})
                 and d["contract"] == fingerprint(self.env),
@@ -232,7 +294,30 @@ class State:
                 "overlapping experiments",
             )
             check(d["axis"] in ("algorithm", "judge"), "unknown lane")
-            self.active = dict(**d, started=e["at"], done=[], phase="work", raters=[], notes=[])
+            from . import admission
+
+            admission.check_registration(self, d)
+            # Bind the side study via the journal, outside the registration seal.
+            # The seal seeds the three blind permutations and must not depend on GT.
+            reference = None
+            note = e.get("artifacts", {}).get(d["id"] + "/gt-notes")
+            check("gt_review" not in d["meta"], "reserved GT evidence field")
+            if self.gt_review and d["axis"] == "judge":
+                from . import gt_review
+
+                check(self.gt_plan and note, "missing judge GT evidence")
+                reference = gt_review.receipt(self.gt_plan, note)
+            else:
+                check(note is None, "unexpected GT evidence")
+                self.gt_plan = None
+            complete = list(d["cases"]) if d["scope"] == "confirm" else []
+            self.active = dict(
+                **d, started=e["at"], done=complete, phase="work", raters=[], notes=[],
+                protocol=self.policy["version"], policy=self.policy,
+                admission=self.policy["algorithm"].get("visual_admission"),
+            )
+            if reference:
+                self.active["gt_review"] = reference
             self.runs[d["id"]] = self.active
             return
         r = self.active
@@ -258,6 +343,13 @@ class State:
             r.update(phase="screened", screen=d["summary"])
         elif op == "review":
             check(r["phase"] == "screened", "unregistered ballot")
+            from . import admission
+
+            if admission.formal(r):
+                check(not r["screen"]["reasons"], "ineligible algorithm")
+                if r["scope"] == "confirm":
+                    parent = self.runs[r["meta"]["confirm"]]
+                    check(sorted(d["families"]) == parent["families"], "replaced review families")
             check(
                 r["axis"] != "judge" or (r["scope"] == "full" and not r["screen"]["reasons"]),
                 "do not spend confirmation evidence on an ineligible judge",
@@ -274,7 +366,13 @@ class State:
                 )
                 self.spent.update(d["families"])
             self.seen.update(d["families"])
+        elif op in ("codex_issue", "codex_received", "codex_retire"):
+            from . import codex_readers
+
+            check(self.codex_enabled, "unregistered Codex event")
+            codex_readers.apply(self, r, op, d)
         elif op in ("api_start", "api_received", "api_declined"):
+            check(r.get("reader_mode", "api") == "api" and not r.get("codex"), "not an API panel")
             check(r["phase"] == "reading" and (r.get("api") or not r["raters"]), "invalid read stage")
             key = d["number"]
             check(key[0] in READERS and key[1:].isdigit(), "bad form number")
@@ -291,6 +389,10 @@ class State:
                         all(d.get(f) == jobs[key][f] for f in ("pixels", "prompt", *reader_profile())),
                         "retry changed the blind request",
                     )
+                check(
+                    all(d.get(k) == v for k, v in reader_profile(r["policy"]).items()),
+                    "reader profile differs from round policy",
+                )
                 jobs[key] = dict(
                     state="pending",
                     attempt=jobs.get(key, {}).get("attempt", 0) + 1,
@@ -313,15 +415,22 @@ class State:
             check(r["phase"] == "reading" and d["form"] not in r["raters"], "invalid ballot")
             if self.api_only:
                 total = r["review"]["size"] + r["review"]["controls"]
+                channel = r.get("reader_mode", "api")
+                if channel == CODEX:
+                    from . import codex_readers
+
+                    check(not r.get("codex_wave") and not codex_readers.pending(r),
+                          "complete all Codex assignments before sealing")
+                jobs = r.get("codex" if channel == CODEX else "api", {})
                 check(
                     d["kind"] == "AI"
-                    and d.get("channel") == "api"
+                    and d.get("channel") == channel
                     and total > 0
                     and all(
-                        r.get("api", {}).get(f"{d['form']}{i:03}", {}).get("state") == "received"
+                        jobs.get(f"{d['form']}{i:03}", {}).get("state") == "received"
                         for i in range(1, total + 1)
                     ),
-                    "only complete API ballots are allowed in this lab",
+                    "only complete API ballots or registered Codex ballots are allowed in this lab",
                 )
             check(
                 d["form"] in tuple(READERS)
@@ -339,7 +448,7 @@ class State:
             r.update(phase="decision", votes=d["summary"])
         elif op == "close":
             check(
-                d["outcome"] in {"promoted", "rejected", "inconclusive", "pilot", "stopped"},
+                d["outcome"] in {"promoted", "rejected", "inconclusive", "candidate", "pilot", "stopped"},
                 "invalid result",
             )
             if d["outcome"] != "stopped":
@@ -354,7 +463,7 @@ class State:
             if d["outcome"] == "promoted":
                 check(
                     r["phase"] == "decision"
-                    and r["scope"] == "full"
+                    and r["scope"] in {"full", "confirm"}
                     and r["reader_kind"] != "fixture"
                     and not d["reasons"],
                     "inadmissible promotion",
@@ -365,13 +474,15 @@ class State:
                 if r["axis"] == "judge":
                     self.reviewed_at = self.completed
                     self.errors_since = self.rounds_since = 0
+                    self.gt_plan = None
                 else:
                     self.completed += 1
                     self.rounds_since += 1
-                    from .gates import reliable
+            if r["scope"] in ("full", "confirm") and d["outcome"] != "stopped" and r["axis"] == "algorithm":
+                from .gates import fresh_feedback
 
-                    if reliable(r.get("votes", {})):
-                        self.errors_since += r["votes"]["miss"]
+                if fresh_feedback(self, r):
+                    self.errors_since += r["votes"]["miss"]
             self.paused = False
             r.update(
                 phase="closed",
@@ -410,10 +521,21 @@ class State:
         if self.policy["judge"].get("fixed_checkpoints") and self.due():
             check(axis == "judge", "finish the scheduled judge review first")
 
-    def start(self, db, axis, scope, goal, candidate, cases, meta=None, *, evidence=None):
+    def check_mode(self, spec):
+        if not self.codex_enabled:
+            check("reader_mode" not in spec, "reader switch needs a registered Codex lab")
+            return
+        mode = spec.get("reader_mode")
+        check(mode in (CODEX, "api"), "unregistered reader mode")
+        parent = spec["meta"].get("from_pilot") or spec["meta"].get("confirm")
+        if parent:
+            check(parent in self.runs and self.runs[parent].get("reader_mode", "api") == mode,
+                  "keep one reader mode across this proposal; API requires explicit --reader-mode api")
+
+    def start(self, db, axis, scope, goal, candidate, cases, meta=None, *, evidence=None, reader_mode=None):
         self.check_lane(axis)
         check(not self.active, "finish or explicitly stop the active round")
-        check(axis in {"algorithm", "judge"} and scope in {"pilot", "full"}, "invalid trial")
+        check(axis in {"algorithm", "judge"} and scope in {"pilot", "full", "confirm"}, "invalid trial")
         check(candidate != self.current[axis], "unchanged version")
         check(len(cases) == len(set(cases)), "duplicate cases")
         rid = f"R{len(self.runs) + 1:04}"
@@ -428,7 +550,21 @@ class State:
             meta=meta or {},
             contract=fingerprint(self.env),
         )
+        if self.codex_enabled or reader_mode is not None:
+            spec["reader_mode"] = reader_mode if reader_mode is not None else CODEX
+        self.check_mode(spec)
+        check("gt_review" not in spec["meta"], "reserved GT evidence field")
+        if self.gt_review and axis == "judge":
+            from . import gt_review
+
+            note = (evidence or {}).get("gt-notes")
+            gt_review.validate(self.gt_plan, note)
+        else:
+            check("gt-notes" not in (evidence or {}), "GT notes are for judge research only")
         spec["seal"] = fingerprint(spec)
+        from . import admission
+
+        admission.check_registration(self, spec)
         db.record("start", spec, {rid + "/" + k: v for k, v in (evidence or {}).items()})
         self.apply(db.events[-1])
         return rid
@@ -436,6 +572,10 @@ class State:
     def write(self, db, action, *, evidence=None, **values):
         check(self.active is not None, "no active round")
         key = self.active["id"]
+        if action == "codex_received":
+            name = "codex/" + values["number"]
+            check(evidence and set(evidence) == {name} and fingerprint(evidence[name]) == values["answer"],
+                  "missing or changed Codex receipt")
         # Reject illegal transitions before any durable write, including on retries.
         from copy import copy, deepcopy
 
@@ -443,6 +583,10 @@ class State:
         test.active = deepcopy(self.active)
         test.seen = self.seen.copy()
         test.api_ids = self.api_ids.copy()
+        if action == "codex_received":
+            test.codex_threads = self.codex_threads.copy()
+        if action == "codex_issue":
+            test.codex_tickets = self.codex_tickets.copy()
         test.spent = self.spent.copy()
         test.stack = self.stack.copy()
         test.apply(dict(op=action, at="preview", data=dict(round=key, **values)))
@@ -470,13 +614,7 @@ class State:
             predecessor={
                 k: self.init["continuation"][k] for k in ("tip", "round", "cases", "algorithm")
             } if self.init.get("continuation") else None,
-            visual_readers=dict(
-                **reader_profile(),
-                readers=list(READERS),
-                mode="api-only" if self.api_only else "manual",
-                automatic=self.api_only,
-                usage=readers.usage(self.runs.values()),
-            ),
+            visual_readers=readers.status(self),
             calibration=dict(
                 algorithm_rounds=len(calibration.history(self)),
                 interval=calibration.interval(self),
@@ -487,9 +625,11 @@ class State:
             rounds=len(self.runs),
             outcomes=dict(Counter(r["outcome"] for r in self.runs.values() if "outcome" in r)),
             current=self.current,
+            owner_adoption=self.owner_decisions.get(self.current.get("algorithm", {}).get("basis")),
             reviewed_families=len(self.seen),
             confirmation_families=len(self.spent),
             judge_due=self.due(),
+            gt_review=self.gt_review,
             review_clock=self.review_clock(),
             since_judge={"algorithm_rounds": self.rounds_since, "mistakes": self.errors_since},
         )

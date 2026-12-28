@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from n2s_judge import ballot, delivery, fresh
 from n2s_judge.evidence import check, digest, packed
 
-from . import evidence, gates, solver, scoring
+from . import admission, evidence, gates, solver, scoring
 from .model import fingerprint
 from .storage import _ordinary, atomic
 
@@ -42,17 +42,45 @@ def select(pairs, salt, limit):
     return {best[t][1]: best[t][2] for t in sorted(best, key=lambda t: fingerprint([salt, t]))}
 
 
-def predict(key, pair, configs):
-    return scoring.coded("new", dict(id=key, target=""), pair["inputs"], configs)
+def predict(key, pair, configs, *, policy=None):
+    return scoring.coded("new", dict(id=key, target=""), pair["inputs"], configs, policy=policy)
 
 
-def forms(questions, seed):
+def _algorithm_form(entries, who, seed, config):
+    """Keep the ordinary ballot order and add distinct, score-blind reliability controls."""
+    original = fresh.balanced(entries, who, seed)
+    raw = [q for q in original.values() if not q.get("repeat") and not q.get("identical")]
+    ordered = sorted(raw, key=lambda q: fresh.sortkey("controls-" + who + seed, q["id"]))
+    controls = [
+        dict(q, repeat=True, swap=not q["swap"], left=q["right"], right=q["left"],
+             images=q["images"][::-1])
+        for q in ordered[:config["repeat_questions"]]
+    ]
+    for q in ordered[-config["identity_questions"]:]:
+        i = q["left"]
+        controls.append(dict(q, identical=True, a=i, b=i, right=i, images=[q["images"][0]] * 2))
+    mixed = fresh.separate_controls(raw, controls, "form-" + who + seed)
+    return {f"{who}{i:03}": q for i, q in enumerate(mixed, 1)}
+
+
+def forms(questions, seed, config=None):
     entries = [dict(id=k, images=v["images"]) for k, v in questions.items()]
-    keys = {form: fresh.balanced(entries, form, seed) for form in "AB"}
+    def build(who, salt):
+        if config is False:
+            # Keep the original, balanced permutations. Do not issue or bill controls.
+            deck = fresh.balanced(entries, who, salt)
+            primary = [q for q in deck.values() if not q.get("repeat") and not q.get("identical")]
+            check(len(primary) == len(entries), "missing primary comparison")
+            return {f"{who}{i:03}": q for i, q in enumerate(primary, 1)}
+        if config and len(entries) >= config["repeat_questions"]:
+            return _algorithm_form(entries, who, salt, config)
+        return fresh.balanced(entries, who, salt)
+
+    keys = {form: build(form, seed) for form in "AB"}
     # Third permutation uses a separate shuffle, but the same hidden experiment IDs.
     # Keep the canonical ordinal so the replay can verify all three image orders.
     ordinals = {v["id"]: v["ordinal"] for v in keys["A"].values()}
-    keys["C"] = fresh.balanced(entries, "C", "reader-c-" + seed)
+    keys["C"] = build("C", "reader-c-" + seed)
     for entry in keys["C"].values():
         entry["ordinal"] = ordinals[entry["id"]]
     # A one-pair deck can otherwise have the same key after another registration.
@@ -62,10 +90,17 @@ def forms(questions, seed):
     return keys
 
 
+def _controls(trial):
+    if trial.get("policy", {}).get("visual", {}).get("controls") is False:
+        return False
+    return trial["admission"] if admission.formal(trial) else None
+
+
 def prepare(db, state):
     trial = state.active
     policy = state.policy
     check(trial["phase"] == "screened", "screen this round first")
+    check(not admission.formal(trial) or not trial["screen"]["reasons"], "ineligible algorithm")
     check(
         trial["axis"] == "algorithm" or (trial["scope"] == "full" and not trial["screen"]["reasons"]),
         "pilot or rejected judge cannot use new readings",
@@ -76,8 +111,14 @@ def prepare(db, state):
     if not pairs or trial["axis"] == "judge" and len(pairs) < policy["judge"]["min_visual"]:
         return False
     configs = evidence.rules(trial)
-    questions = {k: dict(pair, prediction=predict(k, pair, configs)) for k, pair in pairs.items()}
-    keys = forms(questions, trial["seal"])
+    questions = {
+        k: dict(pair, prediction=predict(k, pair, configs, policy=trial["policy"]))
+        for k, pair in pairs.items()
+    }
+    if trial["scope"] == "confirm":
+        old = panel_for(db, state.runs[trial["meta"]["confirm"]])
+        check(fingerprint(questions) == fingerprint(old["questions"]), "confirmation pairs changed")
+    keys = forms(questions, trial["seal"], _controls(trial))
     bundle = dict(questions=questions, keys=keys)
     receipt = dict(
         size=len(questions),
@@ -94,7 +135,7 @@ def panel_for(db, trial):
     bundle = db.read(trial["id"] + "/panel")
     check(
         trial["review"]["sealed"] == fingerprint(bundle)
-        and bundle["keys"] == forms(bundle["questions"], trial["seal"]),
+        and bundle["keys"] == forms(bundle["questions"], trial["seal"], _controls(trial)),
         "changed blind panel",
     )
     return bundle
@@ -191,9 +232,14 @@ def checked_answer(bundle, data):
 
 
 def submit(db, state, data, kind, reader, *, automated=False):
+    from . import codex_readers
+
     trial = state.active
     check(trial and trial["phase"] == "reading" and not state.paused, "not accepting ballots")
-    if state.api_only:
+    if codex_readers.native(trial):
+        check(automated and state.api_only and kind == "AI" and trial.get("codex")
+              and not trial.get("api"), "only the registered native Codex panel may submit")
+    elif state.api_only:
         check(automated and kind == "AI" and trial.get("api"), "use the registered API panel")
     check(kind in ("human", "AI", "fixture"), "identify reader type")
     check(kind != "fixture" or trial["scope"] == "pilot", "fixtures are permitted only in pilots")
@@ -203,18 +249,25 @@ def submit(db, state, data, kind, reader, *, automated=False):
     bundle = panel_for(db, trial)
     checked_answer(bundle, data)
     who = data["reader"]
+    if codex_readers.native(trial):
+        check(reader == codex_readers.reader_id(trial, who)
+              and data == codex_readers.assemble(db, trial, bundle, who), "different Codex reply")
     for prior in trial["raters"]:
         past = db.read(trial["id"] + "/answer-" + prior)
         check(past["reader_id"].casefold() != reader.casefold(), "distinct readers required")
         check(past["kind"] == kind, "do not pool human and AI evidence")
     record = dict(kind=kind, reader_id=reader, reply=data)
-    channel = "api" if automated else "external"
+    channel = trial.get("reader_mode", "api") if automated else "external"
     state.write(db, "reader", form=who, kind=kind, channel=channel, evidence={"answer-" + who: record})
 
 
 def resolve(db, trial, policy):
     check(set(trial["raters"]) == set(READERS), "three ballots required")
     bundle = panel_for(db, trial)
+    if trial.get("reader_mode") == "codex-subagent":
+        from . import codex_readers
+
+        codex_readers.verify(db, trial, bundle)
     kind = trial["reader_kind"]
     configs = evidence.rules(trial)
     with TemporaryDirectory(dir=db.home) as folder:
@@ -244,7 +297,7 @@ def resolve(db, trial, policy):
         pair = bundle["questions"][v["id"]]
         check(v["readers"]["A"]["images"] == pair["images"], "wrong displayed images")
         check(
-            packed(pair["prediction"]) == packed(predict(v["id"], pair, configs)),
+            packed(pair["prediction"]) == packed(predict(v["id"], pair, configs, policy=policy)),
             "prediction changed since exposure",
         )
         rows.append(
@@ -254,4 +307,4 @@ def resolve(db, trial, policy):
                 **{"reader_" + t: r["vote"] for t, r in v["readers"].items()},
             }
         )
-    return gates.review_stats(rows, receipt, kind, trial["axis"], policy), votes
+    return gates.review_stats(rows, receipt, kind, trial["axis"], policy, scope=trial["scope"]), votes

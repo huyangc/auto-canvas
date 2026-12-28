@@ -1014,3 +1014,19 @@ resource checks, initial draft checks and final verification reserve.
   drawing budget. Validation and export can take additional time.
 - Regression coverage lives in `tests/test_bridge_spans.py`,
   `tests/test_tree_exchange.py` and `tests/test_contact_alignment.py`.
+
+## T310 · Dual-loop research tools
+
+The research tool changes under `tools/n2s_rsi/` come from `c2a8c1da..7ac1e905`.
+The 3.2 policy uses signed score differences, decisive blind preferences and
+the previous full run for timing. Web results remain a separate diagnostic.
+Judge experiments record the source of a targeted reference review before
+using independent validation. Codex readers submit sealed votes on new
+studies that opt in. Explicit API mode supports resumable retries.
+
+The research README and Skill retain deployment-specific configuration
+through `N2S_RSI_ROOT` and require authorization for tracking and paid
+operations. The product keeps its own generator, resource audit and export
+checks. The measurement checkout is pinned separately. The research
+archive, web assets generated during experiments and operator credentials
+stay outside this release.

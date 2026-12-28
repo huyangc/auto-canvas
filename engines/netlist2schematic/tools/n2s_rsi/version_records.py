@@ -11,7 +11,7 @@ from n2s_judge.evidence import packed
 from . import model, vision
 from .version_git import public, require, valid
 
-BOUNDARIES = {"init", "start", "close", "rollback", "calibrate"}
+BOUNDARIES = {"init", "start", "close", "rollback", "calibrate", "protocol", "adopt"}
 FOLDER = model.ENGINE_PATH + "/docs/rsi-history"
 
 
@@ -45,14 +45,30 @@ def measure(trial):
             timing_ratio=screen["timing"]["ratio"],
             web_passed=(screen.get("web") or {}).get("passed"),
         )
+        if trial.get("protocol") == "dual-3.2":
+            out.update(timing=screen["timing"], warnings=screen.get("warnings", []),
+                       target=screen.get("target"))
+        if trial.get("protocol") == "dual-3.1" and screen.get("web"):
+            web = screen["web"]["results"]
+            out.update(
+                web_passed=bool(web) and "browser_sample_failed" not in screen["reasons"],
+                warnings=screen.get("warnings", []), target=screen.get("target"),
+            )
     elif screen:
         out.update(net_gain=screen["net_gain"], primary_families=screen["primary_families"])
     if "votes" in trial:
         out.update(visual=trial["votes"]["counts"], kind=trial["reader_kind"])
+        if trial.get("protocol") == "dual-3.2" and trial["axis"] == "algorithm":
+            out.update(win_rate=trial["votes"]["win_rate"], decisive=trial["votes"]["clear"],
+                       required_share=trial["votes"]["required_share"])
     if trial.get("api"):
         from .readers import usage
 
         out["api"] = usage([trial])
+    if trial.get("codex"):
+        from .codex_readers import usage
+
+        out["codex"] = usage([trial])
     return out
 
 
@@ -76,6 +92,25 @@ def checkpoint(number, rounds, current, human=None):
             f"| {m.get('changed', '—')} | {m.get('errors', '—')} | {t} |"
         )
     lines += ["", "用时比为新版本耗时除以参照版本耗时。成品有变化只统计差异，不代表视觉改善。", ""]
+    if any(r["metrics"].get("timing", {}).get("mode") == "full_history" for r in rounds):
+        lines += [
+            "全量时间按相同电路与历史成品对应。胜率只统计明确胜负。网页抽检仅记录。",
+            "",
+            "| 轮次 | 历史均值 (秒) | 本轮均值 (秒) | 新胜 / 旧胜 | 胜率 | 网页抽检 |",
+            "| --- | ---: | ---: | ---: | ---: | --- |",
+        ]
+        for row in rounds:
+            m = row["metrics"]
+            t = m.get("timing", {})
+            if t.get("mode") != "full_history":
+                continue
+            means = ["—" if t[k]["mean"] is None else f"{t[k]['mean']:.3f}" for k in ("history", "current")]
+            counts = m.get("visual")
+            votes = f"{counts.get('B', 0)} / {counts.get('A', 0)}" if counts else "—"
+            rate = "—" if m.get("win_rate") is None else f"{m['win_rate']:.1%}"
+            web = {True: "通过", False: "未通过", None: "—"}[m.get("web_passed")]
+            lines.append(f"| {row['id']} | {means[0]} | {means[1]} | {votes} | {rate} | {web} |")
+        lines.append("")
     if human is None:
         info["human"] = "pending"
         lines.append("等待人工校准。")
@@ -110,6 +145,7 @@ def overview(current, checkout, rows, calibrations, at):
         ]
         labels = {
             "pilot": "试跑完成",
+            "candidate": "保留候补",
             "promoted": "通过",
             "rejected": "未通过",
             "stopped": "中止",
@@ -119,8 +155,10 @@ def overview(current, checkout, rows, calibrations, at):
         for rid, item in list(rows.items())[-20:][::-1]:
             v = item["proposed"]
             axis = "算法" if item["axis"] == "algorithm" else "裁判"
-            scope = "正式" if item["scope"] == "full" else "先导"
+            scope = {"full": "正式", "pilot": "先导", "confirm": "复核"}[item["scope"]]
             result = "已回退" if item.get("reverted") else labels[item.get("outcome")]
+            if item.get("owner_review") and not item.get("reverted"):
+                result += f" · [人工选用](owner/{rid}.json)"
             lines.append(
                 f"| [{rid}](rounds/{rid}.json) | {axis} | {scope} | `{v['algorithm'][:10]}` "
                 f"| [{v['judge_id'][:10]}](rules/{v['judge_id']}.json) | {result} |"
@@ -145,6 +183,7 @@ def overview(current, checkout, rows, calibrations, at):
 def snapshots(db, state):
     """Rebuild historical boundaries as they were then, never leaking later votes into a start."""
     current = state.init["initial"]
+    framework = state.init["framework"]
     interval = state.policy["visual"]["calibration_interval"]
     batch, number = [], 1
     rows, checkpoints = {}, 0
@@ -160,14 +199,18 @@ def snapshots(db, state):
             files["study.json"] = {
                 "framework": state.init["framework"],
                 "registration": state.env["registration"],
-                "policy": state.policy["version"],
+                "policy": state.init["env"]["policy"]["version"],
                 "initial": pair(current),
-                "readers": dict(**vision.profile(), seats=list(vision.READERS)),
-                "api_only": state.api_only,
+                "readers": dict(**vision.profile(state.init["env"]["policy"]), seats=list(vision.READERS)),
+                "api_only": state.api_only and state.init.get("transport") != model.CODEX_TRANSPORT,
                 "review_interval": state.policy["judge"]["due_after_rounds"],
                 "error_trigger": state.policy["judge"]["due_after_errors"],
                 "human_interval": interval,
             }
+            if state.init.get("transport"):
+                files["study.json"]["transport"] = state.init["transport"]
+            if state.init.get("gt_review"):
+                files["study.json"]["gt_review"] = state.init["gt_review"]
             if state.init.get("continuation"):
                 previous = state.init["continuation"]
                 files["study.json"]["predecessor"] = {
@@ -177,6 +220,29 @@ def snapshots(db, state):
                 files["study.json"]["reserve"] = {
                     k: state.init["reserve"][k] for k in ("original", "extra", "sha256")
                 }
+        elif op == "adopt":
+            trial = state.runs[rid]
+            require(current == trial["before"], "wrong_research_baseline")
+            change = (current["algorithm"]["commit"], trial["candidate"]["commit"], False)
+            current = {**current, "algorithm": trial["candidate"]}
+            framework = d["framework"]
+            tag = f"owner/{rid}"
+            subject = f"{rid} owner selection after {d['review']}"
+            files[f"owner/{rid}.json"] = d
+            require(rid in rows and d["review"] in rows, "missing_adoption_history")
+            rows[rid] = dict(rows[rid], owner_review=d["review"])
+        elif op == "protocol":
+            name = d["policy"]["version"]
+            if "reasoning_effort" in d["policy"]["visual"]:
+                name += "-" + d["policy"]["visual"]["reasoning_effort"]
+            if "transport" in d:
+                name += "-" + d["transport"]
+            if "gt_review" in d:
+                name += "-" + d["gt_review"]
+            subject = "adopt " + name
+            change = (framework, d["framework"], False)
+            framework = d["framework"]
+            files["protocols/" + name + ".json"] = d
         elif op in ("start", "close"):
             trial = state.runs[rid]
             before = trial["before"]
@@ -195,6 +261,15 @@ def snapshots(db, state):
                 "started": trial["started"],
                 "total_cases": len(trial["cases"]),
             }
+            if trial.get("protocol") in ("dual-3.1", "dual-3.2"):
+                summary.update(
+                    protocol=trial["protocol"], confirm=trial["meta"].get("confirm"),
+                    target=trial["meta"].get("target", {}).get("name"),
+                )
+            if "gt_review" in trial:
+                summary["gt_review"] = trial["gt_review"]
+            if "reader_mode" in trial:
+                summary["reader_mode"] = trial["reader_mode"]
             if op == "start":
                 subject = f"{rid} {axis} {trial['scope']} proposal"
                 if axis == "algorithm":
@@ -215,7 +290,7 @@ def snapshots(db, state):
                 )
                 if outcome == "promoted":
                     require(
-                        trial["scope"] == "full"
+                        trial["scope"] in {"full", "confirm"}
                         and trial["reader_kind"] in ("AI", "human")
                         and not trial["reasons"]
                         and current == proposed,
@@ -257,12 +332,12 @@ def snapshots(db, state):
                 "before": pair(previous),
                 "after": pair(current),
             }
-        tree = change[1] if change and not change[-1] else pair(current)["algorithm"]
+        tree = change[1] if change and not change[-1] and op != "protocol" else pair(current)["algorithm"]
         files["current.json"] = {
             "event": op,
             "round": rid,
             "created": event["at"],
-            "framework": state.init["framework"],
+            "framework": framework,
             "active": pair(current),
             "checkout": tree,
             "evidence": model.fingerprint(event),

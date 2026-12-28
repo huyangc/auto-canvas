@@ -25,11 +25,10 @@ def initialize(db, data, previous, tip, checkup):
         check(
             trial
             and trial["axis"] == "algorithm"
-            and trial["scope"] == "full"
-            and trial["outcome"] == "promoted"
+            and trial["scope"] in ("full", "confirm")
+            and ((trial["outcome"] == "promoted" and not trial["reasons"]) or rid in state.owner_decisions)
             and rid in state.stack
             and trial["candidate"] == ref
-            and not trial["reasons"]
             and not trial["screen"]["errors"]
             and trial["before"]["judge"] == data["initial"]["judge"]
             and ref["source"] == solver.engine_id(ref["commit"]),
@@ -67,7 +66,9 @@ def initialize(db, data, previous, tip, checkup):
         )
         data["initial"]["algorithm"] = dict(ref, basis="seed")
         files = {"original-check": checkup, "seed/diagnosis": old.read(rid + "/diagnosis")}
-        db.record("init", data, files, stream=cases(old, rid, items, db.home, data["env"]["policy"]))
+        native_id = ref.get("native_basis", rid)
+        data["initial"]["algorithm"].pop("native_basis", None)
+        db.record("init", data, files, stream=cases(old, native_id, items, db.home, data["env"]["policy"]))
 
 
 def cases(old, rid, items, home, policy):
@@ -83,9 +84,11 @@ def cases(old, rid, items, home, policy):
             "missing or damaged promoted output " + key,
         )
         # No previous A, comparison, judge label, user answer, model vote or intermediate.
-        yield "seed/cases/" + key, dict(
-            row={k: row[k] for k in ("status", "id", "n", "B")}, native=original["native"]
-        )
+        entry = dict(row={k: row[k] for k in ("status", "id", "n", "B")}, native=original["native"])
+        if policy["algorithm"].get("timing") == "full_history":
+            clock = original["duration"]["B"]
+            entry["duration"] = {"B": {k: clock[k] for k in ("status", "seconds")}}
+        yield "seed/cases/" + key, entry
 
 
 def verify(db, state, *, deep):

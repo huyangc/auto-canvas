@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from collections import Counter
 
-from . import controller, gates, model, storage
+from . import admission, controller, gates, model, storage
 
 OUTCOMES = {
     "promoted": "研究基线已更新",
     "rejected": "未通过预检",
     "inconclusive": "证据不足",
+    "candidate": "保留候补",
     "stopped": "已中止",
     "pilot": "试跑完成",
 }
@@ -40,6 +41,10 @@ NOTES = {
     "weak_family_evidence": "按电路族统计的收益不足以排除波动",
     "negative_cohort": "有数据集整体退步",
     "negative_size_band": "有器件规模组整体退步",
+    "negative_family_net": "量化裁判按族汇总偏向原版",
+    "no_decisive_pairs": "没有得出明确胜负的图对，无法计算胜率",
+    "low_visual_win_rate": "新版在明确胜负的图对中未达到所需胜率",
+    "missing_history_timing": "当前或历史基线计时不完整，无法比较全量平均耗时",
     "missing_paired_timing": "缺少完整的同机耗时对照",
     "runtime_regression": "耗时超过预定上限",
     "identity_control": "未通过同图对照",
@@ -102,8 +107,16 @@ def report(r):
         total=len(r["cases"]),
     )
     s = r.get("screen", {})
+    if r.get("reader_mode"):
+        entry["reader_mode"] = r["reader_mode"]
+    if "gt_review" in r:
+        entry["gt_review"] = r["gt_review"]
     if s and r["axis"] == "algorithm":
         entry.update(
+            warnings=s.get("warnings", []),
+            target=s.get("target"),
+            confirmation_of=r.get("meta", {}).get("confirm"),
+            protocol=r.get("protocol"),
             replay=r["candidate"]["commit"] == r["before"]["algorithm"]["commit"],
             paired=s["paired"],
             changed=s["changed"],
@@ -113,10 +126,23 @@ def report(r):
             web=s.get("web"),
             conventions=s.get("conventions"),
         )
+        if r.get("protocol") == "dual-3.2":
+            entry.update(timing=s["timing"], web_passed=(s.get("web") or {}).get("passed"))
     elif s:
         entry.update(net_gain=s["net_gain"], primary_families=s["primary_families"])
     if "votes" in r:
         entry.update(visual=r["votes"]["counts"], source=r["reader_kind"])
+        if r["axis"] == "algorithm":
+            v = r["votes"]
+            clear = v.get("clear", 0)
+            entry["win_rate"] = v["counts"].get("B", 0) / clear if clear else None
+            if r.get("protocol") == "dual-3.2":
+                entry.update(required_share=v.get("required_share"), decisive=clear)
+                return entry
+            entry["repeat_checks"] = {
+                name: [stats["stable"], stats["repeats"]]
+                for name, stats in v.get("readers", {}).items() if name in ("A", "B", "C")
+            }
     return entry
 
 
@@ -128,7 +154,8 @@ def findings(entry):
     if entry.get("replay") and not entry.get("errors") and entry.get("changed") == 0:
         return ["原版本复现一致。此轮检查执行历史和恢复能力，不计为算法收益"]
     if entry.get("scope") == "pilot" and entry.get("axis") == "algorithm" and not entry.get("errors"):
-        return ["先导只做诊断，不进入研究基线"] + [
+        observed = ["观察项 · " + reason(k) for k in entry.get("warnings", [])]
+        return ["先导只做诊断，不进入研究基线", *observed] + [
             reason(t)
             for t in entry["reasons"]
             if t
@@ -141,7 +168,11 @@ def findings(entry):
                 "no_visual_majority",
             )
         ]
-    return [reason(k) for k in entry["reasons"]]
+    result = [reason(k) for k in entry["reasons"]]
+    for warning in entry.get("warnings", []):
+        if warning not in entry["reasons"]:
+            result.append("观察项 · " + reason(warning))
+    return result
 
 
 def profile(db, state):
@@ -168,7 +199,20 @@ def advice(db, state):
             act.update(action="resume", reason=active["last_pause"])
         elif phase == "pending":
             act.update(action="wait-for-checkpoint")
-        elif phase == "reading" and len(active["raters"]) < 3:
+        if active["phase"] == "reading" and active.get("reader_mode") == "codex-subagent":
+            from . import codex_readers
+
+            plan = codex_readers.plan(active)
+            act.update(codex=plan, pairs=active["review"]["size"],
+                       purpose="independent-validation" if active["axis"] == "judge" else "algorithm-review")
+            if phase == "reading" and plan["remaining"]:
+                if active.get("codex_wave"):
+                    act.update(action="codex-wait", guide="等待独立子 Agent 交卷后执行 run 收票。不要重复派发。")
+                else:
+                    act.update(action="codex-dispatch", command="codex-dispatch --round " + active["id"],
+                               guide="使用 n2s-rsi 技能按返回参数派发独立 Codex 子 Agent，禁止主会话代答。")
+            return act
+        if phase == "reading" and len(active["raters"]) < 3:
             from .readers import plan
 
             act["api"] = plan(active)
@@ -196,7 +240,18 @@ def advice(db, state):
             )
             if phase == "reading":
                 act.update(action="run", guide="只发送未完成的脱敏图对，每题三份独立 API 读图。")
-            if api["unknown"]:
+            if state.retry_enabled:
+                if phase == "paused" and active["last_pause"] == "api_invalid_receipt":
+                    act["guide"] = "回执重复或读图身份不符。请先检查回执完整性再恢复。"
+                elif phase == "paused" and active["last_pause"] == "api_connection_config":
+                    act["guide"] = "请先检查代理配置与 TLS 证书。"
+                elif phase in ("reading", "paused"):
+                    act["guide"] = ("恢复后" if phase == "paused" else "运行时") + (
+                        "持续重试未收票的请求，已确认票不会重发。回执丢失时补发可能重复计费。"
+                    )
+                if api["declined"]:
+                    act["api_error"] = active["api"][api["declined"][0]]["error"]
+            elif api["unknown"]:
                 act.update(
                     action="check-api-receipts",
                     guide="有请求尚未确认。请先核查回执和计费，只对明确批准的题号补发。",
@@ -228,15 +283,17 @@ def advice(db, state):
             guide="先导结果有支持。用原封存提案登记正式实验，保留原验收条件。",
         )
     if state.due():
+        from . import gt_review
+
         misses = Counter()
         for r in reversed(past):
             if r["axis"] == "judge" and r["scope"] == "full" and r.get("outcome") != "stopped":
                 break
             if (
-                r["scope"] == "full"
+                r["scope"] in ("full", "confirm")
                 and r["axis"] == "algorithm"
                 and r.get("outcome") != "stopped"
-                and gates.reliable(r.get("votes", {}))
+                and gates.fresh_feedback(state, r)
             ):
                 misses.update(r["votes"]["by_direction"]["current"]["mistakes"])
         return dict(
@@ -245,7 +302,17 @@ def advice(db, state):
             action="design-judge",
             triggers=[k for k in ("periodic", "error_trigger") if state.review_clock()[k]],
             mistakes=misses.most_common(8),
-            guide="固定成品，先解释误判与弃权，再登记一份新的裁判规则。不要调生成器。",
+            gt_review=gt_review.guide(state) if state.gt_review else None,
+            guide=("分析分歧，选一个问题，用 gt-review 查看人工图并记录证据，再提议裁判规则。"
+                   if state.gt_review else "固定成品，先解释误判与弃权，再登记一份新的裁判规则。不要调生成器。"),
+        )
+    waiting = admission.waiting(state)
+    if waiting:
+        rid = waiting[0]
+        return dict(
+            phase="idle", lane="algorithm", action="confirm-candidate", candidate=rid,
+            command="confirm " + rid,
+            guide=f"{rid} 保留为候补。对同一批原图重新打乱顺序，另收三份独立答卷，只允许复核一次。",
         )
     algo = [
         r
@@ -294,7 +361,8 @@ def status(db, state, *, brief=False):
         "remote": versioning.status(db, state),
         **state.digest(),
         "tip": db.tip,
-        "framework": state.init["framework"],
+        "framework": state.framework,
+        "pending_confirmations": admission.waiting(state),
         "policy": state.policy["version"],
         "home": str(db.home),
         "next": advice(db, state),

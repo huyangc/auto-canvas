@@ -13,7 +13,7 @@ from n2s_judge.material import compressed
 from n2s_judge.norms import band
 from n2s_judge.release import read
 
-from . import gates, solver
+from . import admission, gates, runtime, solver
 from .model import METRICS, cohorts, fingerprint, rule
 
 
@@ -28,13 +28,15 @@ def studied(state, db, trial, configs):
     for r in previous:
         if r["id"] == trial["id"]:
             break
-        if not gates.reliable(r.get("votes", {})):
+        if not gates.fresh_feedback(state, r):
             continue
         opinions = db.read(r["id"] + "/labels")
         data = db.read(r["id"] + "/panel")
         for t in opinions:
             entry = data["questions"][t["id"]]
-            yield "seen-" + r["id"], scoring.coded("seen", t, entry["inputs"], configs)
+            yield "seen-" + r["id"], scoring.coded(
+                "seen", t, entry["inputs"], configs, policy=trial["policy"]
+            )
 
 
 def retrospective(state, db, trial):
@@ -54,7 +56,7 @@ def retrospective(state, db, trial):
             continue
         if any("conventions" in cfg for cfg in configs.values()):
             obs = archive.pair(state.study, db.home, name, trial_question, obs)
-        decision = scoring.coded(name, trial_question, obs, configs)
+        decision = scoring.coded(name, trial_question, obs, configs, policy=trial["policy"])
         panels[code].append(decision)
     for name, t in studied(state, db, trial, configs):
         panels[name].append(t)
@@ -62,7 +64,7 @@ def retrospective(state, db, trial):
 
     for name, t in calibration.prior_guards(db, state, trial, configs):
         panels[name].append(t)
-    return gates.judge_screen(panels, state.policy), panels
+    return gates.judge_screen(panels, trial["policy"]), panels
 
 
 def allowed_ids(state, requested, scope):
@@ -79,6 +81,8 @@ def allowed_ids(state, requested, scope):
         ids = balanced(population, state.policy["limits"]["pilot_size"], state.policy["sample_salt"])
     else:
         ids = balanced(population, len(population), state.policy["sample_salt"])
+    if state.policy["algorithm"].get("timing") == "full_history":
+        return ids, []
     timing = balanced(population, state.policy["algorithm"]["timing_sample"], "wall-clock")
     return ids, [] if scope == "pilot" else sorted(timing)
 
@@ -102,11 +106,11 @@ def balanced(items, n, salt):
 def summary(db, state, trial, *, execute=False, deep=False):
     items = cohorts(state.study)
     check(trial["done"] == trial["cases"], "partial round")
-    if trial["scope"] == "full":
+    if trial["scope"] in ("full", "confirm"):
         check(set(trial["cases"]) == set(items), "incomplete registry")
     tests, rows, timings = [], [], []
     for key in trial["done"]:
-        r = db.read(trial["id"] + "/cases/" + key)
+        r = db.read(solver.case_key(trial, key))
         check(key == r["row"]["id"], "wrong case")
         rows.append(r["row"])
         timings.append(r["duration"])
@@ -116,20 +120,37 @@ def summary(db, state, trial, *, execute=False, deep=False):
     groups = {k: items[k]["pool"] for k in trial["cases"]}
     from . import web
 
-    result = gates.algorithm_screen(rows, timings, state.policy, groups)
-    sample = web.selection(rows, state.policy["limits"])
-    report = web.check_batch(db, state, trial, sample) if execute else trial["screen"]["web"]
-    ok = web.validate(report, sample)
-    if deep:
-        replayed = web.check_batch(db, state, trial, sample)
-        check(
-            web.validate(replayed, sample) == ok
-            and [(r["id"], r["ok"], r.get("phase"), r.get("candidate")) for r in replayed["results"]]
-            == [(r["id"], r["ok"], r.get("phase"), r.get("candidate")) for r in report["results"]],
-            "native web verification changed",
-        )
-    if not ok:
-        result["reasons"].append("browser_sample_failed")
+    policy = trial.get("policy", state.policy)
+    pilot = trial["scope"] == "pilot"
+    if policy["algorithm"].get("timing") == "full_history":
+        check(not tests, "unexpected extra timing run")
+        if not pilot:
+            timings = list(runtime.historical(db, trial, items, rows, timings))
+    result = gates.algorithm_screen(rows, timings, policy, groups, pilot=pilot)
+    target = trial["meta"].get("target")
+    if target:
+        check(target == admission.target_cases(state.study, target["name"]), "changed topology scope")
+    admission.screen(result, rows, trial, policy)
+    sample = web.selection(rows, policy["limits"])
+    if policy["algorithm"].get("web") == "diagnostic":
+        # The recorded observation is immutable. Deep verification re-audits native
+        # evidence, and never changes admission based on a fresh browser run.
+        report = web.observe(db, state, trial, sample) if execute else trial["screen"]["web"]
+        if not report["passed"]:
+            result.setdefault("warnings", []).append("browser_sample_failed")
+    else:
+        report = web.check_batch(db, state, trial, sample) if execute else trial["screen"]["web"]
+        ok = web.validate(report, sample)
+        if deep:
+            replayed = web.check_batch(db, state, trial, sample)
+            check(
+                web.validate(replayed, sample) == ok
+                and [(r["id"], r["ok"], r.get("phase"), r.get("candidate")) for r in replayed["results"]]
+                == [(r["id"], r["ok"], r.get("phase"), r.get("candidate")) for r in report["results"]],
+                "native web verification changed",
+            )
+        if not ok:
+            result["reasons"].append("browser_sample_failed")
     result["web"] = report
     observed = [r["conventions"] for r in rows if r.get("conventions")]
     result["conventions"] = {}
@@ -154,7 +175,7 @@ def summary(db, state, trial, *, execute=False, deep=False):
 
 def algo_questions(db, trial):
     for k in trial["cases"]:
-        data = db.read(trial["id"] + "/cases/" + k)
+        data = db.read(solver.case_key(trial, k))
         t = data["row"]
         if t["status"] == "paired" and not t["same"]:
             yield k, solver.case_evidence(data)
@@ -302,7 +323,7 @@ def next_profile(db, state, trial):
     counter = Counter()
     cfg = rule(trial["before"]["judge"]["spec"])
     for k in trial["cases"]:
-        item = db.read(trial["id"] + "/cases/" + k)["row"]["B"]
+        item = db.read(solver.case_key(trial, k))["row"]["B"]
         if item["index"] is None:
             counter.update(item["risks"])
             continue

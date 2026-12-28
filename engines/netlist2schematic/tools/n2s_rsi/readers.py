@@ -1,19 +1,21 @@
-"""Sealed pixel-only API panels. Each chargeable call has a durable start and receipt."""
+"""Sealed pixel-only panels. Paid requests are isolated from native Codex assignments."""
 
 from __future__ import annotations
 
 import base64
+from contextlib import suppress
 from pathlib import Path
 import re
+import sys
 from tempfile import TemporaryDirectory
-from time import monotonic
+from time import monotonic, sleep
 
 from n2s_judge import delivery, sheet as legacy
 from n2s_judge.evidence import check, digest
 from n2s_judge.plates import plate, render
 from n2s_judge.release import parse
 from . import reading, storage, vision
-from .model import fingerprint
+from .model import CODEX, fingerprint
 
 
 def sheet(html, start=1, rows=2, output=None):
@@ -105,13 +107,36 @@ def usage(trials):
     )
 
 
+def status(state):
+    from . import codex_readers
+
+    profile = vision.profile(state.policy)
+    mode = "api-only" if state.api_only else "manual"
+    extra = {}
+    if state.codex_enabled:
+        mode = (state.active or {}).get("reader_mode", CODEX)
+        extra.update(default=CODEX, codex=codex_readers.usage(state.runs.values()))
+        if mode == CODEX:
+            profile.pop("max_output_tokens")
+            extra.update(dispatch="codex-skill", model_source="requested")
+    return dict(
+        **profile, readers=list(vision.READERS), mode=mode, automatic=state.api_only,
+        automatic_retry="unlimited" if state.retry_enabled and mode != CODEX else "off",
+        usage=usage(state.runs.values()), **extra,
+    )
+
+
 def plan(trial):
+    from . import codex_readers
+
+    if codex_readers.native(trial):
+        return codex_readers.plan(trial)
     submitted = trial.get("api", {})
     count = sum(x["state"] == "received" for x in submitted.values())
     panel = trial["review"]
     total = (panel["size"] + panel["controls"]) * len(vision.READERS)
     return dict(
-        **vision.profile(),
+        **vision.profile(trial["policy"]),
         readers=list(vision.READERS),
         calls=total,
         completed=count,
@@ -132,8 +157,8 @@ def assemble(db, trial, bundle, who):
 
 
 def verify(db, trial, bundle, *, api_only=False):
-    if api_only and trial["raters"]:
-        check(trial.get("api"), "missing API receipts")
+    from . import codex_readers
+
     if api_only:
         panel = trial["review"]
         check(
@@ -141,14 +166,21 @@ def verify(db, trial, bundle, *, api_only=False):
             and panel["size"] + panel["controls"] == len(bundle["keys"]["A"]),
             "incorrect API panel size",
         )
+    if codex_readers.native(trial):
+        check(api_only, "unregistered Codex ballots")
+        return codex_readers.verify(db, trial, bundle)
+    check(not any(k in trial for k in ("codex", "codex_issues", "codex_wave")), "mixed panel")
+    if api_only and trial["raters"]:
+        check(trial.get("api"), "missing API receipts")
     if not trial.get("api"):
         return
     check(set(trial["api"]) <= set(sequence(bundle)), "unexpected API question")
+    expected = vision.profile(trial["policy"])
     calls = set()
     for number, job in trial["api"].items():
         check(
             job["prompt"] == digest(vision.PROMPT.encode())
-            and all(job.get(k) == v for k, v in vision.profile().items()),
+            and all(job.get(k) == v for k, v in expected.items()),
             "reader implementation changed",
         )
         if job["state"] == "received":
@@ -157,7 +189,7 @@ def verify(db, trial, bundle, *, api_only=False):
                 check(
                     re.fullmatch(r"[0-9a-f]{64}", meta["response"])
                     and re.fullmatch(re.escape(vision.MODEL) + r"(-\d{4}-\d{2}-\d{2})?", meta["model"])
-                    and meta["reasoning_effort"] in (None, vision.EFFORT)
+                    and meta["reasoning_effort"] in (None, expected["reasoning_effort"])
                     and all(type(meta[t]) is int and meta[t] >= 0 for t in ("input_tokens", "output_tokens"))
                     and trial["id"] + "/api/" + number in db.objects,
                     "bad visual receipt",
@@ -172,6 +204,85 @@ def verify(db, trial, bundle, *, api_only=False):
         )
 
 
+def wait_for_retry(number, failures, reason, minimum, pause):
+    """Bound the request rate, never the number of retries. No socket is held here."""
+    delay = max(minimum, min(300, 5 * 2 ** min(failures - 1, 6)))
+    print(f"Reader {number}: {reason}, retrying in {delay}s (failure {failures})",
+          file=sys.stderr, flush=True)
+    until = monotonic() + delay
+    while not pause():
+        left = until - monotonic()
+        if left <= 0:
+            return True
+        sleep(min(2, left))
+    return False
+
+
+def require_api(state):
+    if state.codex_enabled:
+        check(state.active and state.active.get("reader_mode") == "api"
+              and not state.active.get("codex_issues"), "paid API disabled on this trial")
+
+
+def collect(db, state, number, image, *, persistent, pause):
+    """Retry only one sealed slot. A successful vote is durable before the next pause."""
+    from . import controller
+
+    require_api(state)
+
+    failures = state.active.get("api", {}).get(number, {}).get("attempt", 0)
+    identity = dict(pixels=digest(image), prompt=digest(vision.PROMPT.encode()), **vision.profile())
+    while not pause():
+        if not vision.credentials.status()["configured"]:
+            controller.suspend(db, state, "api_credential")
+            return False
+        try:
+            conn = vision.connect()
+        except vision.IntegrityError:
+            controller.suspend(db, state, "api_connection_config")
+            return False
+        except (OSError, ValueError):
+            reason, minimum = "api_offline", 0
+        else:
+            try:
+                if pause():
+                    return False
+                previous = state.active.get("api", {}).get(number, {})
+                state.write(db, "api_start", number=number,
+                            retry=previous.get("state") == "pending", **identity)
+                try:
+                    vote, meta = vision.ask(image, channel=conn)
+                except vision.IntegrityError:
+                    controller.suspend(db, state, "api_invalid_receipt")
+                    return False
+                except vision.Declined as exc:
+                    state.write(db, "api_declined", number=number, error=str(exc))
+                    reason, minimum = "api_declined", exc.retry_after
+                except (OSError, ValueError) as exc:
+                    if not state.api_only:
+                        raise
+                    reason, minimum = "api_unknown", getattr(exc, "retry_after", 0)
+                else:
+                    if meta["response"] in state.api_ids:
+                        controller.suspend(db, state, "api_invalid_receipt")
+                        return False
+                    state.write(db, "api_received", number=number, meta=meta,
+                                evidence={"api/" + number: vote})
+                    return True
+            finally:
+                with suppress(OSError):
+                    conn.close()
+        if not persistent:
+            controller.suspend(db, state, reason)
+            return False
+        failures += 1
+        details = state.active.get("api", {}).get(number, {})
+        diagnostic = details["error"] if reason == "api_declined" else reason
+        if not wait_for_retry(number, failures, diagnostic, minimum, pause):
+            return False
+    return False
+
+
 def run(db, state, rid, limit, *, retry=(), minutes=None, deadline=None):
     from . import controller
 
@@ -180,7 +291,13 @@ def run(db, state, rid, limit, *, retry=(), minutes=None, deadline=None):
         trial and trial["id"] == rid and trial["phase"] == "reading",
         "expected the active blind round with this ID",
     )
+    if trial.get("reader_mode") == CODEX:
+        check(limit == 0 and not retry and minutes is None, "paid API disabled on this trial")
+        return plan(trial)
+    require_api(state)
     check(not trial["raters"] or trial.get("api"), "manual readers already used")
+    # Explicit readers --allow-requests N remains a hard cap, even in an enrolled lab.
+    persistent = limit is None and state.retry_enabled
     if limit is None:
         check(state.api_only, "automatic API not enrolled")
         limit = plan(trial)["calls"]
@@ -192,17 +309,19 @@ def run(db, state, rid, limit, *, retry=(), minutes=None, deadline=None):
     verify(db, trial, bundle, api_only=state.api_only)
     if not limit:
         return plan(trial)
+    check(vision.profile(trial["policy"]) == vision.profile(), "use the sealed reader version")
     if state.api_only:
         check(
             Path(state.init["api_home"]) == db.home.resolve(),
             "automatic API requests are disabled in copies of the lab",
         )
     require = set(plan(trial)["unknown"])
-    check(require == set(retry), "unconfirmed requests; check billing and authorize exact --retry IDs")
+    if not persistent:
+        check(require == set(retry), "unconfirmed requests; check billing and authorize exact --retry IDs")
     if require:
         check(limit >= len(require), "cap below pending retries")
     if state.paused:
-        check(require and trial["last_pause"] == "api_unknown", "use resume")
+        check(not persistent and require and trial["last_pause"] == "api_unknown", "use resume")
         controller.resume(db, state)
     remaining = [
         k for k in sequence(bundle) if trial.get("api", {}).get(k, {}).get("state") != "received"
@@ -230,41 +349,9 @@ def run(db, state, rid, limit, *, retry=(), minutes=None, deadline=None):
         with TemporaryDirectory(dir=db.home, prefix="n2s-pixels-") as tmp:
             pixels(bundle, batch, Path(tmp))
             for k in batch:
-                if pause():
-                    return plan(trial)
                 image = (Path(tmp) / (k + ".png")).read_bytes()
-                try:
-                    conn = vision.connect()
-                except (ValueError, OSError):
-                    controller.suspend(db, state, "api_offline")
+                if not collect(db, state, k, image, persistent=persistent, pause=pause):
                     return plan(trial)
-                try:
-                    if pause():
-                        return plan(trial)
-                    state.write(
-                        db,
-                        "api_start",
-                        number=k,
-                        retry=k in require,
-                        pixels=digest(image),
-                        **vision.profile(),
-                        prompt=digest(vision.PROMPT.encode()),
-                    )
-                    try:
-                        vote, meta = vision.ask(image, channel=conn)
-                        check(meta["response"] not in state.api_ids, "duplicate API receipt")
-                    except vision.Declined as exc:
-                        state.write(db, "api_declined", number=k, error=str(exc))
-                        controller.suspend(db, state, "api_declined")
-                        return plan(trial)
-                    except (OSError, ValueError, KeyError, TypeError, RuntimeError):
-                        if not state.api_only:
-                            raise
-                        controller.suspend(db, state, "api_unknown")
-                        return plan(trial)
-                finally:
-                    conn.close()
-                state.write(db, "api_received", number=k, meta=meta, evidence={"api/" + k: vote})
     result = plan(trial)
     if not result["remaining"]:
         for who in vision.READERS:
@@ -289,7 +376,12 @@ def automatic(db, state, deadline):
     trial = state.active
     if not state.api_only or not trial or state.paused or trial["phase"] != "reading":
         return
-    if plan(trial)["unknown"]:
+    if trial.get("reader_mode") == CODEX:
+        from . import codex_readers
+
+        return codex_readers.automatic(db, state, deadline)
+    require_api(state)
+    if not state.retry_enabled and plan(trial)["unknown"]:
         # Includes a hard kill between api_start and committing the response.
         controller.suspend(db, state, "api_unknown")
         return

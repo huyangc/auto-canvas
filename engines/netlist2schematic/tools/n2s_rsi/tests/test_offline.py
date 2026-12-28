@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from n2s_judge import delivery, rounds
 from n2s_judge.release import activate, read
+from n2s_rsi.tests.legacy import policy31
 from n2s_rsi import controller, dashboard, evidence, guidance, model, reading, solver, storage
 
 
@@ -19,7 +20,7 @@ def archived_case(study, item):
     k = item["id"]
     a = solver.from_pool(pool, k, "incumbent")
     b = solver.from_pool(pool, k, "alt-1")
-    row = solver.pair(k, a, b, model.rule("r31"))
+    row = solver.pair(k, a, b, model.rule("r31"), policy=read(model.CONFIG))
     native = [solver.encoded(x) for x in delivery.read_zip(pool, k, "alt-1")[1:]]
     return dict(
         row=row,
@@ -90,7 +91,10 @@ class Offline(unittest.TestCase):
             controller.begin(db, state, "judge", "pilot", "GT port conventions", proposal="r33")
             controller.step(db, state)
             self.assertEqual(state.runs["R0001"]["screen"]["primary_families"], 178)
-            self.assertEqual(state.runs["R0001"]["screen"]["net_gain"], -1)
+            trial = state.runs["R0001"]
+            self.assertEqual(trial["screen"]["net_gain"], 4)
+            legacy, _ = evidence.retrospective(state, db, dict(trial, policy=policy31()))
+            self.assertEqual(legacy["net_gain"], -1)
             self.assertEqual(state.current["judge"]["spec"], "r31")
             controller.verify_all(db, state, deep=True)
 
@@ -101,7 +105,10 @@ class Offline(unittest.TestCase):
             controller.begin(db, state, "judge", "pilot", "replay R3.2", proposal="r32")
             controller.step(db, state)
             screen = state.runs["R0001"]["screen"]
-            self.assertEqual((screen["primary_families"], screen["net_gain"]), (178, -3))
+            self.assertEqual((screen["primary_families"], screen["net_gain"]), (178, 6))
+            self.assertIn("lost_historical_engineer_preference", screen["reasons"])
+            legacy, _ = evidence.retrospective(state, db, dict(state.runs["R0001"], policy=policy31()))
+            self.assertEqual(legacy["net_gain"], -3)
             key = "X008"
             controller.begin(
                 db,
