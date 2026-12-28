@@ -1327,8 +1327,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "17dc10e744e591a96ab4d51b2bd4cb7e5fc095c195825b5e165cd3024a8d538a",
-        "task": "RSI-layout-round5; RSI-selection-taps; T274; T277; T285",
+        "sha256": "cc6d29e8cc48624ecc54d7fa3d5d45387e5011e77a0f198b4e6763869228c026",
+        "task": "RSI-layout-round5; RSI-selection-taps; T274; T277; T285; T310",
         "added": true
       }
     },
@@ -2923,8 +2923,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "b6e89673a1634b7a65e80b29f961c9b1a3b3b0cc9f37468131a3e4849f524ac3",
-        "task": "T285; T298; T300; T301",
+        "sha256": "20f1a595606a58acd84c9ada53a01f8538f132dc059ed47b4edde41381316942",
+        "task": "T285; T298; T300; T301; T310",
         "added": true
       }
     },
@@ -6525,7 +6525,70 @@
         "task": "T301",
         "added": true
       }
+    },
+    "netlist2schematic/synthesis/bridge_spans.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "89083941434df7ff6409d8c0c65e91aa7f6161502684f60e9ed1cdd5c2245d08",
+        "task": "T310",
+        "added": true
+      }
+    },
+    "netlist2schematic/synthesis/contact_alignment.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "6ff4e87ed01f1eb5008f3182cdb4f802bccfd5a1810c6c0a181d294cb00e11e4",
+        "task": "T310",
+        "added": true
+      }
+    },
+    "netlist2schematic/synthesis/control_contacts.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "8d28733413dbf12e29b24c187186794288ab5220758d9ed354713d3a34a378ff",
+        "task": "T310",
+        "added": true
+      }
+    },
+    "netlist2schematic/synthesis/tree_exchange.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "548423d839aa895a1707b8d17e18e8d568f45522162ea7b1f8ea39ce7e15c732",
+        "task": "T310",
+        "added": true
+      }
+    },
+    "tests/test_bridge_spans.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "e51282659cd0199a3648e537eeb4bb0ccb4c0738d6dace2228563201b76e0ac6",
+        "task": "T310",
+        "added": true
+      }
+    },
+    "tests/test_contact_alignment.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "a7dce512b41ee38db70e9c1c3e413ffe780b24fd356b6ef702b9a4a28092bb05",
+        "task": "T310",
+        "added": true
+      }
+    },
+    "tests/test_tree_exchange.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "7e6a6079161c6d006630a36aba45fc7317ce4c8e5bd787729c3e040d163f6d81",
+        "task": "T310",
+        "added": true
+      }
     }
   },
-  "localChangesSha256": "b726016ce61fe2e735010c258020648bd26cd0a75b86febee4c811bd97591cb7"
+  "localChangesSha256": "fbf6191a919a361e874d10729f6cf503e3586053b2b9fe4b55ed938a4e2b4a32"
 }

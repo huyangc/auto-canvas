@@ -167,10 +167,19 @@ def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, block
             grown = _rebuild_trunks(c, finished, check, budget, reserve, log)
             if grown is not None:
                 finished, summary = grown, None
-            # Seating measures the final pin-to-fork intervals.
+            # Resolve the hosts first. In-line spacing needs the final forks.
+            linked = _space_passives(c, finished, check, budget, reserve, log, span=True)
+            if linked is not None:
+                finished, summary = linked, None
             seated = _space_passives(c, finished, check, budget, reserve, log)
             if seated is not None:
                 finished, summary = seated, None
+            connected = _exchange(c, finished, check, budget, reserve, log)
+            if connected is not None:
+                finished, summary = connected, None
+            aligned = _level_contacts(c, finished, check, budget, reserve, log)
+            if aligned is not None:
+                finished, summary = aligned, None
         if summary is None and policy != "off":
             # Preserve the validated final channels. A second cleanup might
             # erase an interface slot or repeat a rejected shortcut.
@@ -183,15 +192,83 @@ def polish(c, row, check, budget, reserve, policy, seconds, tradeoff, log, block
     return None
 
 
-def _space_passives(c, current, check, budget, reserve, log):
-    """Balance exposed lead lengths without moving any forks or active pins."""
+def _exchange(c, current, check, budget, reserve, log):
+    """Find an access side and join retained branches at a cheaper pair of taps."""
+    if ("supply_corridor" in current[5] or budget.remaining(reserve) <= .06
+            or not c.options or not current[6][1]["bends"]):
+        return None
+    from . import control_contacts, tree_exchange
+    from .entry_tracks import formal_names, occupied_ports
+
+    start = perf_counter()
+    end = start + min(.48, budget.remaining(reserve))
+    pl, session = current[1], current[6]
+    controls, nets = [], []
+    if not current[5].get("passive_skeleton"):
+        try:
+            for alternative in control_contacts.refine(c, pl, session, min(end, start+.22)):
+                pl, session, controls = alternative
+        except FAILURES as exc:
+            if exc.diagnostics.get("reason") == "power_connections":
+                raise
+            log["contact_search_stop"] = exc.diagnostics.get("reason", "deadline")
+    try:
+        for n, session in tree_exchange.refine(c, pl, session, end):
+            nets.append(n)
+    except FAILURES as exc:
+        if exc.diagnostics.get("reason") == "power_connections":
+            raise
+        log["link_search_stop"] = exc.diagnostics.get("reason", "deadline")
+    if not (controls or nets) or budget.remaining(reserve) <= .03:
+        return None
+    before, after = current[6][1], session[1]
+    if after["wirelength"] > before["wirelength"] + min(36, .025*before["wirelength"]):
+        return None
+    names = formal_names(c)
+    if names and (occupied_ports(c, pl, session[0], names)
+                  - occupied_ports(c, current[1], current[6][0], names)):
+        return None
+    data = deepcopy(current[5])
+    data.pop("_candidate_cleanup", None)
+    data["branch_access"] = dict(
+        version="retained-trees-v1", controls=controls, nets=nets,
+        before=before, after=after, prior=data.pop("route_simplification", None))
+    result = package(c, (pl, *current[2:5], data), session)
+    if check and not _can_publish(current, result, check, True, log, "exchange_stop"):
+        return None
+    return result
+
+
+def _level_contacts(c, current, check, budget, reserve, log):
+    """Move an orthogonal contact only with its entire set of constraints."""
     if (current[5].get("passive_skeleton") or "supply_corridor" in current[5]
             or budget.remaining(reserve) <= .06):
         return None
-    from .entry_tracks import formal_names, occupied_ports
-    from .inline_seats import refine
+    from .contact_alignment import refine
+    return _relocate(c, current, check, budget, reserve, log, refine, "contact_alignment",
+                     "joint-displacement-v1", "alignment_stop", .26, True)
 
-    end = perf_counter() + min(.20, budget.remaining(reserve))
+
+def _space_passives(c, current, check, budget, reserve, log, *, span=False):
+    """Publish only validated accessory geometry with readable port labels."""
+    if (current[5].get("passive_skeleton") or "supply_corridor" in current[5]
+            or budget.remaining(reserve) <= .06):
+        return None
+    if span:
+        from .bridge_spans import refine
+        field, version, reason = "bridge_spans", "shared-branch-spans-v2", "span_stop"
+    else:
+        from .inline_seats import refine
+        field, version, reason = "inline_seats", "tier-preserving-v2", "inline_stop"
+
+    return _relocate(c, current, check, budget, reserve, log, refine, field, version, reason,
+                     .25 if span else .20, span)
+
+
+def _relocate(c, current, check, budget, reserve, log, refine, field, version, reason,
+              seconds, preserve):
+    from .entry_tracks import formal_names, occupied_ports
+    end = perf_counter() + min(seconds, budget.remaining(reserve))
     moves = []
     best = None
     try:
@@ -201,7 +278,7 @@ def _space_passives(c, current, check, budget, reserve, log):
     except FAILURES as exc:
         if exc.diagnostics.get("reason") == "power_connections":
             raise
-        log["inline_stop"] = exc.diagnostics.get("reason", "deadline")
+        log[reason] = exc.diagnostics.get("reason", "deadline")
     if not moves or budget.remaining(reserve) <= .03:
         return None
     pl, session = best
@@ -211,17 +288,36 @@ def _space_passives(c, current, check, budget, reserve, log):
         return None
     data = deepcopy(current[5])
     data.pop("_candidate_cleanup", None)
-    data["inline_seats"] = dict(version="tier-preserving-v2", moves=moves,
-                                prior=data.pop("route_simplification", None))
+    data[field] = dict(version=version, moves=moves, prior=data.pop("route_simplification", None))
     revised = package(c, (pl, *current[2:5], data), session)
-    if check:
-        result = check(revised)
-        log.setdefault("presentation", []).append(result)
-        risk = result.get("assignment") or {}
-        if result["status"] != "valid" or risk.get("far") or risk.get("ambiguous"):
-            log["inline_stop"] = "presentation"
-            return None
+    if check and not _can_publish(current, revised, check, preserve, log, reason):
+        return None
     return revised
+
+
+def _can_publish(current, revised, check, preserve, log, reason):
+    detailed = getattr(check, "with_supplies", None) if preserve else None
+    result = (detailed or check)(revised)
+    log.setdefault("presentation", []).append(result)
+    risk = result.get("assignment") or {}
+    if result["status"] != "valid" or risk.get("far") or risk.get("ambiguous"):
+        log[reason] = "presentation"
+        return False
+    if detailed:
+        previous = detailed(current)
+        if previous["status"] != "valid" or not _retains_rails(previous, result):
+            log[reason] = "shared_supply"
+            return False
+    return True
+
+
+def _retains_rails(before, after):
+    """Compare membership, not counts. Joining two existing rails is fine."""
+    groups = [{tuple(port) for port in group} for group in after["shared"]]
+    for group in before["shared"]:
+        if not any({tuple(port) for port in group} <= joined for joined in groups):
+            return False
+    return True
 
 
 def _gather_branches(c, current, check, budget, reserve, log):
