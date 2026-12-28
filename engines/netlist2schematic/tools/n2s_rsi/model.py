@@ -21,6 +21,7 @@ CONFIG = HERE / "policy.json"
 RETRY_TRANSPORT = "retry-v1"
 GT_REVIEW = "gt-v1"
 CODEX_TRANSPORT = "codex-v1"
+JUDGE_PROTOCOL = "paired-4.0"
 CODEX = "codex-subagent"
 PRIMARY = ("pin352", "pin250")
 METRICS = {
@@ -62,12 +63,16 @@ def rule(spec):
         check(spec in ("r30", "r32"), "use a versioned JSON proposal")
         return challenger(spec)
     check(type(spec) is dict and 0 < len(packed(spec)) < 32768, "invalid rule proposal")
+    if spec.get("base") == "readability-source-v1":
+        from .rubric import resolve
+
+        return resolve(spec)
     if spec.get("base") == "r33":
         from .scoring import proposal
 
         return proposal(spec)
     check(
-        not str(spec.get("version", "")).casefold().startswith(("ports-", "r3.3")),
+        not str(spec.get("version", "")).casefold().startswith(("ports-", "r3.3", "r4.")),
         "reserved power/ports version",
     )
     with TemporaryDirectory(prefix="n2s-rsi-rule-") as t:
@@ -105,10 +110,19 @@ def cohorts(study, groups=PRIMARY):
     return tasks
 
 
+def source_policy():
+    """Version the judge protocol independently of the dual-3.2 algorithm rules."""
+    config = read(CONFIG)
+    j = config["judge"]
+    j.pop("min_decision_agreement")
+    j.update(protocol=JUDGE_PROTOCOL, min_paired_gain=2, common_lower_bound=0.5)
+    return config
+
+
 def environment(study):
     activate(study)
     fixed = checkup(study)
-    config = read(CONFIG)
+    config = source_policy()
     check(
         fixed["id"] == config["observer"] and fixed["reference_solver"] == config["baseline"],
         "changed evaluator or baseline",
@@ -629,6 +643,7 @@ class State:
             reviewed_families=len(self.seen),
             confirmation_families=len(self.spent),
             judge_due=self.due(),
+            judge_protocol=self.policy["judge"].get("protocol", "legacy"),
             gt_review=self.gt_review,
             review_clock=self.review_clock(),
             since_judge={"algorithm_rounds": self.rounds_since, "mistakes": self.errors_since},

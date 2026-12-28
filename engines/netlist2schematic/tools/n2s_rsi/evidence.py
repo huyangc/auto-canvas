@@ -7,7 +7,7 @@ from pathlib import Path
 
 from n2s_judge import delivery, lab_book, observed, rounds
 from n2s_judge.evidence import check, digest
-from . import archive, scoring
+from . import archive, scoring, geometry_archive
 from .scoring import card
 from n2s_judge.material import compressed
 from n2s_judge.norms import band
@@ -34,13 +34,21 @@ def studied(state, db, trial, configs):
         data = db.read(r["id"] + "/panel")
         for t in opinions:
             entry = data["questions"][t["id"]]
+            views = entry["inputs"]
+            if geometry_archive.used(configs):
+                views = geometry_archive.history(db, state, r["id"], t["id"], entry)
             yield "seen-" + r["id"], scoring.coded(
-                "seen", t, entry["inputs"], configs, policy=trial["policy"]
+                "seen", t, views, configs, policy=trial["policy"]
             )
 
 
 def retrospective(state, db, trial):
     configs = rules(trial)
+    controls = None
+    if geometry_archive.used({"new": configs["proposed"]}):
+        from . import judge_lab
+
+        controls = judge_lab.controls(configs["proposed"])
     panels = defaultdict(list)
     for name, trial_question, obs in lab_book.samples(state.study):
         code = {
@@ -54,8 +62,11 @@ def retrospective(state, db, trial):
             continue
         if name.startswith("field/") and "random" not in trial_question["groups"]:
             continue
-        if any("conventions" in cfg for cfg in configs.values()):
+        if any("conventions" in cfg or cfg.get("schema") == scoring.rubric.SCHEMA
+               for cfg in configs.values()):
             obs = archive.pair(state.study, db.home, name, trial_question, obs)
+        if geometry_archive.used(configs):
+            obs = geometry_archive.primary(state.study, name, trial_question, obs)
         decision = scoring.coded(name, trial_question, obs, configs, policy=trial["policy"])
         panels[code].append(decision)
     for name, t in studied(state, db, trial, configs):
@@ -64,7 +75,10 @@ def retrospective(state, db, trial):
 
     for name, t in calibration.prior_guards(db, state, trial, configs):
         panels[name].append(t)
-    return gates.judge_screen(panels, trial["policy"]), panels
+    result = gates.judge_screen(panels, trial["policy"])
+    if controls:
+        result["controls"] = controls
+    return result, panels
 
 
 def allowed_ids(state, requested, scope):
@@ -317,17 +331,47 @@ def opportunity(readings, counter, cfg, n):
     )
 
 
-def next_profile(db, state, trial):
-    """Only an approved engine can replace the original opportunity map."""
+def profile_from_cards(cfg, cards):
+    """Describe potential; unlike pair selection these are absolute, single-image gaps."""
     readings = defaultdict(list)
+    measures = defaultdict(list)
     counter = Counter()
-    cfg = rule(trial["before"]["judge"]["spec"])
-    for k in trial["cases"]:
-        item = db.read(solver.case_key(trial, k))["row"]["B"]
+    valid = n = 0
+    for k, item in cards:
+        n += 1
         if item["index"] is None:
             counter.update(item["risks"])
             continue
+        valid += 1
         for label, value in item["axes"].items():
             if value is not None:
                 readings[label].append((value, k))
-    return opportunity(readings, counter, cfg, len(trial["cases"]))
+        for name, mass in item.get("effective", {}).items():
+            measures[name].append((item["dimensions"][name], k, mass))
+    result = opportunity(readings, counter, cfg, n)
+    if cfg.get("schema") != scoring.rubric.SCHEMA:
+        return result
+    terms = []
+    for d in scoring.rubric.program(cfg["source"]):
+        cases = measures[d.name]
+        gap = sum(max(0, 80 - score) * mass for score, _, mass in cases)
+        terms.append(dict(name=d.name, group=d.group, axis=d.axis, count=len(cases),
+                          priority=round(gap / (100 * n), 5) if n else 0,
+                          examples=[k for v, k, _ in sorted(cases) if v < 80][:5]))
+    result["usable"] = valid
+    result["dimensions"] = sorted(terms, key=lambda r: (-r["priority"], r["name"]))
+    for entry in result["ranked"]:
+        linked = [t for t in result["dimensions"] if t["axis"] == entry["axis"]]
+        entry["priority"] = round(sum(t["priority"] for t in linked), 5)
+        if linked and linked[0]["examples"]:
+            entry.update(focus_dimension=linked[0]["name"], examples=linked[0]["examples"])
+    result["ranked"].sort(key=lambda x: (-x["priority"], x["axis"]))
+    return result
+
+
+def next_profile(db, state, trial):
+    """Only an approved engine can replace the original opportunity map."""
+    cfg = rule(trial["before"]["judge"]["spec"])
+    return profile_from_cards(cfg, (
+        (k, db.read(solver.case_key(trial, k))["row"]["B"]) for k in trial["cases"]
+    ))

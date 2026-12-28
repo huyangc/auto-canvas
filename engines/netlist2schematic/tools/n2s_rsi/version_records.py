@@ -56,8 +56,12 @@ def measure(trial):
             )
     elif screen:
         out.update(net_gain=screen["net_gain"], primary_families=screen["primary_families"])
+        if "controls" in screen:
+            out["measurement_controls"] = screen["controls"]
     if "votes" in trial:
         out.update(visual=trial["votes"]["counts"], kind=trial["reader_kind"])
+        if "paired_confirmation" in trial["votes"]:
+            out["paired_confirmation"] = trial["votes"]["paired_confirmation"]
         if trial.get("protocol") == "dual-3.2" and trial["axis"] == "algorithm":
             out.update(win_rate=trial["votes"]["win_rate"], decisive=trial["votes"]["clear"],
                        required_share=trial["votes"]["required_share"])
@@ -239,6 +243,8 @@ def snapshots(db, state):
                 name += "-" + d["transport"]
             if "gt_review" in d:
                 name += "-" + d["gt_review"]
+            if "judge_protocol" in d:
+                name += "-" + d["judge_protocol"]
             subject = "adopt " + name
             change = (framework, d["framework"], False)
             framework = d["framework"]
@@ -270,6 +276,10 @@ def snapshots(db, state):
                 summary["gt_review"] = trial["gt_review"]
             if "reader_mode" in trial:
                 summary["reader_mode"] = trial["reader_mode"]
+            if trial.get("policy", {}).get("judge", {}).get("protocol"):
+                summary["judge_protocol"] = trial["policy"]["judge"]["protocol"]
+            if trial["meta"].get("focus"):
+                summary["focus"] = trial["meta"]["focus"]
             if op == "start":
                 subject = f"{rid} {axis} {trial['scope']} proposal"
                 if axis == "algorithm":

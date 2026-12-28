@@ -84,6 +84,44 @@ class Offline(unittest.TestCase):
             self.assertEqual(record["source_round"], 0)
             self.assertEqual(record["counts"], {"T": 8})
 
+    def test_source_pilot_replays_but_cannot_change_the_champion(self):
+        from n2s_rsi import judge_lab, scoring
+
+        with storage.Ledger(self.root, new=True) as db:
+            model.initialize(db, self.study, solver.checkout_id())
+            state = model.State(db)
+            with TemporaryDirectory() as tmp:
+                draft = Path(tmp) / "first.py"
+                judge_lab.template(state, draft)
+                tip = db.tip
+                preview = judge_lab.preview(db, state, draft)
+                self.assertEqual(tip, db.tip)
+                controller.begin(db, state, "judge", "pilot", "layout functions", proposal=draft)
+            controller.step(db, state)
+            r = state.runs["R0001"]
+            self.assertEqual(r["candidate"]["id"], preview["id"])
+            self.assertEqual(r["screen"]["primary_families"], 178)
+            self.assertEqual(r["screen"]["net_gain"], preview["net_gain"])
+            self.assertEqual(r["screen"]["controls"], preview["controls"])
+            self.assertEqual(state.current, state.init["initial"])
+            self.assertFalse(state.seen)
+            self.assertFalse(state.completed)
+            controller.verify_all(db, state)
+            item = model.cohorts(self.study)["X008"]
+            pool = rounds.base_of(self.study, item)
+            left, right = [solver.from_pool(pool, item["id"], name) for name in ("incumbent", "alt-1")]
+            proof = solver.proof_pair(left, right)
+            self.assertIn("spatial", proof["inputs"][0])
+            self.assertNotIn("spatial", solver.proof_pair(left, right, legacy=True)["inputs"][0])
+            decision = reading.predict(item["id"], proof, evidence.rules(r), policy=r["policy"])
+            cfg = model.rule(r["candidate"]["spec"])
+            pair = solver.pair(item["id"], left, right, cfg, policy=r["policy"])
+            self.assertEqual(pair["comparison"]["decision"], decision["proposed_decision"])
+            self.assertEqual(pair["A"]["groups"], scoring.card(left.observation, cfg)["groups"])
+            profile = evidence.profile_from_cards(cfg, [(item["id"], pair["A"])])
+            self.assertEqual(profile["size"], 1)
+            self.assertEqual(set(t["name"] for t in profile["dimensions"]), set(pair["A"]["dimensions"]))
+
     def test_power_ports_replay(self):
         with storage.Ledger(self.root, new=True) as db:
             model.initialize(db, self.study, solver.checkout_id())

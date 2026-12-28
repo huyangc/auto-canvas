@@ -58,6 +58,8 @@ NOTES = {
     "visual_algorithm_conflict": "裁判和视觉判断的整体方向不一致",
     "insufficient_confirmation_agreement": "在独立确认集上的一致率不足",
     "no_confirmed_gain": "独立确认集未证实净改进",
+    "insufficient_paired_gain": "同一批明确题中，新纠正的判断还不足以超过新产生的误判",
+    "weak_common_agreement": "共同可判题的正确率区间尚不能排除随机二选一",
     "more_mistakes": "错误或强行选边增加",
     "direction_bias": "裁判与读图方向有偏差",
     "no_new_review_pairs": "没有足够的未使用图对，需要补充新的独立电路族",
@@ -71,7 +73,7 @@ ASK = {
     "order": "跨层追踪左右对应关系，查找支路交替换序的位置。",
     "block": "核对一组器件是否被无关支路分开。不要为了紧凑把辅助器件并成刚体。",
     "label": "检查器件标签和所属符号的距离、重叠及字号。",
-    "organization": "检查核心与辅助区是否互相挤占、是否存在没有用途的大片留白。",
+    "organization": "检查核心与辅助区是否互相挤占、是否存在大块无效留白。有可靠信号端口证据时核对输入在左、输出在右。",
 }
 
 
@@ -111,6 +113,8 @@ def report(r):
         entry["reader_mode"] = r["reader_mode"]
     if "gt_review" in r:
         entry["gt_review"] = r["gt_review"]
+    if r.get("meta", {}).get("focus"):
+        entry["focus"] = r["meta"]["focus"]
     if s and r["axis"] == "algorithm":
         entry.update(
             warnings=s.get("warnings", []),
@@ -130,8 +134,12 @@ def report(r):
             entry.update(timing=s["timing"], web_passed=(s.get("web") or {}).get("passed"))
     elif s:
         entry.update(net_gain=s["net_gain"], primary_families=s["primary_families"])
+        if "controls" in s:
+            entry["controls"] = s["controls"]
     if "votes" in r:
         entry.update(visual=r["votes"]["counts"], source=r["reader_kind"])
+        if "paired_confirmation" in r["votes"]:
+            entry["paired_confirmation"] = r["votes"]["paired_confirmation"]
         if r["axis"] == "algorithm":
             v = r["votes"]
             clear = v.get("clear", 0)
@@ -177,7 +185,25 @@ def findings(entry):
 
 def profile(db, state):
     basis = state.current["algorithm"]["basis"]
+    for rid in reversed(getattr(state, "stack", [])):
+        trial = state.runs[rid]
+        if (trial["axis"] == "judge" and trial["after"] == state.current
+                and trial["policy"]["judge"].get("protocol") == model.JUDGE_PROTOCOL):
+            data = db.read(rid + "/diagnosis")
+            if data["basis"] != basis or data["judge"] != state.current["judge"]["id"]:
+                raise ValueError("stale judge diagnosis")
+            return data
     return db.read(("" if basis == "study" else basis + "/") + "diagnosis")
+
+
+def recommend(ranked, completed, previous):
+    """Reserve two discovery slots for measured layout problems. No effect on the gate."""
+    viable = [v for v in ranked if v["priority"] > 0]
+    layout = [v for v in viable if v["axis"] not in ("trace", "label")]
+    topics = layout if completed % 3 != 1 and layout else viable or ranked
+    # If a topic has been explored in this block try a different one when possible.
+    used = set(previous)
+    return next((v for v in topics if v["axis"] not in used), topics[0])
 
 
 def advice(db, state):
@@ -303,6 +329,9 @@ def advice(db, state):
             triggers=[k for k in ("periodic", "error_trigger") if state.review_clock()[k]],
             mistakes=misses.most_common(8),
             gt_review=gt_review.guide(state) if state.gt_review else None,
+            **(dict(source_steps=["judge-draft --out <new.py>", "judge-check --proposal <new.py>"],
+                    source_guide="先用分歧和 GT 明确误判原因。可以改写评分函数、组合证据或新增维度。历史复测不改变正式裁判。")
+               if state.policy["judge"].get("protocol") == model.JUDGE_PROTOCOL else {}),
             guide=("分析分歧，选一个问题，用 gt-review 查看人工图并记录证据，再提议裁判规则。"
                    if state.gt_review else "固定成品，先解释误判与弃权，再登记一份新的裁判规则。不要调生成器。"),
         )
@@ -343,12 +372,19 @@ def advice(db, state):
     ]
     rotation = (len(losing) // 2) % len(ranked)
     pick = ranked[rotation]
+    if state.policy["judge"].get("protocol") == model.JUDGE_PROTOCOL:
+        done = [r for r in past if r["axis"] == "algorithm" and r["scope"] == "full"
+                and r.get("outcome") != "stopped"]
+        used = [r["meta"].get("focus") for r in done[-(state.completed % 3):]] if state.completed % 3 else []
+        pick = recommend(ranked, state.completed, used)
     return dict(
         phase="idle",
         lane="algorithm",
         action="design-algorithm",
         metric=pick["metric"],
         axis=pick["axis"],
+        dimension=pick.get("focus_dimension"),
+        focus_argument="--focus " + pick["axis"],
         cases=pick["examples"],
         guide=ASK[pick["axis"]],
     )

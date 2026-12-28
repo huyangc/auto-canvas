@@ -250,6 +250,7 @@ def snapshot(db, state, *, pictures=None):
     key = model.fingerprint(
         [
             state.current["algorithm"],
+              state.current["judge"]["id"],
             last["id"] if last else None,
             bool(os.getenv("N2S_RSI_GALLERY") and os.getenv("N2S_RSI_GALLERY_INDEX")),
         ]

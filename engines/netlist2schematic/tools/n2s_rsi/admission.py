@@ -168,6 +168,7 @@ def confirmation_meta(trial, framework):
         framework=framework, timing=trial["meta"]["timing"], custom_cases=False,
         experiment=trial["meta"]["experiment"],
         **({"target": trial["meta"]["target"]} if "target" in trial["meta"] else {}),
+        **({"focus": trial["meta"]["focus"]} if "focus" in trial["meta"] else {}),
     )
 
 

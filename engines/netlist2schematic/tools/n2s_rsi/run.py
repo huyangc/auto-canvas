@@ -28,8 +28,15 @@ def parser():
     )
     cli.add_argument("--home", default=os.getenv("N2S_RSI_HOME"), type=Path, help="独立实验目录")
     s = cli.add_subparsers(dest="command", required=True)
+    draft = s.add_parser("judge-draft", help="导出一份可编辑的裁判公式，禁止覆盖原文件")
+    draft.add_argument("--out", type=Path, required=True)
+    draft.add_argument("--from-round", help="从某次已结束的裁判实验取回公式，不改变正式版本")
+    preview = s.add_parser("judge-check", help="只在已结束的开发证据上试算，不使用独立题")
+    preview.add_argument("--proposal", required=True)
+    preview.add_argument("--diagnose", action="store_true", help="另对当前已验收的成品按新公式统计子项")
     upgrade = s.add_parser("upgrade", help="复核旧账本、备份并登记协议或请求重试规则")
     mode = upgrade.add_mutually_exclusive_group()
+    mode.add_argument("--judge-source", action="store_true", help="独立登记裁判源码与匿名配对验证")
     mode.add_argument("--codex-subagents", action="store_true", help="登记原生 Codex 子 Agent 盲评")
     mode.add_argument("--gt-review", action="store_true", help="为裁判改进登记本地 GT 参考步骤")
     mode.add_argument("--retry-api", action="store_true",
@@ -90,9 +97,10 @@ def parser():
     source.add_argument("--commit-staged", type=Path, help="提交独立算法工作树已暂存的引擎源码与测试")
     start.add_argument("--cases", nargs="+", help="算法试跑的样本，默认分层选择")
     start.add_argument("--target", choices=admission.TARGETS, help="预先登记结构适用范围，正式轮仍跑全量")
+    start.add_argument("--focus", choices=model.METRICS, help="记录本轮算法主要研究的问题，不改变采样或验收")
     confirm = s.add_parser("confirm", help="登记一次原图对独立复核，不执行出图")
     confirm.add_argument("round")
-    start.add_argument("--proposal", help="独立裁判规则 JSON 或 r30、r31、r32、r33")
+    start.add_argument("--proposal", help="裁判公式 .py、规则 JSON 或 r30、r31、r32、r33")
     start.add_argument("--pairs", type=Path, help="裁判完整验证的未读图对清单")
     start.add_argument("--gt-notes", type=Path, help="裁判研究的逐图记录和改进依据")
     gt = s.add_parser("gt-review", help="按当前评分问题查看少量人工原图，再次执行复用已登记清单")
@@ -201,7 +209,7 @@ def execute(o):
         return viewer.stop(home) if o.stop else viewer.serve(home, o.port)
     if cmd == "pause":
         return do_pause(home, o.reason)
-    readonly = cmd in ("status", "brief", "history", "verify", "backup")
+    readonly = cmd in ("status", "brief", "history", "verify", "backup", "judge-draft", "judge-check")
     with ExitStack() as handles:
         if cmd == "init":
             check(
@@ -242,7 +250,7 @@ def execute(o):
             else:
                 receipt = protocol.transition(db, state, framework, o.from_tip, o.backup, o.seed_history,
                                               retry_api=o.retry_api, gt_review=o.gt_review,
-                                              codex=o.codex_subagents)
+                                              codex=o.codex_subagents, judge_source=o.judge_source)
             versioning.sync(db, state)
             project(db, state)
             dashboard.snapshot(db, state)
@@ -250,6 +258,13 @@ def execute(o):
         if cmd not in ("init", "stop"):
             controller.preflight()
             state.compatible()
+        if cmd in ("judge-draft", "judge-check"):
+            from n2s_rsi import judge_lab
+
+            if cmd == "judge-draft":
+                check(not o.out.resolve().is_relative_to(home), "keep draft outside the formal laboratory")
+                return judge_lab.template(state, o.out, from_round=o.from_round)
+            return judge_lab.preview(db, state, o.proposal, diagnose=o.diagnose)
         if cmd == "sync":
             check(state.init.get("tracking"), "this lab was initialized without remote tracking")
             result = versioning.sync(db, state, force_check=True)
@@ -290,6 +305,7 @@ def execute(o):
                 cases=o.cases,
                 pairs=o.pairs,
                 target=o.target,
+                focus=o.focus,
                 gt_notes=o.gt_notes,
                 reader_mode=o.reader_mode,
             )

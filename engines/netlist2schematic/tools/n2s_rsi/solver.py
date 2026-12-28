@@ -17,7 +17,7 @@ from zipfile import ZipFile
 from n2s_judge import aggregate, delivery, rounds
 from n2s_judge.evidence import check, digest
 from dataclasses import replace
-from . import conventions, scoring
+from . import conventions, scoring, signals
 from .scoring import card, paired
 
 from .model import ENGINE_PATH, ROOT, fingerprint, rule
@@ -246,7 +246,8 @@ def extend(artifact, source, files):
         v.proof["svg"] == artifact.proof["svg"] and v.proof["topology"] == artifact.proof["topology"],
         "different convention image",
     )
-    return replace(artifact, observation={**artifact.observation, "conventions": conventions.facts(v)})
+    return replace(artifact, observation={**artifact.observation, "conventions": conventions.facts(v),
+                                          "spatial": signals.geometry(v)})
 
 
 def from_pool(base, k, tag):
@@ -315,13 +316,18 @@ def pair(key, a, b, cfg, *, policy=None):
         row[side] = aggregate.reduced(
             score, artifact.proof["metrics"], artifact.proof["svg"], artifact.params["stage"]
         )
+        if "dimensions" in score:
+            row[side].update({k: score[k] for k in ("dimensions", "effective", "groups")})
     return row
 
 
-def proof_pair(a, b):
+def proof_pair(a, b, *, legacy=False):
+    inputs = [a.observation, b.observation]
+    if legacy:
+        inputs = [{k: v for k, v in obs.items() if k != "spatial"} for obs in inputs]
     return dict(
         images=[a.proof["svg"], b.proof["svg"]],
-        inputs=[a.observation, b.observation],
+        inputs=inputs,
         pictures=[encoded(a.image), encoded(b.image)],
     )
 

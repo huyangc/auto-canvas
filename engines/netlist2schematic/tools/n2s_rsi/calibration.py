@@ -256,7 +256,13 @@ def prior_guards(db, state, trial, configs):
         for k, target in body["labels"].items():
             if target == "U":
                 continue
-            obs = pair(db, state, body["entries"][k])["inputs"]
+            from . import geometry_archive
+
+            entry = pair(db, state, body["entries"][k])
+            obs = entry["inputs"]
+            if geometry_archive.used(configs) and "/cases/" in k:
+                rid, case = k.split("/cases/", 1)
+                obs = geometry_archive.history(db, state, rid, case, entry)
             yield (
                 "engineer-" + after,
                 scoring.coded("engineer", dict(id=k, target=target), obs, configs, policy=trial["policy"]),

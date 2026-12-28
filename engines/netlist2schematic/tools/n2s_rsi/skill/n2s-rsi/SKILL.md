@@ -1,6 +1,6 @@
 ---
 name: n2s-rsi
-description: "在本机继续 Auto-Canvas 的 Netlist2Schematic 双循环研究。用户说继续 RSI、接着改进原理图算法、校准 R3 裁判、暂停或恢复双循环、查看原理图研究进度或处理盲评时使用。区分咨询、读图与授权实验，按登记证据续跑，避免每次重新设计流程。"
+description: "在本机继续 Auto-Canvas 的 Netlist2Schematic 双循环研究。用户说继续 RSI、接着改进原理图算法、研究或校准可编程裁判、暂停或恢复双循环、查看原理图研究进度或处理盲评时使用。区分咨询、读图与授权实验，按登记证据续跑，避免每次重新设计流程。"
 ---
 
 # 原理图双循环
@@ -17,13 +17,13 @@ $rsi = Join-Path $root 'rsi.cmd'
 & $rsi brief
 ```
 
-缺少入口或数据库时先找现有研究目录与备份，不能为恢复任务初始化空库。新机器的搭建步骤和完整规范在 `formal32-codex/engines/netlist2schematic/tools/n2s_rsi/README.md`。流转以程序返回的 `next` 为准，不能通过编辑看板、配置、SQLite、历史输出或图对改变判定。
+缺少入口或数据库时先找现有研究目录与备份，不能为恢复任务初始化空库。新机器的搭建步骤和完整规范在 `formal40/engines/netlist2schematic/tools/n2s_rsi/README.md`。流转以程序返回的 `next` 为准，不能通过编辑看板、配置、SQLite、历史输出或图对改变判定。
 
-入口使用 `formal32-codex` 与 `research-formal`。`rsi-formal.cmd` 指向同一正式库，`rsi-tracked.cmd` 保留上一阶段的五轮历史与未答问卷。旧版 `rsi-astra.cmd`、`rsi-v2.cmd`、`rsi-v1.cmd` 保留用于核验原记录。只看进度时用 `status` 或 `brief`，本地在线页为 `http://127.0.0.1:4180/`，离线页为 `research-formal/index.html`。用户要求开启时用 `serve`，Windows 后台启动需隐藏窗口。关闭用 `serve --stop`。看板随实验状态发布更新，没有五秒刷新或自动实验任务。
+入口使用 `formal40` 与 `research-formal`。`rsi-formal.cmd` 指向同一正式库，`rsi-tracked.cmd` 保留上一阶段的五轮历史与未答问卷。旧版 `rsi-astra.cmd`、`rsi-v2.cmd`、`rsi-v1.cmd` 保留用于核验原记录。只看进度时用 `status` 或 `brief`，本地在线页为 `http://127.0.0.1:4180/`，离线页为 `research-formal/index.html`。用户要求开启时用 `serve`，Windows 后台启动需隐藏窗口。关闭用 `serve --stop`。看板随实验状态发布更新，没有五秒刷新或自动实验任务。
 
 ## 正式周期
 
-- 确认 `policy=dual-3.2`，`gt_review=gt-v1`，默认 `visual_readers.default=codex-subagent`，`visual_readers.reasoning_effort=xhigh`。每次复核 `visual_readers.mode` 与登记一致，默认不调用付费 API，人工校准间隔为 6，版本同步已开启。正式库从上一阶段 R0023 晋级版本和 R3.1 起步。以后以 `brief.current` 为准。不要硬编码回初始版本，不将历史五轮、未交问卷或旧投票接在新周期前。
+- 确认 `policy=dual-3.2`，`gt_review=gt-v1`，`judge_protocol=paired-4.0`，默认 `visual_readers.default=codex-subagent`，`visual_readers.reasoning_effort=xhigh`。每次复核 `visual_readers.mode` 与登记一致，默认不调用付费 API，人工校准间隔为 6，版本同步已开启。正式库从上一阶段 R0023 晋级版本和 R3.1 起步。以后以 `brief.current` 为准。不要硬编码回初始版本，不将历史五轮、未交问卷或旧投票接在新周期前。
 - 只数 `calibration.algorithm_rounds`。候补复核、先导、暂停、被中止的实验及裁判轮不计。正式算法轮即使被拒或证据不足，结束后也计一轮。第 3、6、9、12… 轮后先完成一次正式裁判复查。累计 5 次可靠误判可提前复查，提前复查不改变后续固定节点。两个条件同时满足只做一次。
 - 第 6、12、18… 轮先复查裁判，复查结束后强制暂停，发阶段报告和真人校准卷。被拒或无结论时沿用原裁判，中止不算完成复查。指令要求做完一阶段时，包含末轮应做的复查，不越过人工节点。明确要求暂停时优先暂停。不要启动定时任务。
 
@@ -42,12 +42,20 @@ $rsi = Join-Path $root 'rsi.cmd'
 3. 用浏览器或截图实际看 `$ref.page` 的每张图。打开 `$ref.notes`，保留 `review` 和全部图号。在 `observations` 逐图写出器件与接线的可核对事实，`pattern` 写共性及反例，`gap` 写现裁判漏判或错罚的原因，`change` 写带适用条件的改法。用 UTF-8 保存。意见相反或证据弱时如实记下，缩小假设范围，禁止挑图或把 GT 当正确答案。
 4. 登记新裁判时必须带 `--gt-notes`。`expand` 复用已封存的观察。GT 只辅助提出假设，不提供胜负标签，不进入生成器、选图、评分公式、盲评载荷或独立题。对外假设只写通用原理，不带图号、路径或私有评语。晋级仍需原先的历史复测和独立验证。
 
+## 编写裁判源码
+
+- 在研究库与固定工作树之外用 `& $rsi judge-draft --out $proposal` 导出全新 .py。当前裁判仍为 R3 时给出 R4 候选起点，已采用源码时给出原公式。先核对 `brief.current.judge`，模板不表示已晋级。修改时必须更换版本名。 如有相关历史公式，可用 `--from-round R编号` 导出已结束提案继续研究。
+- Code Agent 可以直接重写评分函数、改变取值曲线、加入条件或定义新维度。每次写下想纠正的视觉错误、为什么旧公式会错、可被推翻的预测和可能损伤的反例。重复调权无效时优先设计新的测量公式。禁止把图号、文件名、GT 坐标、左右选项或人工答案放进函数。不改生成器和验收程序。
+- 源码按受限纯函数解析。使用导出的匿名特征和手册中的数值操作。布局 60、布线 30、展示 10 分。输入输出只有端口与训练证据可靠时才参与；共用源和独立源要分开。缺少的原始测量须先独立开发、测试并注册观察器。不得直接改动冻结目录。
+- 用 `& $rsi judge-check --proposal $proposal` 回放已封存历史，必要时加 `--diagnose` 查看当前成品各维度覆盖和反例。检查历史损益、工程师反例、缺失和 10 项单因素检查。与原公式、只变一个因素的对照比较。开发结果不用于证明泛化。登记正式提案后不改公式和门槛。
+- 独立判断以相同的明确题比较新旧裁判。汇报净纠正、共同可判正确率、区间、精确配对检验、错判和覆盖率。A/B 是匿名位置，方向统计只作诊断。结果不充分时保留原裁判，保存假设和反例，不挑题重算。旧实验按登记时的规则复验。
+
 ## 继续迭代
 
 1. 读 `brief`、`research-formal/memory/experience.md` 和 `research-formal/memory/rejected.md`，确认当前研究算法提交、裁判、时间和剩余空间。以用户最新边界为准。已有实验先完成，不能开展平行替换。
 2. `run` 继续未完成工作。只有用户要求继续且暂停原因已解除时用 `resume`。`--max-cases N` 在电路之间暂停，`--minutes M` 是软上限。临近硬截止时预留一张图的最大时限及复核时间。退出码非零先找原因。`pause` 可由另一个终端请求。停止整轮才用 `stop --reason "具体原因"`。不得因结果不利而中断后重抽。
-3. `design-algorithm` 和 `diagnose-failures` 先用 `& $rsi compare --cases X001 X002` 查看程序实际建议的图号，用浏览器或截图实际读图。每轮一个通用假设。先考虑功能分区、有源骨架、接入关系、导线追踪以及可读的稀疏交叉。只在用户授权的引擎范围内开发，从 `current.algorithm.commit` 开独立工作树与分支，遵守项目 AGENTS.md。不要动 formal32-codex、formal32-gt、formal32-retry、formal32-xhigh、formal32、formal31-owner、formal31、formal、tracked、astra、v2、framework、旧实验、主工作区、网页或算法 A。提交源码及针对性测试，只执行可信本地提交。不能按样例名称、器件号、网名特调或让生成器读取 GT 和历史结果。
-4. `design-judge` 先核对本期算法盲评与量化判断的分歧、真人校准意见和弃权。按下文「针对问题查人工图」完成研究，再固定成品和生成器，写一份新的裁判规则 JSON 到研究目录外，例如 `proposals/`。一次改一项可解释规则，保留直接对照。R3.3 在导线追踪中计供电边界外附加线长，在整体组织中计高置信输入输出方向。无证据记未知。用同一批历史开发图对复算两边，再做独立验证。看过确认结果的题不能再作为新验证题。
+3. `design-algorithm` 和 `diagnose-failures` 先用 `& $rsi compare --cases X001 X002` 查看程序实际建议的图号，用浏览器或截图实际读图。每轮一个通用假设。使用 `--focus` 记录实际研究的轴。每三轮优先选两次有证据的布局问题，另一次按机会排序。无可靠布局证据时不强求。方向选择不影响采样和验收。先考虑功能分区、有源骨架、接入关系、导线追踪以及可读的稀疏交叉。只在用户授权的引擎范围内开发，从 `current.algorithm.commit` 开独立工作树与分支，遵守项目 AGENTS.md。不要动 formal40、formal32-codex、formal32-gt、formal32-retry、formal32-xhigh、formal32、formal31-owner、formal31、formal、tracked、astra、v2、framework、旧实验、主工作区、网页或算法 A。提交源码及针对性测试，只执行可信本地提交。不能按样例名称、器件号、网名特调或让生成器读取 GT 和历史结果。
+4. `design-judge` 先核对量化误判、可靠弃权、三席盲评分歧和人工校准，按「针对问题查人工图」看 GT。按照下文「编写裁判源码」冻结成品和生成器、提出候选并复测。不得读取新题的图像或标签调参。
 5. 算法提案先登记试跑，再 `run`。固定复查要求完成正式裁判实验，可先做先导，若已通过则沿用预登记提案扩展。先导未通过时须分析原因，不得仅给旧裁判改名凑数。示例中的提交、假设和文件换成实际值，避免在 CMD 参数中使用 shell 元字符。
    - 从当前算法提交开独立 `rsi-work/<实验名>` 工作树，测试后只暂存明确授权的引擎源码和针对性测试。核对 `git diff --cached`，用 `& $rsi start algorithm --commit-staged $worktree --hypothesis "改动及其可检验预期"` 自动提交。若已有直接基于当前算法的单个提交，改用 `--revision <本地提交>`。
    - `& $rsi start judge --scope full --proposal $proposal --gt-notes $ref.notes --hypothesis "一条能用新图对检验的通用假设"`
@@ -84,4 +92,4 @@ $rsi = Join-Path $root 'rsi.cmd'
 
 只有用户明确指定付费 API 时，才在新一轮的 `start`、`expand` 或 `confirm` 命令添加 `--reader-mode api`。同一提案不得切换或混票。旧版 API 记录仍按原协议复验。付费模式在原路径按原规则持续重试，可能重复计费，遵守后续暂停、额度及时间限制。不得显示、复制或传递密钥。Codex 失败不授权启用 API。
 
-完整命令见 `formal32-codex/engines/netlist2schematic/tools/n2s_rsi/README.md`。交付说明算法和裁判版本、正式轮计数、样本、退步、实际评审渠道、收票与未决项、Git 同步状态和看板路径。Codex 票数与历史 API 请求量分开报告。
+完整命令见 `formal40/engines/netlist2schematic/tools/n2s_rsi/README.md`。交付说明算法和裁判版本、正式轮计数、样本、退步、实际评审渠道、收票与未决项、Git 同步状态和看板路径。Codex 票数与历史 API 请求量分开报告。

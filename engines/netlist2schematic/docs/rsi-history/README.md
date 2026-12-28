@@ -1,6 +1,6 @@
 # Netlist2Schematic 研究版本
 
-最近一次研究事件发生于 2026-12-28T03:46:45+00:00。当前研究基线为 `d448104b135d1bca63179720b9be6bc6cb692cda`。 [量化裁判配置](rules/a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452.json) · [框架和初始版本](study.json) · [当前指针](current.json)
+最近一次研究事件发生于 2026-12-28T10:07:52+00:00。当前研究基线为 `d448104b135d1bca63179720b9be6bc6cb692cda`。 [量化裁判配置](rules/a747ab097baa7bf086291ad95135323f5d96b3dc517dd2c5da08986cff623452.json) · [框架和初始版本](study.json) · [当前指针](current.json)
 
 ## 最近 20 轮
 

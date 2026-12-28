@@ -11,6 +11,7 @@ from n2s_judge.evidence import check, digest, packed
 from n2s_judge.release import champion, read
 from .conventions import H, SCHEMA
 from .reference import PRIOR
+from . import assessment, rubric
 
 
 @lru_cache(maxsize=1)
@@ -85,6 +86,8 @@ def penalties(record, cfg):
 
 
 def card(obs, cfg):
+    if cfg.get("schema") == rubric.SCHEMA:
+        return assessment.card(obs, cfg)
     q = experiments.card(obs, cfg)
     if "conventions" not in cfg:
         return q
@@ -137,6 +140,8 @@ def paired(x, y, cfg, *, equivalent=False, policy=None):
 
 
 def _compare(x, y, cfg, *, equivalent):
+    if cfg.get("schema") == rubric.SCHEMA:
+        return assessment.compare(x, y, cfg, equivalent=equivalent)
     if "conventions" not in cfg:
         return experiments.paired(x, y, cfg, equivalent=equivalent)
     # If one image lacks a comparable boundary or I/O evidence neither should
@@ -179,7 +184,8 @@ def report(a, b, *, policy=None):
 
 
 def coded(section, row, views, configs, *, policy=None):
-    usual = {k: t for k, t in configs.items() if "conventions" not in t}
+    usual = {k: t for k, t in configs.items()
+             if "conventions" not in t and t.get("schema") != rubric.SCHEMA}
     scored = replay.coded(section, row, views, usual)
     for name, cfg in configs.items():
         if name in usual:
